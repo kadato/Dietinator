@@ -942,7 +942,7 @@ function AiSettingsForm({
             <InputField
               value={aiApiKey}
               onChangeText={setAiApiKey}
-              placeholder={aiProvider === "ollama" ? "Not required for local Ollama" : "sk-…"}
+              placeholder={aiProvider === "ollama" ? "Not required" : "sk-…"}
               secureTextEntry={!showApiKey}
               autoCapitalize="none"
               autoCorrect={false}

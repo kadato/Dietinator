@@ -381,9 +381,7 @@ export function ChatComposer({
           ref={inputRef as never}
           value={draft}
           onChangeText={setDraft}
-          placeholder={
-            configured ? "Ask about your diet…" : "Enable the assistant in Settings first"
-          }
+          placeholder={configured ? "Ask about your diet…" : "Enable AI in Settings"}
           placeholderTextColor={colors.textMuted}
           editable={configured}
           multiline
