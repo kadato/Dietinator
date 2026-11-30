@@ -7,6 +7,7 @@ import { formatNumber, joinAmountUnit } from "@/utils/format"
 import { isPerGramNutrients, nutrientsForAmount } from "@/utils/nutrients"
 import { getFoodIcon } from "@/utils/food-icon"
 import { useTheme } from "@/hooks/useTheme"
+import { useLayout } from "@/hooks/useLayout"
 import { MacroPills } from "@/components/MacroPills"
 import { fonts, borders, radii } from "@/theme"
 import { chipTint, cardStyle } from "@/theme/helpers"
@@ -60,6 +61,8 @@ export const FoodListItem = memo(function FoodListItem({
   canMoveDown = false,
 }: Props) {
   const { colors } = useTheme()
+  const { width } = useLayout()
+  const narrow = width < 360
   const accent = accentColor ?? colors.primary
   const unit = food.base_unit || "g"
 
@@ -177,7 +180,7 @@ export const FoodListItem = memo(function FoodListItem({
               {subtitle}
             </Text>
           ) : (
-            <View className="flex-row flex-wrap items-center gap-1">
+            <View className="flex-row flex-wrap items-center gap-x-1 gap-y-0.5">
               <Text
                 size="xs"
                 className="text-[12.5px] leading-4"
@@ -190,7 +193,23 @@ export const FoodListItem = memo(function FoodListItem({
                 }}
               >
                 {prefix}
-                {portion}, {Math.round(nutrients.kcal)} kcal
+                {portion},
+              </Text>
+              {/* Keep the calorie figure on one line. One `Text` element used
+                  to wrap between "89" and "kcal" on narrow phones. */}
+              <Text
+                size="xs"
+                numberOfLines={1}
+                className="text-[12.5px] leading-4"
+                style={{
+                  color: colors.textMuted,
+                  fontFamily: fonts.mono,
+                  fontVariant: ["tabular-nums"],
+                  textTransform: "uppercase",
+                  letterSpacing: 0.4,
+                }}
+              >
+                {Math.round(nutrients.kcal)} kcal
               </Text>
               <MacroPills
                 protein={nutrients.protein}
@@ -280,6 +299,7 @@ export const FoodListItem = memo(function FoodListItem({
               borderRadius: radii.none,
               minHeight: 44,
               minWidth: 44,
+              paddingHorizontal: narrow ? 0 : undefined,
               boxShadow: "none",
               elevation: 0,
             }}
@@ -288,6 +308,8 @@ export const FoodListItem = memo(function FoodListItem({
           >
             {quickAdding ? (
               <ActivityIndicator size="small" color={colors.onPrimary} />
+            ) : narrow ? (
+              <Feather name={justAdded ? "check" : "plus"} size={18} color={colors.onPrimary} />
             ) : justAdded ? (
               <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
                 <Feather name="check" size={16} color={colors.onPrimary} />

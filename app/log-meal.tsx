@@ -116,6 +116,8 @@ export default function LogMealScreen() {
   // destinations fit a phone without squeezing. Labels stay in the
   // accessibility tree via accessibilityLabel either way.
   const showTabLabels = width >= 640
+  // Keep the budget badge and the logged summary readable on 320px phones.
+  const narrow = width < 360
 
   const accent = colors[mealType]
 
@@ -592,7 +594,7 @@ export default function LogMealScreen() {
       case "favorites":
         return "Search favorites…"
       case "recent":
-        return "Search recent foods…"
+        return "Search recent…"
       case "frequent":
       default:
         return "Search foods…"
@@ -785,7 +787,8 @@ export default function LogMealScreen() {
             aria-hidden
           />
           <Text style={styles.loggedCollapsedTextCompact} numberOfLines={1}>
-            Logged in {MEAL_LABELS[mealType]} · {loggedEntries.length}{" "}
+            {narrow ? "" : "Logged in "}
+            {MEAL_LABELS[mealType]} · {loggedEntries.length}{" "}
             {loggedEntries.length === 1 ? "item" : "items"} · {mealKcal} kcal
           </Text>
         </Pressable>
@@ -796,7 +799,7 @@ export default function LogMealScreen() {
                 <Text style={styles.loggedCollapsedPreviewItem} numberOfLines={1}>
                   {e.food_name}
                 </Text>
-                <Text style={styles.loggedCollapsedPreviewText}>
+                <Text style={styles.loggedCollapsedPreviewText} numberOfLines={1}>
                   {formatNumber(e.amount)}
                   {displayUnit(e.unit)} · {Math.round(e.kcal)} kcal
                 </Text>
@@ -965,8 +968,8 @@ export default function LogMealScreen() {
         {/* Daily budget hero: big consumed-vs-goal number, progress, macros left */}
         {!searchOpen ? (
           <View style={styles.budgetBar}>
-            <View style={styles.budgetTopRow}>
-              <View style={styles.budgetNumbers}>
+            <View style={[styles.budgetTopRow, narrow && styles.budgetTopRowNarrow]}>
+              <View style={[styles.budgetNumbers, narrow && styles.budgetNumbersNarrow]}>
                 <Text style={styles.budgetEyebrow}>Daily budget</Text>
                 <Text
                   style={styles.budgetKcal}
@@ -985,6 +988,7 @@ export default function LogMealScreen() {
                 <View
                   style={[
                     styles.dayBudgetBadge,
+                    narrow && styles.dayBudgetBadgeNarrow,
                     {
                       backgroundColor: budgetBadgeFlash
                         ? dayOverKcal > 0
@@ -1248,7 +1252,7 @@ export default function LogMealScreen() {
                 // Borderless field inside the bordered container: focus draws
                 // on the container via .logmeal-search-input in global.css.
                 className="logmeal-search-input"
-                placeholder={searchPlaceholder}
+                placeholder={narrow ? "Search…" : searchPlaceholder}
                 placeholderTextColor={colors.textMuted}
                 value={query}
                 onChangeText={setQuery}
@@ -1281,7 +1285,7 @@ export default function LogMealScreen() {
             >
               <Feather name="search" size={20} color={colors.textMuted} />
               <Text style={styles.searchFabText} numberOfLines={1}>
-                {searchPlaceholder}
+                {narrow ? "Search" : searchPlaceholder}
               </Text>
             </Pressable>
           )}
@@ -1588,6 +1592,7 @@ const createStyles = (colors: ColorPalette) =>
       borderBottomColor: `${colors.border}12`,
     },
     loggedCollapsedPreviewText: {
+      flexShrink: 0,
       fontSize: 11,
       fontWeight: "600",
       color: colors.textMuted,
@@ -1598,6 +1603,8 @@ const createStyles = (colors: ColorPalette) =>
       lineHeight: 13,
     },
     loggedCollapsedPreviewItem: {
+      flex: 1,
+      minWidth: 0,
       fontSize: 11,
       fontWeight: "700",
       color: colors.text,
@@ -1724,9 +1731,16 @@ const createStyles = (colors: ColorPalette) =>
       justifyContent: "space-between",
       gap: spacing.sm,
     },
+    budgetTopRowNarrow: {
+      flexWrap: "wrap",
+      alignItems: "flex-start",
+    },
     budgetNumbers: {
       flex: 1,
       minWidth: 0,
+    },
+    budgetNumbersNarrow: {
+      flexBasis: "100%",
     },
     budgetEyebrow: {
       fontSize: 11,
@@ -1759,6 +1773,9 @@ const createStyles = (colors: ColorPalette) =>
       borderWidth: borders.width,
       flexShrink: 0,
       maxWidth: "44%",
+    },
+    dayBudgetBadgeNarrow: {
+      marginLeft: "auto",
     },
     dayBudgetBadgeText: {
       fontSize: 12,
