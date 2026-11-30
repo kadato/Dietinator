@@ -50,6 +50,7 @@ import { ThemePicker } from "@/components/ThemePicker"
 import { SegmentedControl } from "@/components/SegmentedControl"
 import { getTheme } from "@/theme/themes"
 import { useLayout } from "@/hooks/useLayout"
+import { useKeyboardHeight } from "@/hooks/useKeyboardVisible"
 import {
   getFoodDatabaseCountryLabel,
   resolveFoodDatabaseCountry,
@@ -1295,6 +1296,7 @@ export default function SettingsScreen() {
   const { checking, checkForUpdates } = useUpdates()
   const { colors } = useTheme()
   const { isWide, isLarge } = useLayout()
+  const { isKeyboardVisible } = useKeyboardHeight()
   const insets = useSafeAreaInsets()
   const scrollRef = useRef<ScrollView>(null)
   const [countryPickerOpen, setCountryPickerOpen] = useState(false)
@@ -1485,7 +1487,9 @@ export default function SettingsScreen() {
     <KeyboardAvoidingView
       className="flex-1"
       style={{ backgroundColor: colors.background }}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
+      behavior={
+        Platform.OS === "ios" ? "padding" : Platform.OS === "android" ? "height" : undefined
+      }
       keyboardVerticalOffset={0}
     >
       <ScrollView
@@ -2294,7 +2298,7 @@ export default function SettingsScreen() {
         </PageContainer>
       </ScrollView>
 
-      {effectiveSectionId !== null && !isWide ? (
+      {effectiveSectionId !== null && !isWide && !isKeyboardVisible ? (
         <FabCluster
           bottomOffset={insets.bottom + 20}
           insetX={16}

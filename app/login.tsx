@@ -132,7 +132,9 @@ export default function LoginScreen() {
     <KeyboardAvoidingView
       className="flex-1"
       style={{ backgroundColor: colors.background }}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
+      behavior={
+        Platform.OS === "ios" ? "padding" : Platform.OS === "android" ? "height" : undefined
+      }
       keyboardVerticalOffset={0}
     >
       <StatusBarGuard />

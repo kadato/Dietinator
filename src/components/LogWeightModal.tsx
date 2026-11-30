@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import {
+  Keyboard,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -15,12 +16,13 @@ import { ModalHeader } from "@/components/ModalHeader"
 import { NumberStepper } from "@/components/NumberStepper"
 import { Fab } from "@/components/Fab"
 import { FabCluster } from "@/components/FabCluster"
-import { createModalShellStyles } from "@/components/modal-shell"
+import { createModalShellStyles, MODAL_FAB_SPACE } from "@/components/modal-shell"
 import { useApp } from "@/context/AppContext"
 import { useToast } from "@/context/ToastContext"
 import { useThemedStyles } from "@/hooks/useThemedStyles"
 import { useTheme } from "@/hooks/useTheme"
 import { useLayout } from "@/hooks/useLayout"
+import { useKeyboardHeight } from "@/hooks/useKeyboardVisible"
 import { usePressedState } from "@/hooks/usePressedState"
 import { formatDisplayDate, toDateKey } from "@/utils/date"
 import { getWeightEntryForDate, saveWeightEntry } from "@/db/weight"
@@ -53,11 +55,15 @@ export function LogWeightModal({ visible, initialDateKey, onClose, onSaved }: Pr
   const shell = createModalShellStyles(colors)
   const { isMedium } = useLayout()
   const insets = useSafeAreaInsets()
+  const { keyboardHeight } = useKeyboardHeight()
   const datePress = usePressedState()
   const [dateKey, setDateKey] = useState(initialDateKey ?? toDateKey())
   const [weightText, setWeightText] = useState("")
   const [pickerOpen, setPickerOpen] = useState(false)
   const [saving, setSaving] = useState(false)
+  // The stored weight loads asynchronously. Once the user types, that late
+  // result must not overwrite the first digit they entered.
+  const weightTouched = useRef(false)
 
   const [openSync, setOpenSync] = useState({ visible: false, key: initialDateKey ?? toDateKey() })
   if (visible !== openSync.visible) {
@@ -66,19 +72,23 @@ export function LogWeightModal({ visible, initialDateKey, onClose, onSaved }: Pr
     setWeightText("")
   }
 
+  // Every open or date change starts a fresh load. Typing before that load
+  // resolves must win over the stored value.
+  useEffect(() => {
+    weightTouched.current = false
+  }, [dateKey, visible])
+
   useEffect(() => {
     if (!visible) return
     let cancelled = false
     void (async () => {
       try {
         const existing = await getWeightEntryForDate(dateKey)
-        if (!cancelled && existing) {
-          setWeightText(weightToDisplay(existing.weight_kg, settings.units))
-        } else if (!cancelled) {
-          setWeightText("")
+        if (!cancelled && !weightTouched.current) {
+          setWeightText(existing ? weightToDisplay(existing.weight_kg, settings.units) : "")
         }
       } catch {
-        if (!cancelled) setWeightText("")
+        if (!cancelled && !weightTouched.current) setWeightText("")
       }
     })()
     return () => {
@@ -117,6 +127,16 @@ export function LogWeightModal({ visible, initialDateKey, onClose, onSaved }: Pr
         ) / 10
       : null
 
+  // Keep the dialog and the save and cancel buttons above the software
+  // keyboard. `KeyboardAvoidingView` with `behavior="height"` shrinks both the
+  // dialog and the docked buttons. A modal window that already resized for the
+  // IME reports no overlap, so nothing moves twice. Web has no native keyboard
+  // events, so the visualViewport height drives the same padding there.
+  const safeBottom = insets.bottom
+  const webKeyboardLift = Platform.OS === "web" && keyboardHeight > 0 ? keyboardHeight : 0
+  const bottomSpace = safeBottom + (isMedium ? spacing.xl : MODAL_FAB_SPACE) + webKeyboardLift
+  const fabBottom = safeBottom + 16 + webKeyboardLift
+
   const form = (
     <>
       <View
@@ -126,7 +146,7 @@ export function LogWeightModal({ visible, initialDateKey, onClose, onSaved }: Pr
           {
             width: "100%",
             maxWidth: 420,
-            maxHeight: "75%",
+            maxHeight: "100%",
             borderRadius: radii.none,
             borderWidth: borders.width,
             borderColor: colors.border,
@@ -137,14 +157,17 @@ export function LogWeightModal({ visible, initialDateKey, onClose, onSaved }: Pr
       >
         <ModalHeader icon="activity" accent={accent} title="Log weight" />
         <ScrollView
-          style={{ flexGrow: 0 }}
+          style={{ flexGrow: 0, flexShrink: 1 }}
           contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 12, paddingBottom: 16 }}
           keyboardDismissMode="on-drag"
           keyboardShouldPersistTaps="handled"
         >
           <Pressable
             style={[styles.dateRow, datePress.pressed && styles.pressed]}
-            onPress={() => setPickerOpen(true)}
+            onPress={() => {
+              Keyboard.dismiss()
+              setPickerOpen(true)
+            }}
             onPressIn={datePress.onPressIn}
             onPressOut={datePress.onPressOut}
             accessibilityRole="button"
@@ -171,7 +194,10 @@ export function LogWeightModal({ visible, initialDateKey, onClose, onSaved }: Pr
           <Box className="flex-row items-center gap-2">
             <NumberStepper
               value={weightText}
-              onChangeText={setWeightText}
+              onChangeText={(text) => {
+                weightTouched.current = true
+                setWeightText(text)
+              }}
               onSubmit={() => void handleSave()}
               step={isImperial(settings.units) ? 0.5 : 0.1}
               decimals={1}
@@ -234,16 +260,14 @@ export function LogWeightModal({ visible, initialDateKey, onClose, onSaved }: Pr
       <DatePickerModal
         visible={pickerOpen}
         dateKey={dateKey}
-        onSelect={setDateKey}
+        onSelect={(key) => {
+          setWeightText("")
+          setDateKey(key)
+        }}
         onClose={() => setPickerOpen(false)}
       />
     </>
   )
-
-  // With edgeToEdge disabled the nav bar is opaque, so no fallback is needed.
-  // Keep the raw inset so the sheet sits directly above the bar.
-  const rawBottom = insets.bottom
-  const safeBottom = rawBottom
 
   return (
     <Modal
@@ -262,39 +286,34 @@ export function LogWeightModal({ visible, initialDateKey, onClose, onSaved }: Pr
           accessibilityRole="button"
           accessibilityLabel="Dismiss weight dialog"
         />
-        {isMedium ? (
-          <View accessibilityViewIsModal={true} pointerEvents="box-none" style={shell.dialogWrap}>
-            {form}
-          </View>
-        ) : (
-          <KeyboardAvoidingView
-            accessibilityViewIsModal={true}
-            style={[
-              shell.dialogWrap,
-              {
-                justifyContent: "flex-end",
-                paddingBottom: safeBottom + 84,
-              },
-            ]}
-            behavior={Platform.OS === "ios" ? "padding" : undefined}
-            keyboardVerticalOffset={Platform.OS === "ios" ? safeBottom : 0}
-          >
-            {form}
-          </KeyboardAvoidingView>
-        )}
+        <KeyboardAvoidingView
+          accessibilityViewIsModal={true}
+          pointerEvents="box-none"
+          style={[
+            shell.dialogWrap,
+            {
+              justifyContent: isMedium ? "center" : "flex-end",
+              paddingBottom: bottomSpace,
+            },
+          ]}
+          behavior={Platform.OS === "web" ? undefined : "height"}
+          keyboardVerticalOffset={0}
+        >
+          {form}
 
-        <FabCluster
-          bottomOffset={safeBottom + 16}
-          left={<Fab tone="surface" icon="x" onPress={onClose} accessibilityLabel="Cancel" />}
-          right={
-            <Fab
-              icon="check"
-              onPress={handleSave}
-              disabled={saving}
-              accessibilityLabel="Save weight"
-            />
-          }
-        />
+          <FabCluster
+            bottomOffset={fabBottom}
+            left={<Fab tone="surface" icon="x" onPress={onClose} accessibilityLabel="Cancel" />}
+            right={
+              <Fab
+                icon="check"
+                onPress={handleSave}
+                disabled={saving}
+                accessibilityLabel="Save weight"
+              />
+            }
+          />
+        </KeyboardAvoidingView>
       </View>
     </Modal>
   )

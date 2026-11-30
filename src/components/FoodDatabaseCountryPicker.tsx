@@ -11,12 +11,14 @@ import {
   View,
 } from "react-native"
 import { Feather } from "@expo/vector-icons"
+import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { FOOD_DATABASE_COUNTRY_CODES } from "@/constants/food-database-countries"
 import {
   getFoodDatabaseCountryLabel,
   normalizeFoodDatabaseCountry,
 } from "@/utils/food-database-country"
 import { useThemedStyles } from "@/hooks/useThemedStyles"
+import { useKeyboardHeight } from "@/hooks/useKeyboardVisible"
 import { spacing, fonts, type ColorPalette, borders, radii } from "@/theme"
 
 type CountryOption = { code: string; label: string }
@@ -30,6 +32,8 @@ type Props = {
 
 export function FoodDatabaseCountryPicker({ visible, selectedCode, onSelect, onClose }: Props) {
   const styles = useThemedStyles(createStyles)
+  const insets = useSafeAreaInsets()
+  const { keyboardHeight } = useKeyboardHeight()
   const [filter, setFilter] = useState("")
 
   const options = useMemo((): CountryOption[] => {
@@ -55,7 +59,17 @@ export function FoodDatabaseCountryPicker({ visible, selectedCode, onSelect, onC
       animationType={Platform.OS === "web" ? undefined : "slide"}
       onRequestClose={onClose}
     >
-      <View style={styles.container}>
+      <View
+        style={[
+          styles.container,
+          {
+            // A full-screen native modal starts below the status bar on
+            // Android but not on iOS, so only iOS needs the top inset here.
+            paddingTop: Platform.OS === "ios" ? insets.top + spacing.sm : spacing.lg,
+            paddingBottom: Platform.OS === "ios" ? insets.bottom : 0,
+          },
+        ]}
+      >
         <View style={styles.header}>
           <Text style={styles.title}>Food database country</Text>
           <Pressable
@@ -87,6 +101,9 @@ export function FoodDatabaseCountryPicker({ visible, selectedCode, onSelect, onC
           keyExtractor={(item) => item.code}
           keyboardDismissMode="on-drag"
           keyboardShouldPersistTaps="handled"
+          contentContainerStyle={{
+            paddingBottom: keyboardHeight > 0 ? keyboardHeight + spacing.md : spacing.md,
+          }}
           renderItem={({ item }) => {
             const selected = item.code === normalizedSelected
             return (

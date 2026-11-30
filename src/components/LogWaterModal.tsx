@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react"
 import {
+  Keyboard,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -15,12 +16,13 @@ import { ModalHeader } from "@/components/ModalHeader"
 import { NumberStepper } from "@/components/NumberStepper"
 import { Fab } from "@/components/Fab"
 import { FabCluster } from "@/components/FabCluster"
-import { createModalShellStyles } from "@/components/modal-shell"
+import { createModalShellStyles, MODAL_FAB_SPACE } from "@/components/modal-shell"
 import { useApp } from "@/context/AppContext"
 import { useToast } from "@/context/ToastContext"
 import { useThemedStyles } from "@/hooks/useThemedStyles"
 import { useTheme } from "@/hooks/useTheme"
 import { useLayout } from "@/hooks/useLayout"
+import { useKeyboardHeight } from "@/hooks/useKeyboardVisible"
 import { usePressedState } from "@/hooks/usePressedState"
 import { addWaterEntry, deleteWaterEntry, getWaterEntriesForDate } from "@/db/water"
 import type { WaterEntry } from "@/types"
@@ -52,6 +54,7 @@ export function LogWaterModal({ visible, initialDateKey, onClose, onSaved }: Pro
   // stretched full-height phone sheet.
   const { isMedium } = useLayout()
   const insets = useSafeAreaInsets()
+  const { keyboardHeight } = useKeyboardHeight()
   const datePress = usePressedState()
   const [dateKey, setDateKey] = useState(initialDateKey ?? toDateKey())
   const [customMl, setCustomMl] = useState("")
@@ -118,6 +121,14 @@ export function LogWaterModal({ visible, initialDateKey, onClose, onSaved }: Pro
     }
   }
 
+  // Keep the dialog and its action buttons above the software keyboard. See
+  // LogWeightModal for why the native path uses `KeyboardAvoidingView` with
+  // `behavior="height"`.
+  const safeBottom = insets.bottom
+  const webKeyboardLift = Platform.OS === "web" && keyboardHeight > 0 ? keyboardHeight : 0
+  const bottomSpace = safeBottom + (isMedium ? spacing.xl : MODAL_FAB_SPACE) + webKeyboardLift
+  const fabBottom = safeBottom + 16 + webKeyboardLift
+
   const form = (
     <>
       <View
@@ -126,26 +137,28 @@ export function LogWaterModal({ visible, initialDateKey, onClose, onSaved }: Pro
           {
             width: "100%",
             maxWidth: 420,
-            maxHeight: "75%",
+            maxHeight: "100%",
             borderRadius: radii.none,
             borderWidth: borders.width,
             borderColor: colors.border,
             elevation: 0,
             flexShrink: 1,
           },
-          isMedium ? styles.dialogBodyWide : undefined,
         ]}
       >
         <ModalHeader icon="droplet" accent={accent} title="Water" />
         <ScrollView
-          style={{ flexGrow: 0 }}
+          style={{ flexGrow: 0, flexShrink: 1 }}
           contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 24, paddingTop: 12 }}
           keyboardDismissMode="on-drag"
           keyboardShouldPersistTaps="handled"
         >
           <Pressable
             style={[styles.dateRow, datePress.pressed && styles.pressed]}
-            onPress={() => setPickerOpen(true)}
+            onPress={() => {
+              Keyboard.dismiss()
+              setPickerOpen(true)
+            }}
             onPressIn={datePress.onPressIn}
             onPressOut={datePress.onPressOut}
             accessibilityRole="button"
@@ -361,9 +374,6 @@ export function LogWaterModal({ visible, initialDateKey, onClose, onSaved }: Pro
     </>
   )
 
-  const rawBottom = insets.bottom
-  const safeBottom = rawBottom
-
   return (
     <Modal
       visible={visible}
@@ -381,41 +391,41 @@ export function LogWaterModal({ visible, initialDateKey, onClose, onSaved }: Pro
           accessibilityRole="button"
           accessibilityLabel="Dismiss water dialog"
         />
-        {isMedium ? (
-          <View accessibilityViewIsModal={true} pointerEvents="box-none" style={shell.dialogWrap}>
-            {form}
-          </View>
-        ) : (
-          <KeyboardAvoidingView
-            accessibilityViewIsModal={true}
-            style={[
-              shell.dialogWrap,
-              {
-                justifyContent: "flex-end",
-                paddingBottom: safeBottom + 84,
-              },
-            ]}
-            behavior={Platform.OS === "ios" ? "padding" : undefined}
-            keyboardVerticalOffset={Platform.OS === "ios" ? safeBottom : 0}
-          >
-            {form}
-          </KeyboardAvoidingView>
-        )}
+        <KeyboardAvoidingView
+          accessibilityViewIsModal={true}
+          pointerEvents="box-none"
+          style={[
+            shell.dialogWrap,
+            {
+              justifyContent: isMedium ? "center" : "flex-end",
+              paddingBottom: bottomSpace,
+            },
+          ]}
+          behavior={Platform.OS === "web" ? undefined : "height"}
+          keyboardVerticalOffset={0}
+        >
+          {form}
 
-        <FabCluster
-          bottomOffset={safeBottom + 16}
-          left={
-            <Fab icon="x" tone="surface" onPress={onClose} accessibilityLabel="Close water modal" />
-          }
-          right={
-            <Fab
-              icon="check"
-              onPress={() => handleAdd(Number(customMl) || 0)}
-              disabled={saving || !(Number(customMl) > 0)}
-              accessibilityLabel="Log custom water amount"
-            />
-          }
-        />
+          <FabCluster
+            bottomOffset={fabBottom}
+            left={
+              <Fab
+                icon="x"
+                tone="surface"
+                onPress={onClose}
+                accessibilityLabel="Close water modal"
+              />
+            }
+            right={
+              <Fab
+                icon="check"
+                onPress={() => handleAdd(Number(customMl) || 0)}
+                disabled={saving || !(Number(customMl) > 0)}
+                accessibilityLabel="Log custom water amount"
+              />
+            }
+          />
+        </KeyboardAvoidingView>
       </View>
     </Modal>
   )
@@ -423,11 +433,6 @@ export function LogWaterModal({ visible, initialDateKey, onClose, onSaved }: Pro
 
 const createStyles = (colors: ColorPalette) =>
   StyleSheet.create({
-    dialogBodyWide: {
-      flexGrow: 0,
-      flexBasis: "auto",
-      maxHeight: "100%",
-    },
     label: {
       color: colors.textMuted,
       fontSize: 11,

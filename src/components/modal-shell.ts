@@ -6,6 +6,12 @@ import { borders, spacing, overlays } from "@/theme/tokens"
 export const MODAL_BACKDROP = overlays.backdrop
 
 /**
+ * Vertical space a bottom-anchored dialog reserves for its docked FAB row.
+ * 58px FAB + 16px bottom offset + 10px gap.
+ */
+export const MODAL_FAB_SPACE = 84
+
+/**
  * Top safe-area value for full-bleed dialogs. The provider's insets can be 0
  * before its first native measurement (or inside modal windows on some
  * Android builds), which makes headers slide up into the camera hole. Android

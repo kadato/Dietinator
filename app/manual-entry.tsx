@@ -194,15 +194,17 @@ export default function ManualEntryScreen() {
 
   const TOP_OFFSET = 110
   const safeBottom = insets.bottom
-  const baseTop = insets.top > 0 ? insets.top : Platform.OS === "android" ? 24 : 0
-  const safeTop = baseTop + TOP_OFFSET
-  const fabBottomOffset = keyboardHeight > 0 ? keyboardHeight + 12 : safeBottom + 16
+  // Only web needs this manual lift. Native screens shrink through
+  // `KeyboardAvoidingView`, so a window that already resized for the IME is
+  // not lifted twice.
+  const webKeyboardLift = Platform.OS === "web" && keyboardHeight > 0 ? keyboardHeight : 0
+  const fabBottomOffset = safeBottom + 16 + webKeyboardLift
 
   return (
     <KeyboardAvoidingView
-      style={styles.container}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-      keyboardVerticalOffset={safeTop}
+      style={[styles.container, webKeyboardLift > 0 ? { paddingBottom: webKeyboardLift } : null]}
+      behavior={Platform.OS === "web" ? undefined : "height"}
+      keyboardVerticalOffset={0}
     >
       <ModalContainer maxWidth={520} outerClassName="justify-end" topOffset={TOP_OFFSET}>
         <Box className="flex-row items-center gap-3 px-4 pb-2 pt-3">
@@ -234,7 +236,11 @@ export default function ManualEntryScreen() {
         </Box>
         <ScrollView
           className="shrink grow-0"
-          contentContainerClassName="px-4 pb-28 pt-2"
+          contentContainerStyle={{
+            paddingHorizontal: spacing.lg,
+            paddingTop: spacing.sm,
+            paddingBottom: 112,
+          }}
           keyboardDismissMode="on-drag"
           keyboardShouldPersistTaps="handled"
         >
