@@ -87,7 +87,8 @@ export default function StatsScreen() {
   const { settings } = useApp()
   const { showError, showUndo } = useToast()
   const { colors } = useTheme()
-  const { isWide, isLarge } = useLayout()
+  const { isWide, isLarge, width } = useLayout()
+  const compact = width < 360
   const chartHeight = isWide ? CHART_HEIGHT_WIDE : CHART_HEIGHT_PHONE
   const [range, setRange] = useState<RangeId>("1m")
   const [weightEntries, setWeightEntries] = useState<WeightEntry[]>([])
@@ -107,7 +108,8 @@ export default function StatsScreen() {
   const [macroMetric, setMacroMetric] = useState<MacroMetric>("protein")
 
   const fromKey = useMemo(
-    () => shiftDateKey(toDateKey(), -RANGES.find((r) => r.id === range)!.days),
+    // `days` is the inclusive range length, so today counts as day one.
+    () => shiftDateKey(toDateKey(), -(RANGES.find((r) => r.id === range)!.days - 1)),
     [range],
   )
 
@@ -270,6 +272,11 @@ export default function StatsScreen() {
   // Float subtraction (75.5 - 74.8) can produce 0.7000000000000028. Round to
   // the display precision before formatting.
   const weightDelta = rawDelta !== null ? Math.round(rawDelta * 10) / 10 : null
+  const latestDateLabel = latest
+    ? compact
+      ? formatAxisDate(latest.date, "1m")
+      : formatDisplayDate(latest.date)
+    : ""
 
   const avgKcal =
     calorieChartData.length > 0
@@ -606,8 +613,13 @@ export default function StatsScreen() {
                     </Text>
                     {latest ? (
                       <Box className="flex-row items-center gap-1.5">
-                        <Text size="xs" className="" style={{ color: colors.textMuted }}>
-                          {formatDisplayDate(latest.date)}
+                        <Text
+                          size="xs"
+                          numberOfLines={1}
+                          className="shrink"
+                          style={{ color: colors.textMuted }}
+                        >
+                          {latestDateLabel}
                         </Text>
                         {weightDelta !== null && weightDelta !== 0 ? (
                           <Box className="flex-row items-center gap-0.5">
@@ -825,10 +837,19 @@ export default function StatsScreen() {
                         className="font-tabular"
                         style={{ color: colors.textMuted }}
                       >
-                        {avgKcal !== null ? `Avg ${formatThousands(avgKcal)} kcal` : "No data yet"}
-                        {settings.calorie_goal > 0
-                          ? ` · Goal ${formatThousands(Math.round(settings.calorie_goal))} kcal`
-                          : " · No goal set"}
+                        {avgKcal !== null
+                          ? compact
+                            ? `Avg ${formatThousands(avgKcal)}${
+                                settings.calorie_goal > 0
+                                  ? ` · Goal ${formatThousands(Math.round(settings.calorie_goal))}`
+                                  : ""
+                              }`
+                            : `Avg ${formatThousands(avgKcal)} kcal${
+                                settings.calorie_goal > 0
+                                  ? ` · Goal ${formatThousands(Math.round(settings.calorie_goal))} kcal`
+                                  : " · No goal set"
+                              }`
+                          : "No data yet"}
                       </Text>
                     </Box>
                   </Box>
@@ -902,7 +923,7 @@ export default function StatsScreen() {
                             : macroMetric === "carbs"
                               ? avgMacros.carbsPct
                               : avgMacros.fatPct}
-                          % of macro kcal
+                          %{compact ? "" : " of macro kcal"}
                         </Text>
                       ) : null}
                     </Box>

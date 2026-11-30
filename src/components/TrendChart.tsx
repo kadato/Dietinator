@@ -168,7 +168,8 @@ export function TrendChart({
 
     // X tick labels: evenly spaced dates across the range (deduplicated),
     // so the axis visibly changes with the selected range without label crowding.
-    const targetTicks = 3
+    // Narrow phone plots fit three labels, not four.
+    const targetTicks = innerW < 240 ? 2 : 3
     const tickDates: string[] = []
     for (let i = 0; i <= targetTicks; i++) {
       const day = Math.round((i * (totalDays - 1)) / targetTicks)
@@ -297,13 +298,15 @@ export function TrendChart({
                 strokeWidth={1.5}
                 strokeDasharray="6 4"
               />
+              {/* The goal figure lives in the Y gutter. Drawing it inside the
+                  plot put it behind tall bars in the water and macro charts. */}
               <SvgText
-                x={geometry.left + 4}
-                y={Math.max(goalY - 5, 12)}
+                x={geometry.left - 6}
+                y={goalY + 3.5}
                 fontSize={11}
                 fontFamily={fonts.mono}
                 fill={colors.warning}
-                textAnchor="start"
+                textAnchor="end"
               >
                 {formatValue(goalValue as number)}
               </SvgText>
