@@ -88,4 +88,25 @@ describe("NumberStepper", () => {
     })
     expect(onBlur).toHaveBeenCalledTimes(1)
   })
+
+  it("selects the full value on focus and clears the selection on edit", async () => {
+    const onChangeText = jest.fn()
+    const screen = await render(
+      <NumberStepper value="100" onChangeText={onChangeText} accessibilityLabel="Amount in g" />,
+    )
+
+    const input = screen.getByLabelText("Amount in g")
+    await act(async () => {
+      fireEvent(input, "focus")
+    })
+    expect(input.props.selection).toEqual({ start: 0, end: 3 })
+
+    // The first typed digit must reach `onChangeText`. A native select-all
+    // applied on the next layout pass would replace it.
+    await act(async () => {
+      fireEvent.changeText(input, "7")
+    })
+    expect(onChangeText).toHaveBeenLastCalledWith("7")
+    expect(input.props.selection).toBeUndefined()
+  })
 })

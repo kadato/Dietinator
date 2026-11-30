@@ -72,15 +72,22 @@ export function NumberStepper({
 
   const [ghost, setGhost] = useState("")
   const [isFocused, setIsFocused] = useState(false)
+  // Explicit selection replaces `selectTextOnFocus`. On Android the native
+  // flag selects the text on the next layout pass. That pass can land after
+  // the first keystroke, so the next key replaces the digit the user typed.
+  // Setting the range on focus only is predictable on every platform.
+  const [selection, setSelection] = useState<{ start: number; end: number } | undefined>(undefined)
 
   const handleFocus = useCallback(() => {
     setIsFocused(true)
     setGhost(value)
+    setSelection(value.length > 0 ? { start: 0, end: value.length } : undefined)
     onFocus?.()
   }, [onFocus, value])
 
   const handleBlur = useCallback(() => {
     setIsFocused(false)
+    setSelection(undefined)
     if (value === "" && ghost !== "") {
       onChangeText(ghost)
     }
@@ -89,6 +96,7 @@ export function NumberStepper({
 
   const stepBy = useCallback(
     (direction: 1 | -1) => {
+      setSelection(undefined)
       const parsedCurrent = Number(valueRef.current !== "" ? valueRef.current : ghost)
       const base = Number.isFinite(parsedCurrent) ? parsedCurrent : 0
       const next = Math.max(min, base + direction * step)
@@ -99,6 +107,7 @@ export function NumberStepper({
 
   const handleTextChange = useCallback(
     (text: string) => {
+      setSelection(undefined)
       const normalized = text.replace(",", ".")
       const sanitized = normalized.replace(/[^\d.]/g, "")
       if (sanitized === "" || sanitized === ".") {
@@ -145,7 +154,7 @@ export function NumberStepper({
       onChangeText={handleTextChange}
       onFocus={handleFocus}
       onBlur={handleBlur}
-      selectTextOnFocus
+      selection={selection}
       placeholder={placeholder}
       placeholderTextColor={colors.textMuted}
       returnKeyType="done"
