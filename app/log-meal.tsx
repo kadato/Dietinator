@@ -22,7 +22,7 @@ import { OfflineBanner } from "@/components/OfflineBanner"
 import { CreateOptionsModal } from "@/components/CreateOptionsModal"
 import { useDebounce } from "@/hooks/useDebounce"
 import { useFoodSearch } from "@/hooks/useFoodSearch"
-import { useKeyboardHeight } from "@/hooks/useKeyboardVisible"
+import { useKeyboardInset } from "@/hooks/useKeyboardVisible"
 import { useApp } from "@/context/AppContext"
 import { useToast } from "@/context/ToastContext"
 import { getFoodIcon } from "@/utils/food-icon"
@@ -191,7 +191,7 @@ export default function LogMealScreen() {
   const [addingKey, setAddingKey] = useState<string | null>(null)
   // Open swipeable logged rows, so a cancelled swipe-delete can snap back.
   const swipeableRefs = useRef(new Map<string, Swipeable | null>())
-  const { keyboardHeight } = useKeyboardHeight()
+  const { inset: keyboardInset, onRootLayout } = useKeyboardInset()
 
   const loadLoggedEntries = useCallback(async () => {
     try {
@@ -940,15 +940,11 @@ export default function LogMealScreen() {
     ) : null
 
   const safeBottom = insets.bottom
-  // Android's adjustResize already shrinks the window for the IME. Adding the
-  // keyboard height on top of that lifted the dock twice. iOS and web do not
-  // resize the layout, so they still need the offset.
-  const keyboardInset = Platform.OS !== "android" && keyboardHeight > 0 ? keyboardHeight : 0
   const listBottomPadding = keyboardInset > 0 ? keyboardInset + 76 : 112
   const bottomOffset = keyboardInset > 0 ? keyboardInset + 8 : safeBottom + 12
 
   return (
-    <View style={styles.container}>
+    <View style={styles.container} onLayout={onRootLayout}>
       <ModalContainer surface>
         {/* Compact Merged Header: Meal Icon + Title + Kcal + 3-Dot More Menu */}
         <View style={styles.header}>

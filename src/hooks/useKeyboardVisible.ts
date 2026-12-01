@@ -1,5 +1,7 @@
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { Keyboard, LayoutAnimation, Platform } from "react-native"
+import type { LayoutChangeEvent } from "react-native"
+import { useSafeAreaInsets } from "react-native-safe-area-context"
 
 export interface KeyboardState {
   keyboardHeight: number
@@ -59,4 +61,57 @@ export function useKeyboardHeight(): KeyboardState {
 
 export function useKeyboardVisible(): boolean {
   return useKeyboardHeight().isKeyboardVisible
+}
+
+export interface KeyboardInset {
+  /**
+   * Distance from the bottom of the screen to the top of the software
+   * keyboard, or 0 while the keyboard is hidden. Bottom-anchored controls add
+   * this to their resting offset.
+   */
+  inset: number
+  isKeyboardVisible: boolean
+  /** Attach to the screen's full-height root view. Android only; ignored elsewhere. */
+  onRootLayout: (event: LayoutChangeEvent) => void
+}
+
+/**
+ * Keyboard overlap for bottom-anchored controls (floating search, portion
+ * dock). Solves two Android quirks that `keyboardHeight` alone gets wrong:
+ *
+ * - The reported height leaves out the navigation bar the IME covers, so it
+ *   is shorter than the actual keyboard-to-screen-edge distance.
+ * - Whether the OS already shrank the window for the IME depends on the
+ *   device release: older ones honor `adjustResize`, Android 15+ draws
+ *   edge-to-edge and leaves the window at full height. Lifting by the full
+ *   keyboard on a resized window doubles the offset, so the hook measures
+ *   how much the root view actually shrank instead of trusting the platform.
+ */
+export function useKeyboardInset(): KeyboardInset {
+  const { keyboardHeight, isKeyboardVisible } = useKeyboardHeight()
+  const insets = useSafeAreaInsets()
+  const [rootHeight, setRootHeight] = useState(0)
+  // Largest height seen. Screens are portrait-locked, so the keyboard-free
+  // height stays here even after the window shrinks, and the shrunk layout can
+  // land before the keyboard event reaches JS.
+  const [restingRootHeight, setRestingRootHeight] = useState(0)
+
+  const onRootLayout = useCallback((event: LayoutChangeEvent) => {
+    const height = event.nativeEvent.layout.height
+    setRootHeight(height)
+    setRestingRootHeight((previous) => (height > previous ? height : previous))
+  }, [])
+
+  if (!isKeyboardVisible) {
+    return { inset: 0, isKeyboardVisible: false, onRootLayout }
+  }
+
+  const covered = Platform.OS === "android" ? keyboardHeight + insets.bottom : keyboardHeight
+  const shrunk = Platform.OS === "android" ? Math.max(0, restingRootHeight - rootHeight) : 0
+
+  return {
+    inset: Math.max(0, covered - shrunk),
+    isKeyboardVisible,
+    onRootLayout,
+  }
 }

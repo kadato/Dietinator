@@ -2,8 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   ActivityIndicator,
   BackHandler,
-  Keyboard,
-  LayoutAnimation,
   Platform,
   Pressable,
   ScrollView,
@@ -16,6 +14,7 @@ import { Feather, MaterialCommunityIcons } from "@expo/vector-icons"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { useDebounce } from "@/hooks/useDebounce"
 import { useFoodSearch } from "@/hooks/useFoodSearch"
+import { useKeyboardInset } from "@/hooks/useKeyboardVisible"
 import { useTheme } from "@/hooks/useTheme"
 import { useSafeBack } from "@/hooks/useSafeBack"
 import { useToast } from "@/context/ToastContext"
@@ -99,7 +98,7 @@ export default function MealBuilderScreen() {
   // async, so save/delete/duplicate navigation must bypass the discard
   // guard via this ref.
   const savingRef = useRef(false)
-  const [keyboardHeight, setKeyboardHeight] = useState(0)
+  const { inset: keyboardInset, onRootLayout } = useKeyboardInset()
 
   const isDirty =
     !saving && (name.trim() !== initialName.trim() || JSON.stringify(items) !== initialItemsKey)
@@ -150,47 +149,6 @@ export default function MealBuilderScreen() {
       return () => sub.remove()
     }, [searchOpen, closeSearch]),
   )
-
-  useEffect(() => {
-    const showEvent = Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow"
-    const hideEvent = Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide"
-
-    const onShow = (e: { endCoordinates?: { height?: number } }) => {
-      if (Platform.OS === "ios") {
-        LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut)
-      }
-      setKeyboardHeight(e.endCoordinates?.height ?? 0)
-    }
-    const onHide = () => {
-      if (Platform.OS === "ios") {
-        LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut)
-      }
-      setKeyboardHeight(0)
-    }
-
-    const showSub = Keyboard.addListener(showEvent, onShow)
-    const hideSub = Keyboard.addListener(hideEvent, onHide)
-
-    return () => {
-      showSub.remove()
-      hideSub.remove()
-    }
-  }, [])
-
-  useEffect(() => {
-    if (Platform.OS !== "web" || typeof window === "undefined" || !window.visualViewport) return
-    const vv = window.visualViewport
-    const update = () => {
-      const offset = Math.max(0, Math.round(window.innerHeight - vv.height))
-      setKeyboardHeight(offset > 50 ? offset : 0)
-    }
-    vv.addEventListener("resize", update)
-    vv.addEventListener("scroll", update)
-    return () => {
-      vv.removeEventListener("resize", update)
-      vv.removeEventListener("scroll", update)
-    }
-  }, [])
 
   const emptyQuery = useCallback(async () => {
     const [favorites, recent] = await Promise.all([getFavoriteFoods(), getRecentFoods(20)])
@@ -445,14 +403,11 @@ export default function MealBuilderScreen() {
   }
 
   const safeBottom = insets.bottom
-  // Android's adjustResize already shrinks the window for the IME. Only iOS
-  // and web need the extra lift.
-  const keyboardInset = Platform.OS !== "android" && keyboardHeight > 0 ? keyboardHeight : 0
   const listBottomPadding = keyboardInset > 0 ? keyboardInset + 96 : 132
   const bottomOffset = keyboardInset > 0 ? keyboardInset + 8 : safeBottom + 12
 
   return (
-    <View className="flex-1" style={{ backgroundColor: colors.background }}>
+    <View className="flex-1" style={{ backgroundColor: colors.background }} onLayout={onRootLayout}>
       {/* iOS dismisses a modal sheet with a downward swipe before JS sees a
           beforeRemove event, which would drop unsaved edits silently. Disable
           that native gesture while dirty so the back key prompts instead. */}

@@ -1,15 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import {
-  View,
-  Text,
-  StyleSheet,
-  Pressable,
-  ScrollView,
-  Keyboard,
-  Platform,
-  TextInput,
-} from "react-native"
-import { useKeyboardHeight } from "@/hooks/useKeyboardVisible"
+import { View, Text, StyleSheet, Pressable, ScrollView, Keyboard, TextInput } from "react-native"
+import { useKeyboardInset } from "@/hooks/useKeyboardVisible"
 import { LoadingSpinner } from "@/components/LoadingSpinner"
 import { useLocalSearchParams } from "expo-router"
 import { Feather, MaterialCommunityIcons } from "@expo/vector-icons"
@@ -152,7 +143,7 @@ export default function AddFoodScreen() {
   const { isWide } = useLayout()
   const { showError, showWarning } = useToast()
   const insets = useSafeAreaInsets()
-  const { keyboardHeight, isKeyboardVisible } = useKeyboardHeight()
+  const { inset: keyboardInset, isKeyboardVisible, onRootLayout } = useKeyboardInset()
   const params = useLocalSearchParams<{
     meal: string
     date: string
@@ -439,14 +430,12 @@ export default function AddFoodScreen() {
 
   const TOP_OFFSET = 24
   const safeBottom = insets.bottom
-  // Android's adjustResize already shrinks the window for the IME. Adding the
-  // keyboard height on top of that lifted the dock twice. iOS and web do not
-  // resize the layout, so they still need the offset.
-  const dockBottomMargin =
-    Platform.OS !== "android" && keyboardHeight > 0 ? Math.max(0, keyboardHeight - safeBottom) : 0
+  // The dock already clears `safeBottom` through ModalContainer's padding, so
+  // only the part of the keyboard above it moves the dock up.
+  const dockBottomMargin = Math.max(0, keyboardInset - safeBottom)
 
   return (
-    <View style={styles.container}>
+    <View style={styles.container} onLayout={onRootLayout}>
       <ModalContainer maxWidth={560} topOffset={TOP_OFFSET}>
         <ScrollView
           style={styles.scroll}
