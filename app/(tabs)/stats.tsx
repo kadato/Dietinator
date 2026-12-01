@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from "react"
-import { Platform, ScrollView, View } from "react-native"
+import { useCallback, useMemo, useRef, useState } from "react"
+import { Platform, RefreshControl, ScrollView, View } from "react-native"
 import { LoadingSpinner } from "@/components/LoadingSpinner"
 import { useFocusEffect } from "expo-router"
 import { Feather } from "@expo/vector-icons"
@@ -12,17 +12,14 @@ import { useApp } from "@/context/AppContext"
 import { useToast } from "@/context/ToastContext"
 import { useTheme } from "@/hooks/useTheme"
 import { useLayout } from "@/hooks/useLayout"
-import {
-  getWeightEntries,
-  getRecentWeightEntries,
-  deleteWeightEntry,
-  saveWeightEntry,
-} from "@/db/weight"
+import { getWeightEntries, deleteWeightEntry, saveWeightEntry } from "@/db/weight"
 import {
   getDailyNutritionHistory,
+  getCalorieHistory,
   getWaterHistory,
   type DailyKcal,
   type DailyMacros,
+  type DailyNutrition,
   type DailyWater,
 } from "@/db/stats"
 import { shiftDateKey, toDateKey, formatDisplayDate } from "@/utils/date"
@@ -30,6 +27,8 @@ import { formatWeight, formatWaterAmount } from "@/utils/units"
 import { formatThousands } from "@/utils/format"
 import { computeAdherence, computeLogStreak } from "@/utils/adherence"
 import { computeMacroRatios } from "@/utils/nutrients"
+import { compareWeeks } from "@/utils/week-comparison"
+import { estimateTargetWeightEta } from "@/utils/weight-goal"
 import { confirmAction } from "@/utils/confirm"
 import type { WeightEntry } from "@/types"
 import { spacing, fonts, borders } from "@/theme"
@@ -83,6 +82,66 @@ function formatAxisDate(dateKey: string, range: RangeId): string {
   return `${AXIS_MONTHS[m - 1]} ${d}`
 }
 
+function formatEtaDuration(days: number): string {
+  if (days <= 0) return "now"
+  if (days < 14) return `~${days} day${days === 1 ? "" : "s"}`
+  const weeks = Math.round(days / 7)
+  if (weeks <= 12) return `~${weeks} week${weeks === 1 ? "" : "s"}`
+  const months = Math.round(days / 30)
+  return `~${months} month${months === 1 ? "" : "s"}`
+}
+
+function signedKg(kg: number, units: string): string {
+  return `${kg > 0 ? "+" : "-"}${formatWeight(Math.abs(kg), units)}`
+}
+
+type ComparisonTileProps = {
+  icon: keyof typeof Feather.glyphMap
+  label: string
+  value: string
+  detail: string
+  accent: string
+}
+
+function ComparisonTile({ icon, label, value, detail, accent }: ComparisonTileProps) {
+  const { colors } = useTheme()
+  return (
+    <Box
+      className="flex-1 gap-1 rounded-none border p-3"
+      style={{
+        backgroundColor: colors.surface,
+        borderWidth: borders.width,
+        borderColor: colors.border,
+      }}
+    >
+      <Box className="flex-row items-center justify-between gap-1">
+        <Text
+          size="2xs"
+          bold
+          numberOfLines={1}
+          className="font-mono uppercase tracking-widest"
+          style={{ color: colors.textMuted, letterSpacing: 0.06 }}
+        >
+          {label}
+        </Text>
+        <Feather name={icon} size={12} color={accent} />
+      </Box>
+      <Text
+        size="xl"
+        bold
+        numberOfLines={1}
+        className="font-tabular"
+        style={{ color: colors.text }}
+      >
+        {value}
+      </Text>
+      <Text size="2xs" numberOfLines={1} className="font-mono" style={{ color: colors.textMuted }}>
+        {detail}
+      </Text>
+    </Box>
+  )
+}
+
 export default function StatsScreen() {
   const { settings } = useApp()
   const { showError, showUndo } = useToast()
@@ -91,13 +150,23 @@ export default function StatsScreen() {
   const compact = width < 360
   const chartHeight = isWide ? CHART_HEIGHT_WIDE : CHART_HEIGHT_PHONE
   const [range, setRange] = useState<RangeId>("1m")
+  // Follow the calendar day while the screen stays mounted. Without this,
+  // crossing midnight keeps the old range start while the chart end moves.
+  const [todayKey, setTodayKey] = useState(toDateKey())
   const [weightEntries, setWeightEntries] = useState<WeightEntry[]>([])
   const [latest, setLatest] = useState<WeightEntry | null>(null)
   const [previous, setPrevious] = useState<WeightEntry | null>(null)
   const [calories, setCalories] = useState<DailyKcal[]>([])
   const [macros, setMacros] = useState<DailyMacros[]>([])
   const [water, setWater] = useState<DailyWater[]>([])
+  // Fixed 6-week slice for the week-over-week card and the target ETA. Kept
+  // independent of the chart range so 1W still compares whole weeks and the
+  // trend estimate does not shrink to one data point.
+  const [weekNutrition, setWeekNutrition] = useState<DailyNutrition[]>([])
+  const [weekWater, setWeekWater] = useState<DailyWater[]>([])
+  const [trendWeights, setTrendWeights] = useState<WeightEntry[]>([])
   const [loading, setLoading] = useState(true)
+  const [refreshing, setRefreshing] = useState(false)
   const [loadError, setLoadError] = useState(false)
   const [logWeightOpen, setLogWeightOpen] = useState(false)
   const [editWeightDate, setEditWeightDate] = useState<string | null>(null)
@@ -106,92 +175,162 @@ export default function StatsScreen() {
   const [selectedMacro, setSelectedMacro] = useState<TrendPoint | null>(null)
   const [selectedWater, setSelectedWater] = useState<TrendPoint | null>(null)
   const [macroMetric, setMacroMetric] = useState<MacroMetric>("protein")
+  const [logStreak, setLogStreak] = useState(0)
+  // Only the first load blocks the screen. Later focus and range reloads keep
+  // the current grid visible instead of flashing a full-height spinner.
+  const loadedOnce = useRef(false)
+  // Range switches and focus reloads can overlap. Drop a load that has been
+  // superseded so old data never paints under a new range.
+  const loadTokenRef = useRef(0)
 
   const fromKey = useMemo(
     // `days` is the inclusive range length, so today counts as day one.
-    () => shiftDateKey(toDateKey(), -(RANGES.find((r) => r.id === range)!.days - 1)),
-    [range],
+    () => shiftDateKey(todayKey, -(RANGES.find((r) => r.id === range)!.days - 1)),
+    [range, todayKey],
   )
 
-  const load = useCallback(async () => {
-    setLoading(true)
+  const load = useCallback(
+    async ({ quiet = false }: { quiet?: boolean } = {}) => {
+      const token = ++loadTokenRef.current
+      const isCurrent = () => loadTokenRef.current === token
+      if (!quiet) setLoading(true)
+      try {
+        const [
+          chartWeights,
+          nutritionHistory,
+          waterHistory,
+          streakHistory,
+          comparisonNutrition,
+          comparisonWater,
+          weightTrend,
+        ] = await Promise.all([
+          getWeightEntries(fromKey),
+          getDailyNutritionHistory(fromKey),
+          getWaterHistory(fromKey),
+          // The streak is not scoped to the chart range. A 1W view must not
+          // cap a 40-day run at 7.
+          getCalorieHistory(shiftDateKey(todayKey, -365)),
+          getDailyNutritionHistory(shiftDateKey(todayKey, -13)),
+          getWaterHistory(shiftDateKey(todayKey, -13)),
+          // Six weeks of weigh-ins feed the target ETA. More than six weeks
+          // makes the projection react too slowly to a recent change.
+          getWeightEntries(shiftDateKey(todayKey, -41)),
+        ])
+        if (!isCurrent()) return
+        setWeightEntries(chartWeights)
+        // Latest and previous follow the range shown in the chart, not the
+        // all-time last two weigh-ins. Otherwise the card can show a weight
+        // while the chart below it says there is none in this range.
+        setLatest(chartWeights[chartWeights.length - 1] ?? null)
+        setPrevious(chartWeights[chartWeights.length - 2] ?? null)
+        setCalories(nutritionHistory.map((n) => ({ date: n.date, kcal: n.kcal })))
+        setMacros(
+          nutritionHistory.map((n) => ({
+            date: n.date,
+            protein: n.protein,
+            carbs: n.carbs,
+            fat: n.fat,
+          })),
+        )
+        setWater(waterHistory)
+        setWeekNutrition(comparisonNutrition)
+        setWeekWater(comparisonWater)
+        setTrendWeights(weightTrend)
+        setLogStreak(computeLogStreak(streakHistory))
+        setLoadError(false)
+      } catch (error) {
+        if (!isCurrent()) return
+        showError(error, "Could not load stats.")
+        setLoadError(true)
+      } finally {
+        // Clear the initial spinner even when a quiet reload superseded the
+        // first load. Quiet loads never turn it on, so this is a no-op for
+        // range switches once the screen is loaded.
+        if (isCurrent()) setLoading(false)
+      }
+    },
+    [fromKey, showError, todayKey],
+  )
+
+  const onRefresh = useCallback(async () => {
+    setTodayKey(toDateKey())
+    setRefreshing(true)
     try {
-      const [chartWeights, recentTwo, nutritionHistory, waterHistory] = await Promise.all([
-        getWeightEntries(fromKey),
-        getRecentWeightEntries(2),
-        getDailyNutritionHistory(fromKey),
-        getWaterHistory(fromKey),
-      ])
-      setWeightEntries(chartWeights)
-      setLatest(recentTwo[0] ?? null)
-      setPrevious(recentTwo[1] ?? null)
-      setCalories(nutritionHistory.map((n) => ({ date: n.date, kcal: n.kcal })))
-      setMacros(
-        nutritionHistory.map((n) => ({
-          date: n.date,
-          protein: n.protein,
-          carbs: n.carbs,
-          fat: n.fat,
-        })),
-      )
-      setWater(waterHistory)
-      setLoadError(false)
-    } catch (error) {
-      showError(error, "Could not load stats.")
-      setLoadError(true)
+      await load({ quiet: true })
     } finally {
-      setLoading(false)
+      setRefreshing(false)
     }
-  }, [fromKey, showError])
+  }, [load])
 
   useFocusEffect(
     useCallback(() => {
-      void load()
+      const key = toDateKey()
+      // Nightly rollover: re-anchor the range before loading so the chart end
+      // and start stay the same length.
+      setTodayKey((prev) => (prev === key ? prev : key))
+      void load({ quiet: loadedOnce.current })
+      loadedOnce.current = true
     }, [load]),
   )
 
   const closeLogWeight = useCallback(() => {
     setLogWeightOpen(false)
     setEditWeightDate(null)
-    void load()
-  }, [load])
+  }, [])
+
+  const onWeightSaved = useCallback(() => {
+    closeLogWeight()
+    void load({ quiet: true })
+  }, [closeLogWeight, load])
+
+  const changeRange = useCallback((next: RangeId) => {
+    setTodayKey(toDateKey())
+    setRange(next)
+    // Detail lines describe a tapped point. A point from the old range is no
+    // longer on the chart, so clear the selection with the range.
+    setSelectedWeight(null)
+    setSelectedKcal(null)
+    setSelectedMacro(null)
+    setSelectedWater(null)
+  }, [])
 
   const openLogWeight = useCallback(() => {
     setEditWeightDate(null)
     setLogWeightOpen(true)
   }, [])
 
-  useEffect(() => {
-    if (Platform.OS !== "web") return
-    const handler = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null
-      if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return
-      if (event.metaKey || event.ctrlKey) return
-      const idx = ["1", "2", "3", "4", "5"].indexOf(event.key)
-      if (idx !== -1) {
-        const r = RANGES[idx]
-        if (r) {
+  useFocusEffect(
+    useCallback(() => {
+      if (Platform.OS !== "web") return
+      const handler = (event: KeyboardEvent) => {
+        const target = event.target as HTMLElement | null
+        if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return
+        if (event.metaKey || event.ctrlKey) return
+        const idx = ["1", "2", "3", "4", "5"].indexOf(event.key)
+        if (idx !== -1) {
+          const r = RANGES[idx]
+          if (r) {
+            event.preventDefault()
+            changeRange(r.id)
+          }
+        } else if (event.key === "r" || event.key === "R") {
           event.preventDefault()
-          setRange(r.id)
+          void load({ quiet: true })
+        } else if (event.key === "w" || event.key === "W") {
+          event.preventDefault()
+          openLogWeight()
         }
-      } else if (event.key === "r" || event.key === "R") {
-        event.preventDefault()
-        void load()
-      } else if (event.key === "w" || event.key === "W") {
-        event.preventDefault()
-        openLogWeight()
       }
-    }
-    window.addEventListener("keydown", handler)
-    return () => window.removeEventListener("keydown", handler)
-  }, [load, openLogWeight])
+      window.addEventListener("keydown", handler)
+      return () => window.removeEventListener("keydown", handler)
+    }, [changeRange, load, openLogWeight]),
+  )
 
   // Derived aggregates (KPI cards)
   const adherence = useMemo(
     () => computeAdherence(calories, settings.calorie_goal),
     [calories, settings.calorie_goal],
   )
-  const logStreak = useMemo(() => computeLogStreak(calories), [calories])
 
   const avgMacros = useMemo(() => {
     if (macros.length === 0) return null
@@ -220,14 +359,14 @@ export default function StatsScreen() {
           try {
             await deleteWeightEntry(entry.id)
             setSelectedWeight(null)
-            await load()
+            await load({ quiet: true })
             showUndo("Weight entry removed.", () => {
               saveWeightEntry({
                 date: entry.date,
                 weightKg: entry.weight_kg,
                 note: entry.note ?? undefined,
               })
-                .then(() => load())
+                .then(() => load({ quiet: true }))
                 .catch(() => undefined)
             })
           } catch (error) {
@@ -285,6 +424,11 @@ export default function StatsScreen() {
         )
       : null
 
+  const weekComparison = useMemo(
+    () => compareWeeks(todayKey, weekNutrition, weekWater, trendWeights),
+    [todayKey, weekNutrition, weekWater, trendWeights],
+  )
+
   // Body metrics. BMI needs a height, goal progress needs a target weight.
   const heightCm = settings.height_cm > 0 ? settings.height_cm : 0
   const targetKg = settings.target_weight_kg > 0 ? settings.target_weight_kg : 0
@@ -299,6 +443,43 @@ export default function StatsScreen() {
     latest && firstWeight !== null && targetKg > 0 && firstWeight !== targetKg
       ? Math.min(Math.max((firstWeight - latest.weight_kg) / (firstWeight - targetKg), 0), 1)
       : null
+
+  const targetEta = useMemo(
+    () => estimateTargetWeightEta(trendWeights, targetKg, todayKey),
+    [targetKg, todayKey, trendWeights],
+  )
+
+  const weekKcalDetail =
+    weekComparison.kcalDelta === null
+      ? "No logged days last week"
+      : weekComparison.kcalDelta === 0
+        ? "Same as last week"
+        : `${weekComparison.kcalDelta > 0 ? "+" : "-"}${formatThousands(Math.abs(weekComparison.kcalDelta))} kcal${
+            weekComparison.kcalDeltaPct !== null
+              ? ` (${weekComparison.kcalDeltaPct > 0 ? "+" : ""}${weekComparison.kcalDeltaPct}%)`
+              : ""
+          }`
+
+  const weekWaterDetail =
+    weekComparison.waterDeltaMl === null
+      ? "No water last week"
+      : weekComparison.waterDeltaMl === 0
+        ? "Same as last week"
+        : `${weekComparison.waterDeltaMl > 0 ? "+" : "-"}${formatWaterAmount(Math.abs(weekComparison.waterDeltaMl), settings.units)} vs last week`
+
+  const weightChangeValue =
+    weekComparison.thisWeek.weightChangeKg === null
+      ? "—"
+      : signedKg(weekComparison.thisWeek.weightChangeKg, settings.units)
+
+  const weightChangeDetail =
+    weekComparison.thisWeek.weightChangeKg === null
+      ? weekComparison.thisWeek.weighIns === 0
+        ? "No weigh-ins this week"
+        : "1 weigh-in this week"
+      : weekComparison.lastWeek.weightChangeKg === null
+        ? "No weigh-ins last week"
+        : `Last week ${signedKg(weekComparison.lastWeek.weightChangeKg, settings.units)}`
 
   const weightEmptyState = (
     <EmptyState
@@ -337,11 +518,19 @@ export default function StatsScreen() {
 
         <ScrollView
           contentContainerClassName={`w-full ${isWide ? (isLarge ? "p-6 pb-24" : "p-5 pb-20") : "max-w-[720px] self-center px-3 pt-2 pb-20"}`}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={() => void onRefresh()}
+              tintColor={colors.primary}
+              colors={[colors.primary]}
+            />
+          }
         >
           <SegmentedControl
             value={range}
             options={RANGES.map((r) => ({ value: r.id, label: r.label }))}
-            onChange={setRange}
+            onChange={changeRange}
           />
           {isWide ? (
             <Box className="mt-2 flex-row flex-wrap gap-2">
@@ -594,6 +783,84 @@ export default function StatsScreen() {
                 </Box>
               </Card>
 
+              {/* Week over week */}
+              <Card
+                variant="elevated"
+                className={`p-4 ${isWide ? "col-span-2" : ""}`}
+                style={
+                  Platform.OS === "web" && isWide ? ({ gridColumn: "1 / -1" } as never) : undefined
+                }
+              >
+                <Box className="flex-row items-center gap-2.5">
+                  <Box
+                    className="h-9 w-9 items-center justify-center rounded-none border"
+                    style={{
+                      borderWidth: borders.width,
+                      borderColor: colors.border,
+                      backgroundColor: colors.lunch,
+                    }}
+                  >
+                    <Feather name="trending-up" size={18} color={colors.onPrimary} />
+                  </Box>
+                  <Box className="min-w-0 flex-1">
+                    <Text size="md" bold className="" style={{ color: colors.text }}>
+                      Week over week
+                    </Text>
+                    <Text
+                      size="xs"
+                      numberOfLines={1}
+                      className="font-tabular"
+                      style={{ color: colors.textMuted }}
+                    >
+                      Last 7 days vs the 7 before
+                    </Text>
+                  </Box>
+                </Box>
+
+                <Box className="mt-3 gap-2">
+                  <Box className={compact ? "flex-col gap-2" : "flex-row gap-2"}>
+                    <ComparisonTile
+                      icon="zap"
+                      label="Avg calories"
+                      value={
+                        weekComparison.thisWeek.avgKcal !== null
+                          ? formatThousands(weekComparison.thisWeek.avgKcal)
+                          : "—"
+                      }
+                      detail={weekKcalDetail}
+                      accent={colors.primary}
+                    />
+                    <ComparisonTile
+                      icon="check"
+                      label="Logged days"
+                      value={`${weekComparison.thisWeek.loggedDays}/7`}
+                      detail={`Last week ${weekComparison.lastWeek.loggedDays}/7`}
+                      accent={colors.primary}
+                    />
+                  </Box>
+                  <Box className={compact ? "flex-col gap-2" : "flex-row gap-2"}>
+                    <ComparisonTile
+                      icon="droplet"
+                      label="Avg water"
+                      value={
+                        weekComparison.thisWeek.avgWaterMl !== null
+                          ? formatWaterAmount(weekComparison.thisWeek.avgWaterMl, settings.units)
+                          : "—"
+                      }
+                      detail={weekWaterDetail}
+                      accent={colors.water ?? colors.primary}
+                    />
+                    <ComparisonTile
+                      icon="activity"
+                      label="Weight change"
+                      value={weightChangeValue}
+                      detail={weightChangeDetail}
+                      accent={colors.weight ?? colors.primary}
+                    />
+                  </Box>
+                </Box>
+              </Card>
+
               {/* Body weight */}
               <Card variant="elevated" className="p-4">
                 <Box className="flex-row items-center gap-2.5">
@@ -724,13 +991,31 @@ export default function StatsScreen() {
                   </Box>
                 ) : null}
 
+                {latest && targetKg > 0 ? (
+                  <Box className="mt-2 flex-row items-center gap-1.5">
+                    <Feather name="clock" size={12} color={colors.textMuted} />
+                    <Text
+                      size="2xs"
+                      numberOfLines={1}
+                      className="flex-1 font-mono"
+                      style={{ color: colors.textMuted }}
+                    >
+                      {targetEta
+                        ? `At this pace ${signedKg(targetEta.weeklyRateKg, settings.units)}/wk · ${formatEtaDuration(targetEta.daysRemaining)}`
+                        : Math.abs(goalDelta ?? 1) <= 0.05
+                          ? "Target reached"
+                          : "No steady trend toward the goal yet"}
+                    </Text>
+                  </Box>
+                ) : null}
+
                 <View className="mt-3">
                   {weightChartData.length > 0 ? (
                     <TrendChart
                       data={weightChartData}
                       color={colors.weight ?? colors.primary}
                       rangeStart={fromKey}
-                      rangeEnd={toDateKey()}
+                      rangeEnd={todayKey}
                       formatValue={(value) => formatWeight(value, settings.units)}
                       formatDate={(dateKey) => formatAxisDate(dateKey, range)}
                       height={chartHeight}
@@ -839,12 +1124,12 @@ export default function StatsScreen() {
                       >
                         {avgKcal !== null
                           ? compact
-                            ? `Avg ${formatThousands(avgKcal)}${
+                            ? `Avg ${formatThousands(avgKcal)}/logged day${
                                 settings.calorie_goal > 0
                                   ? ` · Goal ${formatThousands(Math.round(settings.calorie_goal))}`
                                   : ""
                               }`
-                            : `Avg ${formatThousands(avgKcal)} kcal${
+                            : `Avg ${formatThousands(avgKcal)} kcal/logged day${
                                 settings.calorie_goal > 0
                                   ? ` · Goal ${formatThousands(Math.round(settings.calorie_goal))} kcal`
                                   : " · No goal set"
@@ -863,7 +1148,7 @@ export default function StatsScreen() {
                       goalValue={settings.calorie_goal > 0 ? settings.calorie_goal : undefined}
                       variant="bars"
                       rangeStart={fromKey}
-                      rangeEnd={toDateKey()}
+                      rangeEnd={todayKey}
                       formatValue={(value) => `${formatThousands(Math.round(value))} kcal`}
                       formatDate={(dateKey) => formatAxisDate(dateKey, range)}
                       height={chartHeight}
@@ -917,7 +1202,7 @@ export default function StatsScreen() {
                           className="font-tabular"
                           style={{ color: colors.textMuted }}
                         >
-                          Avg {avgMacros[macroMetric]}g ·{" "}
+                          Avg {avgMacros[macroMetric]}g/logged day ·{" "}
                           {macroMetric === "protein"
                             ? avgMacros.proteinPct
                             : macroMetric === "carbs"
@@ -960,7 +1245,7 @@ export default function StatsScreen() {
                       }
                       variant="bars"
                       rangeStart={fromKey}
-                      rangeEnd={toDateKey()}
+                      rangeEnd={todayKey}
                       formatValue={(value) => `${Math.round(value)}g`}
                       formatDate={(dateKey) => formatAxisDate(dateKey, range)}
                       height={chartHeight}
@@ -997,7 +1282,7 @@ export default function StatsScreen() {
                       className="mb-2 font-mono uppercase tracking-widest"
                       style={{ color: colors.textMuted, letterSpacing: 0.06 }}
                     >
-                      Daily average
+                      Average per logged day
                     </Text>
                     <Box className={isWide ? "flex-row gap-2" : "flex-col gap-2"}>
                       <Box
@@ -1103,7 +1388,7 @@ export default function StatsScreen() {
                       goalValue={settings.water_goal_ml > 0 ? settings.water_goal_ml : undefined}
                       variant="bars"
                       rangeStart={fromKey}
-                      rangeEnd={toDateKey()}
+                      rangeEnd={todayKey}
                       formatValue={(value) => formatWaterAmount(value, settings.units)}
                       formatDate={(dateKey) => formatAxisDate(dateKey, range)}
                       height={chartHeight}
@@ -1146,7 +1431,7 @@ export default function StatsScreen() {
         visible={logWeightOpen}
         initialDateKey={editWeightDate ?? undefined}
         onClose={closeLogWeight}
-        onSaved={closeLogWeight}
+        onSaved={onWeightSaved}
       />
     </Box>
   )

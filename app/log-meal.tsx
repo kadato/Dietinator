@@ -146,22 +146,26 @@ export default function LogMealScreen() {
 
   // System back closes search and the options sheet first. Without that handler the
   // gesture closes the whole log-meal modal while the user searches.
-  useEffect(() => {
-    if (Platform.OS === "web") return
-    if (!searchOpen && !optionsOpen) return
-    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      if (searchOpen) {
-        closeSearch()
-        return true
-      }
-      if (optionsOpen) {
-        setOptionsOpen(false)
-        return true
-      }
-      return false
-    })
-    return () => sub.remove()
-  }, [searchOpen, optionsOpen, closeSearch])
+  // Focus-scoped: after pushing add-food or scan this screen stays mounted, and
+  // an unscoped listener would swallow the first Back press above it.
+  useFocusEffect(
+    useCallback(() => {
+      if (Platform.OS === "web") return
+      if (!searchOpen && !optionsOpen) return
+      const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+        if (searchOpen) {
+          closeSearch()
+          return true
+        }
+        if (optionsOpen) {
+          setOptionsOpen(false)
+          return true
+        }
+        return false
+      })
+      return () => sub.remove()
+    }, [searchOpen, optionsOpen, closeSearch]),
+  )
 
   const handleTabPress = useCallback((tabId: ActiveTab) => {
     setReorderFavorites(false)
@@ -845,7 +849,6 @@ export default function LogMealScreen() {
                       <Feather name="trash-2" size={18} color={colors.onPrimary} />
                     </Pressable>
                   )}
-                  onSwipeableOpen={() => onDeleteEntry(entry)}
                 >
                   <View style={styles.loggedRow}>
                     <Pressable
@@ -937,7 +940,12 @@ export default function LogMealScreen() {
     ) : null
 
   const safeBottom = insets.bottom
-  const bottomOffset = keyboardHeight > 0 ? keyboardHeight + 8 : safeBottom + 12
+  // Android's adjustResize already shrinks the window for the IME. Adding the
+  // keyboard height on top of that lifted the dock twice. iOS and web do not
+  // resize the layout, so they still need the offset.
+  const keyboardInset = Platform.OS !== "android" && keyboardHeight > 0 ? keyboardHeight : 0
+  const listBottomPadding = keyboardInset > 0 ? keyboardInset + 76 : 112
+  const bottomOffset = keyboardInset > 0 ? keyboardInset + 8 : safeBottom + 12
 
   return (
     <View style={styles.container}>
@@ -1142,7 +1150,7 @@ export default function LogMealScreen() {
                 activeFoodItems.length === 0 && !loading ? "grow justify-center" : "pt-1"
               }
               contentContainerStyle={{
-                paddingBottom: keyboardHeight > 0 ? keyboardHeight + 76 : 112,
+                paddingBottom: listBottomPadding,
               }}
               ListHeaderComponent={
                 <>
@@ -1187,7 +1195,7 @@ export default function LogMealScreen() {
               filteredMeals.length === 0 && !loading ? "grow justify-center" : ""
             }
             contentContainerStyle={{
-              paddingBottom: keyboardHeight > 0 ? keyboardHeight + 76 : 112,
+              paddingBottom: listBottomPadding,
             }}
             ListHeaderComponent={
               <>

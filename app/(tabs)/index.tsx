@@ -16,6 +16,7 @@ import { CalorieRing } from "@/components/CalorieRing"
 import { MacroBar } from "@/components/MacroBar"
 import { MealSection } from "@/components/MealSection"
 import { OfflineBanner } from "@/components/OfflineBanner"
+import { SyncQueueBanner } from "@/components/SyncQueueBanner"
 import { DemoBanner } from "@/components/DemoBanner"
 import { PageContainer } from "@/components/PageContainer"
 import { DatePickerModal } from "@/components/DatePickerModal"
@@ -28,17 +29,24 @@ import { FabCluster } from "@/components/FabCluster"
 import { useApp } from "@/context/AppContext"
 import { seedDemoSession } from "@/services/demo"
 import { logoutYazio } from "@/services/yazio/client"
-import { importDiaryFromYazio, type MealGoals, type YazioDailySummary } from "@/services/yazio/sync"
+import {
+  importDiaryFromYazio,
+  subscribeToSyncQueue,
+  syncPendingEntries,
+  type MealGoals,
+  type YazioDailySummary,
+} from "@/services/yazio/sync"
 import { pullAgentChanges } from "@/services/agent-bridge"
 import { useToast } from "@/context/ToastContext"
 import type { DiaryEntry, MealType, WeightEntry } from "@/types"
 import {
   copyDiaryEntries,
+  copyEntriesToDate,
   deleteFoodEntry,
   getDiaryEntriesForDate,
   restoreFoodEntry,
-  updateDiaryEntry,
 } from "@/services/diary"
+import { countUnsyncedEntries } from "@/db/diary"
 import { getLatestWeightEntry, getRecentWeightEntries } from "@/db/weight"
 import { addWaterEntry, deleteWaterEntry, getWaterTotalForDate } from "@/db/water"
 import { getCalorieHistory } from "@/db/stats"
@@ -52,7 +60,7 @@ import {
   formatCompactDate,
 } from "@/utils/date"
 import { sumNutrients } from "@/utils/nutrients"
-import { formatWaterAmount, formatWeight } from "@/utils/units"
+import { formatWaterAmount, formatWeight, waterFromMl } from "@/utils/units"
 import { formatNumber, formatThousands } from "@/utils/format"
 import { MEAL_TYPES } from "@/utils/meals"
 import { useLayout } from "@/hooks/useLayout"
@@ -64,7 +72,15 @@ import { Card } from "@ui/card"
 
 export default function TodayScreen() {
   const router = useRouter()
-  const { settings, yazioAvailable, authenticated, isDemo, refreshSettings, refreshAuth } = useApp()
+  const {
+    settings,
+    yazioAvailable,
+    setYazioAvailable,
+    authenticated,
+    isDemo,
+    refreshSettings,
+    refreshAuth,
+  } = useApp()
   const { showError, showWarning, showUndo, showSuccess } = useToast()
   const { colors } = useTheme()
   const { isWide, isLarge, width } = useLayout()
@@ -91,13 +107,22 @@ export default function TodayScreen() {
   const [logWeightOpen, setLogWeightOpen] = useState(false)
   const [logWaterOpen, setLogWaterOpen] = useState(false)
   const [logSlotOpen, setLogSlotOpen] = useState(false)
-  const [localWaterMl, setLocalWaterMl] = useState(0)
+  const [dayWaterMl, setDayWaterMl] = useState(0)
   const [isInitialLoading, setIsInitialLoading] = useState(true)
   const [demoResetting, setDemoResetting] = useState(false)
+  const [pendingSync, setPendingSync] = useState(0)
+  const [syncingQueue, setSyncingQueue] = useState(false)
   const [keyboardVisible, setKeyboardVisible] = useState(false)
   const [isPending, startTransition] = useTransition()
   // Session cache for the streak computation, see load() below.
   const streakCacheRef = useRef<{ day: string; count: number } | null>(null)
+  // Every load gets a token. The local read is fast, but the agent pull and
+  // the YAZIO import can take seconds. A load for a previous date must never
+  // paint its entries under the date the user has since selected.
+  const loadTokenRef = useRef(0)
+  // If the app is left open overnight, keep following "today" as long as the
+  // user was looking at today. A deliberately picked past day stays put.
+  const lastKnownTodayRef = useRef(toDateKey())
 
   // Wrap date navigation in a transition so chevron/arrow-key changes stay
   // responsive while SQLite and network catch up in the background.
@@ -122,23 +147,36 @@ export default function TodayScreen() {
     return grouped
   }, [entries])
 
+  const refreshPendingSync = useCallback(async () => {
+    try {
+      setPendingSync(await countUnsyncedEntries())
+    } catch {
+      // The count is advisory. Keep the last value when SQLite hiccups.
+    }
+  }, [])
+
   const load = useCallback(
     async (options?: { quiet?: boolean; force?: boolean }) => {
+      const token = ++loadTokenRef.current
+      const isCurrent = () => loadTokenRef.current === token
       // 1. Local first. The diary renders from SQLite before any network is
       //  touched. Stale nutrient values are refined in the background below.
       let list: DiaryEntry[]
       try {
-        const [diaryEntries, weight, water, recentWeights] = await Promise.all([
+        const [diaryEntries, weight, water, recentWeights, pending] = await Promise.all([
           getDiaryEntriesForDate(dateKey, { remote: false }),
           getLatestWeightEntry(),
           getWaterTotalForDate(dateKey),
           getRecentWeightEntries(7),
+          countUnsyncedEntries(),
         ])
+        if (!isCurrent()) return
         list = diaryEntries
         setEntries(list)
         setLocalWeight(weight)
-        setLocalWaterMl(water)
+        setDayWaterMl(water)
         setWeightHistory(recentWeights.slice().reverse())
+        setPendingSync(pending)
         // The streak depends only on which days up to today hold entries.
         // Cache per day plus today's entry count so tab focus never re-scans
         // a year of calorie history just to repaint one number.
@@ -151,14 +189,15 @@ export default function TodayScreen() {
           (todayCount !== undefined && todayCount !== cached.count)
         ) {
           const calHistory = await getCalorieHistory(shiftDateKey(today, -365))
+          if (!isCurrent()) return
           setStreak(computeLogStreak(calHistory, today))
           streakCacheRef.current = { day: today, count: todayCount ?? -1 }
         }
       } catch (error) {
-        showError(error, "Could not load diary for this day.")
+        if (isCurrent()) showError(error, "Could not load diary for this day.")
         return
       } finally {
-        setIsInitialLoading(false)
+        if (isCurrent()) setIsInitialLoading(false)
       }
 
       // 2. Background. Apply any changes external AI agents made through
@@ -166,25 +205,37 @@ export default function TodayScreen() {
       //  import. Never blocks the render. Local rows painted first above,
       //  and a quiet local re-read surfaces agent edits once applied.
       await pullAgentChanges().catch(() => undefined)
+      if (!isCurrent()) return
       try {
         const afterAgents = await getDiaryEntriesForDate(dateKey, { remote: false })
-        setEntries(afterAgents)
+        if (isCurrent()) setEntries(afterAgents)
       } catch {
         // Local re-read is best-effort; the next focus reloads anyway.
       }
-      if (!authenticated) return
+      if (!authenticated) {
+        if (isCurrent()) setImporting(false)
+        return
+      }
+      if (!isCurrent()) return
       setImporting(true)
       try {
         const refreshed = await getDiaryEntriesForDate(dateKey)
+        if (!isCurrent()) return
         setEntries(refreshed)
         const result = await importDiaryFromYazio(dateKey, { force: options?.force })
+        if (!isCurrent()) return
         setMealGoals(result.mealGoals)
         setSummary(result.summary)
+        // The import may have replaced the YAZIO water row for this date.
+        const updatedWater = await getWaterTotalForDate(dateKey)
+        if (!isCurrent()) return
+        setDayWaterMl(updatedWater)
+        setYazioAvailable(!result.error)
         // Imports wrote to SQLite. A final local read with no network is the
         // source of truth and also covers entries added while importing.
         if (result.imported > 0 || result.failed > 0 || result.error) {
           const updated = await getDiaryEntriesForDate(dateKey, { remote: false })
-          setEntries(updated)
+          if (isCurrent()) setEntries(updated)
         }
         if (result.error && !options?.quiet) {
           showWarning(result.error, "YAZIO import")
@@ -197,19 +248,32 @@ export default function TodayScreen() {
       } catch {
         // Import errors are reported inside importDiaryFromYazio; never block the UI here.
       } finally {
-        setImporting(false)
+        if (isCurrent()) setImporting(false)
       }
     },
-    [authenticated, dateKey, showError, showWarning],
+    [authenticated, dateKey, setYazioAvailable, showError, showWarning],
   )
 
   useFocusEffect(
     useCallback(() => {
+      const today = toDateKey()
+      if (dateKey === lastKnownTodayRef.current && today !== lastKnownTodayRef.current) {
+        // Follow midnight. The effect re-runs with the new dateKey and loads
+        // the new day, so skip the stale load for yesterday.
+        lastKnownTodayRef.current = today
+        setDateKey(today)
+        return
+      }
+      lastKnownTodayRef.current = today
       startTransition(() => {
         void load({ quiet: true })
       })
-    }, [load]),
+    }, [dateKey, load]),
   )
+
+  // Background pushes finish after the focus load, so refresh the pending
+  // count when the queue changes instead of polling it.
+  useEffect(() => subscribeToSyncQueue(() => void refreshPendingSync()), [refreshPendingSync])
 
   useEffect(() => {
     const showSub = Keyboard.addListener(
@@ -229,31 +293,35 @@ export default function TodayScreen() {
   const [showShortcuts, setShowShortcuts] = useState(false)
 
   // Desktop affordance: left and right arrows page through diary days, the
-  // same contract the chevron buttons offer. Web-only, and inert while any
-  // modal is up or a text field owns the keyboard.
-  useEffect(() => {
-    if (Platform.OS !== "web") return
-    const handler = (event: KeyboardEvent) => {
-      if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return
-      if (keyboardVisible) return
-      if (pickerOpen || copyPickerOpen || logWeightOpen || logWaterOpen || logSlotOpen) {
-        return
+  // same contract the chevron buttons offer. Web-only, inert while any modal
+  // is up or a text field owns the keyboard, and active only while Today is
+  // the focused tab. Tab screens stay mounted, so an unscoped listener would
+  // also page the diary while Stats or Settings is visible.
+  useFocusEffect(
+    useCallback(() => {
+      if (Platform.OS !== "web") return
+      const handler = (event: KeyboardEvent) => {
+        if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return
+        if (keyboardVisible) return
+        if (pickerOpen || copyPickerOpen || logWeightOpen || logWaterOpen || logSlotOpen) {
+          return
+        }
+        const target = event.target as HTMLElement | null
+        if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return
+        setDateKeyTransition((d) => shiftDateKey(d, event.key === "ArrowLeft" ? -1 : 1))
       }
-      const target = event.target as HTMLElement | null
-      if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return
-      setDateKeyTransition((d) => shiftDateKey(d, event.key === "ArrowLeft" ? -1 : 1))
-    }
-    window.addEventListener("keydown", handler)
-    return () => window.removeEventListener("keydown", handler)
-  }, [
-    keyboardVisible,
-    pickerOpen,
-    copyPickerOpen,
-    logWeightOpen,
-    logWaterOpen,
-    logSlotOpen,
-    setDateKeyTransition,
-  ])
+      window.addEventListener("keydown", handler)
+      return () => window.removeEventListener("keydown", handler)
+    }, [
+      keyboardVisible,
+      pickerOpen,
+      copyPickerOpen,
+      logWeightOpen,
+      logWaterOpen,
+      logSlotOpen,
+      setDateKeyTransition,
+    ]),
+  )
 
   const openAdd = useCallback(
     (mealType: MealType) => {
@@ -274,6 +342,27 @@ export default function TodayScreen() {
     },
     [dateKey, router],
   )
+
+  const handleSyncQueue = useCallback(async () => {
+    if (syncingQueue) return
+    setSyncingQueue(true)
+    try {
+      const synced = await syncPendingEntries()
+      const remaining = await countUnsyncedEntries()
+      setPendingSync(remaining)
+      if (synced > 0) {
+        showSuccess(synced === 1 ? "Synced 1 entry." : `Synced ${synced} entries.`, "Sync")
+      } else if (remaining > 0) {
+        showWarning("Still waiting. Check your connection and try again.", "Sync")
+      } else {
+        showSuccess("Everything is synced.", "Sync")
+      }
+    } catch (error) {
+      showError(error, "Could not sync entries.")
+    } finally {
+      setSyncingQueue(false)
+    }
+  }, [syncingQueue, showError, showSuccess, showWarning])
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true)
@@ -361,77 +450,85 @@ export default function TodayScreen() {
     [dateKey, load, showError, showWarning],
   )
 
-  const handleInlineUpdate = useCallback(
-    async (id: string, amount: number) => {
-      const entry = entries.find((e) => e.id === id)
-      if (!entry) return
-      try {
-        await updateDiaryEntry({ id, amount, mealType: entry.meal_type })
-        await load({ quiet: true })
-      } catch (error) {
-        showError(error, "Could not update entry.")
+  const handleCopyYesterday = useCallback(async () => {
+    const sourceDate = shiftDateKey(dateKey, -1)
+    try {
+      const count = await copyEntriesToDate(sourceDate, dateKey)
+      if (count === 0) {
+        showWarning(`Nothing was logged on ${formatDisplayDate(sourceDate)}.`, "Nothing to copy")
+        return
       }
-    },
-    [entries, load, showError],
-  )
+      await load({ quiet: true })
+      showSuccess(
+        `${count} ${count === 1 ? "entry" : "entries"} copied from ${formatDisplayDate(sourceDate)}.`,
+        "Copied yesterday",
+      )
+    } catch (error) {
+      showError(error, "Could not copy yesterday.")
+    }
+  }, [dateKey, load, showError, showSuccess, showWarning])
 
-  useEffect(() => {
-    if (Platform.OS !== "web") return
-    const handler = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null
-      if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return
-      if (event.metaKey || event.ctrlKey || event.altKey) return
-      if (keyboardVisible) return
-      if (pickerOpen || copyPickerOpen || logWeightOpen || logWaterOpen || logSlotOpen) {
-        if (event.key === "Escape" && showShortcuts) setShowShortcuts(false)
-        return
-      }
-      if (event.key === "?" || (event.key === "/" && event.shiftKey)) {
-        event.preventDefault()
-        setShowShortcuts((v) => !v)
-        return
-      }
-      if (event.key === "Escape" && showShortcuts) {
-        setShowShortcuts(false)
-        return
-      }
-      if (showShortcuts) return
-      if (event.key === "n" || event.key === "N") {
-        event.preventDefault()
-        setLogSlotOpen(true)
-      } else if (event.key === "c" || event.key === "C") {
-        event.preventDefault()
-        setCopyPickerOpen(true)
-      } else if (event.key === "r" || event.key === "R") {
-        event.preventDefault()
-        void onRefresh()
-      } else if (event.key === "w" || event.key === "W") {
-        event.preventDefault()
-        setLogWaterOpen(true)
-      } else if (event.key === "e" || event.key === "E") {
-        event.preventDefault()
-        setLogWeightOpen(true)
-      } else if (event.key >= "1" && event.key <= "4") {
-        const meal = MEAL_TYPES[Number(event.key) - 1]
-        if (meal) {
+  // Keyboard shortcuts are focus-scoped for the same reason as the arrow
+  // keys above. Without this, pressing N or 1 on Stats acted on the diary.
+  useFocusEffect(
+    useCallback(() => {
+      if (Platform.OS !== "web") return
+      const handler = (event: KeyboardEvent) => {
+        const target = event.target as HTMLElement | null
+        if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return
+        if (event.metaKey || event.ctrlKey || event.altKey) return
+        if (keyboardVisible) return
+        if (pickerOpen || copyPickerOpen || logWeightOpen || logWaterOpen || logSlotOpen) {
+          if (event.key === "Escape" && showShortcuts) setShowShortcuts(false)
+          return
+        }
+        if (event.key === "?" || (event.key === "/" && event.shiftKey)) {
           event.preventDefault()
-          openAdd(meal)
+          setShowShortcuts((v) => !v)
+          return
+        }
+        if (event.key === "Escape" && showShortcuts) {
+          setShowShortcuts(false)
+          return
+        }
+        if (showShortcuts) return
+        if (event.key === "n" || event.key === "N") {
+          event.preventDefault()
+          setLogSlotOpen(true)
+        } else if (event.key === "c" || event.key === "C") {
+          event.preventDefault()
+          setCopyPickerOpen(true)
+        } else if (event.key === "r" || event.key === "R") {
+          event.preventDefault()
+          void onRefresh()
+        } else if (event.key === "w" || event.key === "W") {
+          event.preventDefault()
+          setLogWaterOpen(true)
+        } else if (event.key === "e" || event.key === "E") {
+          event.preventDefault()
+          setLogWeightOpen(true)
+        } else if (event.key >= "1" && event.key <= "4") {
+          const meal = MEAL_TYPES[Number(event.key) - 1]
+          if (meal) {
+            event.preventDefault()
+            openAdd(meal)
+          }
         }
       }
-    }
-    window.addEventListener("keydown", handler)
-    return () => window.removeEventListener("keydown", handler)
-  }, [
-    keyboardVisible,
-    pickerOpen,
-    copyPickerOpen,
-    logWeightOpen,
-    logWaterOpen,
-    logSlotOpen,
-    showShortcuts,
-    onRefresh,
-    openAdd,
-  ])
+      window.addEventListener("keydown", handler)
+      return () => window.removeEventListener("keydown", handler)
+    }, [
+      keyboardVisible,
+      pickerOpen,
+      copyPickerOpen,
+      logWeightOpen,
+      logWaterOpen,
+      logSlotOpen,
+      showShortcuts,
+      onRefresh,
+      openAdd,
+    ]),
+  )
 
   const renderMealSections = (grid?: boolean) =>
     MEAL_TYPES.map((meal) => {
@@ -445,7 +542,6 @@ export default function TodayScreen() {
           onAdd={openAdd}
           onEdit={openEdit}
           onDelete={onDeleteEntry}
-          onUpdateAmount={handleInlineUpdate}
         />
       )
       return grid ? (
@@ -460,15 +556,17 @@ export default function TodayScreen() {
   const yazioWeight = summary?.weight
   // Locally logged weigh-ins take precedence over the YAZIO profile weight.
   const displayedWeight = localWeight?.weight_kg ?? yazioWeight
-  // Locally logged water wins; YAZIO's intake fills in until the first pour.
-  const waterIntake = localWaterMl > 0 ? localWaterMl : (summary?.waterIntake ?? 0)
+  // water_log holds both local pours and the replaceable YAZIO daily total, so
+  // one sum is the full day. The old sum of local pours plus the raw summary
+  // would count imported water twice.
+  const waterIntake = dayWaterMl
   const waterGoal = settings.water_goal_ml > 0 ? settings.water_goal_ml : (summary?.waterGoal ?? 0)
 
   const handleQuickWater = async (amount: number) => {
     try {
       const entry = await addWaterEntry({ date: dateKey, amountMl: amount })
       await load({ quiet: true })
-      showUndo(`${amount}ml water added.`, async () => {
+      showUndo(`${formatWaterAmount(amount, settings.units)} water added.`, async () => {
         try {
           await deleteWaterEntry(entry.id)
           await load({ quiet: true })
@@ -478,6 +576,88 @@ export default function TodayScreen() {
       showError(error, "Could not log water.")
     }
   }
+
+  const todayKey = toDateKey()
+
+  const emptyDiaryCard = (arrow: "arrow-up" | "arrow-down") => (
+    <Box
+      className="mb-3 gap-2 overflow-hidden border px-4 py-3"
+      style={{
+        borderWidth: borders.width,
+        borderColor: colors.primary,
+        backgroundColor: `${colors.primary}10`,
+        borderRadius: radii.none,
+      }}
+    >
+      <Box className="flex-row items-center gap-2">
+        <Feather name={arrow} size={14} color={colors.primary} />
+        <Text
+          size="xs"
+          bold
+          className="flex-1"
+          style={{ fontFamily: fonts.mono, color: colors.text, letterSpacing: 0.04 }}
+        >
+          Log a meal
+        </Text>
+      </Box>
+      <Box className="mt-1 flex-row flex-wrap gap-2">
+        <Pressable
+          onPress={() => setLogSlotOpen(true)}
+          accessibilityRole="button"
+          accessibilityLabel="Log food to start diary"
+          className="flex-row items-center justify-center gap-1.5 px-4 active:opacity-80"
+          style={{
+            backgroundColor: colors.primary,
+            borderWidth: borders.width,
+            borderColor: colors.primary,
+            borderRadius: radii.none,
+            paddingVertical: 8,
+          }}
+        >
+          <Feather name="plus" size={14} color={colors.onPrimary} />
+          <Text
+            size="xs"
+            bold
+            style={{
+              color: colors.onPrimary,
+              fontFamily: fonts.mono,
+              textTransform: "uppercase",
+              letterSpacing: 0.06,
+            }}
+          >
+            Log food
+          </Text>
+        </Pressable>
+        <Pressable
+          onPress={() => void handleCopyYesterday()}
+          accessibilityRole="button"
+          accessibilityLabel="Copy yesterday's entries"
+          className="flex-row items-center justify-center gap-1.5 px-4 active:opacity-80"
+          style={{
+            backgroundColor: colors.surface,
+            borderWidth: borders.width,
+            borderColor: colors.border,
+            borderRadius: radii.none,
+            paddingVertical: 8,
+          }}
+        >
+          <Feather name="copy" size={14} color={colors.primary} />
+          <Text
+            size="xs"
+            bold
+            style={{
+              color: colors.text,
+              fontFamily: fonts.mono,
+              textTransform: "uppercase",
+              letterSpacing: 0.06,
+            }}
+          >
+            Copy yesterday
+          </Text>
+        </Pressable>
+      </Box>
+    </Box>
+  )
 
   const dateChrome = (
     <Box
@@ -610,7 +790,47 @@ export default function TodayScreen() {
             )}
           </Pressable>
 
-          {streak > 0 ? (
+          {dateKey !== todayKey ? (
+            <Pressable
+              onPress={() => setDateKeyTransition(todayKey)}
+              hitSlop={4}
+              accessibilityRole="button"
+              accessibilityLabel="Back to today"
+              accessibilityHint="Shows the diary for today"
+            >
+              {({ pressed }) => (
+                <Box
+                  className="flex-row items-center justify-center gap-1.5 px-2.5"
+                  style={{
+                    height: narrow ? 34 : compact ? 38 : 42,
+                    borderWidth: borders.width,
+                    borderColor: colors.primary,
+                    borderStyle: "solid",
+                    borderRadius: radii.none,
+                    backgroundColor: pressed ? `${colors.primary}D9` : colors.primary,
+                  }}
+                >
+                  <Feather
+                    name="corner-up-left"
+                    size={narrow ? 12 : compact ? 14 : 16}
+                    color={colors.onPrimary}
+                  />
+                  <Text
+                    size="2xs"
+                    bold
+                    className="font-mono uppercase tracking-widest"
+                    style={{
+                      color: colors.onPrimary,
+                      fontFamily: fonts.mono,
+                      letterSpacing: 0.06,
+                    }}
+                  >
+                    Today
+                  </Text>
+                </Box>
+              )}
+            </Pressable>
+          ) : streak > 0 ? (
             <Box
               className="flex-row items-center justify-center gap-1.5 px-2.5"
               style={{
@@ -699,41 +919,6 @@ export default function TodayScreen() {
           )}
         </Pressable>
       </View>
-
-      <Pressable
-        onPress={() => setCopyPickerOpen(true)}
-        hitSlop={8}
-        className="mt-2.5 w-full"
-        style={{ display: "none" }}
-        accessibilityRole="button"
-        accessibilityLabel="Copy from another date"
-      >
-        {({ pressed }) => (
-          <Box
-            className="w-full flex-row items-center justify-center"
-            style={{
-              height: 42,
-              paddingHorizontal: 16,
-              gap: 8,
-              borderWidth: borders.width,
-              borderColor: colors.border,
-              borderStyle: "solid",
-              borderRadius: radii.none,
-              backgroundColor: pressed ? `${colors.primary}20` : colors.surfaceAlt,
-            }}
-          >
-            <Feather name="copy" size={14} color={colors.primary} />
-            <Text
-              size="xs"
-              bold
-              className="font-mono uppercase tracking-widest"
-              style={{ color: colors.text, letterSpacing: 0.08, fontFamily: fonts.mono }}
-            >
-              Copy from date
-            </Text>
-          </Box>
-        )}
-      </Pressable>
     </Box>
   )
 
@@ -815,13 +1000,6 @@ export default function TodayScreen() {
           >
             {formatThousands(summary.steps)} steps
           </Text>
-          <Text
-            size="2xs"
-            className="font-mono uppercase tracking-widest"
-            style={{ color: colors.textMuted, display: "none" }}
-          >
-            · today
-          </Text>
         </Box>
       ) : null}
     </Card>
@@ -895,7 +1073,7 @@ export default function TodayScreen() {
             borderRadius: radii.none,
           }}
           accessibilityRole="button"
-          accessibilityHint="Quick adds 250 milliliters of water"
+          accessibilityHint={`Quick adds ${formatWaterAmount(250, settings.units)} of water`}
         >
           <Text
             size="2xs"
@@ -903,14 +1081,15 @@ export default function TodayScreen() {
             className="font-mono uppercase leading-none tracking-widest"
             style={{ color: colors.onPrimary, letterSpacing: 0.06 }}
           >
-            +{settings.units === "imperial" ? formatNumber(250 * 0.033814) : "250"}
+            +
+            {settings.units === "imperial" ? formatNumber(waterFromMl(250, settings.units)) : "250"}
           </Text>
           <Text
             size="2xs"
             className="font-mono uppercase leading-none tracking-widest"
             style={{ color: colors.onPrimary, letterSpacing: 0.06 }}
           >
-            {settings.units === "imperial" ? "oz" : "ml"}
+            {settings.units === "imperial" ? "fl oz" : "ml"}
           </Text>
         </Pressable>
       </Box>
@@ -1001,55 +1180,6 @@ export default function TodayScreen() {
     </Box>
   )
 
-  const nutritionHeader = (
-    <Box className="mb-3 flex-row items-center justify-between px-1" style={{ display: "none" }}>
-      <Box className="flex-row items-center gap-2">
-        <Box
-          style={{
-            width: 12,
-            height: 12,
-            backgroundColor: colors.breakfast,
-            borderWidth: 1,
-            borderColor: colors.border,
-          }}
-        />
-        <Box
-          style={{
-            width: 12,
-            height: 12,
-            backgroundColor: colors.lunch,
-            borderWidth: 1,
-            borderColor: colors.border,
-          }}
-        />
-        <Box
-          style={{
-            width: 12,
-            height: 12,
-            backgroundColor: colors.dinner,
-            borderWidth: 1,
-            borderColor: colors.border,
-          }}
-        />
-        <Box
-          style={{
-            width: 12,
-            height: 12,
-            backgroundColor: colors.snack,
-            borderWidth: 1,
-            borderColor: colors.border,
-          }}
-        />
-        <Text size="xl" bold style={{ color: colors.textOnBackground }}>
-          MEALS
-        </Text>
-      </Box>
-      {/* No header-level log button here. Every meal card carries its own
-          square add key and the FAB is the single primary path, so a third
-          "+" with the same glyph only invited mis-taps. */}
-    </Box>
-  )
-
   return (
     <Box className="flex-1" style={{ backgroundColor: colors.background }}>
       <DemoBanner
@@ -1059,6 +1189,11 @@ export default function TodayScreen() {
         onExit={handleExitDemo}
       />
       <OfflineBanner visible={!yazioAvailable} />
+      <SyncQueueBanner
+        pendingCount={authenticated && settings.yazio_sync_enabled === 1 ? pendingSync : 0}
+        syncing={syncingQueue}
+        onSync={() => void handleSyncQueue()}
+      />
       <PageContainer variant={isWide ? "wide" : "default"} className="flex-1">
         <ScrollView
           refreshControl={
@@ -1084,146 +1219,9 @@ export default function TodayScreen() {
                 {dateChrome}
                 {summaryCard}
                 {hydrationRow}
-                {false ? (
-                  <Box
-                    className="hidden rounded-none border p-3 lg:flex"
-                    style={{
-                      backgroundColor: colors.surface,
-                      borderWidth: borders.width,
-                      borderColor: colors.border,
-                      borderRadius: radii.none,
-                    }}
-                  >
-                    <Text
-                      size="2xs"
-                      bold
-                      className="font-mono uppercase tracking-widest"
-                      style={{
-                        color: colors.textMuted,
-                        fontFamily: fonts.mono,
-                        letterSpacing: 0.08,
-                      }}
-                    >
-                      Daily rhythm
-                    </Text>
-                    <Box className="mt-2.5 flex-row gap-2">
-                      <Box
-                        className="flex-1 items-center rounded-none border px-1 py-2.5"
-                        style={{
-                          backgroundColor: colors.surfaceAlt,
-                          borderWidth: borders.widthThin,
-                          borderColor: colors.border,
-                        }}
-                      >
-                        <Text
-                          size="lg"
-                          bold
-                          numberOfLines={1}
-                          adjustsFontSizeToFit
-                          className="font-tabular"
-                          style={{ color: colors.text }}
-                        >
-                          {formatThousands(Math.round(totals.kcal))}
-                        </Text>
-                        <Text
-                          size="2xs"
-                          numberOfLines={1}
-                          className="font-mono uppercase tracking-widest"
-                          style={{ color: colors.textMuted }}
-                        >
-                          kcal logged
-                        </Text>
-                      </Box>
-                      <Box
-                        className="flex-1 items-center rounded-none border px-1 py-2.5"
-                        style={{
-                          backgroundColor: colors.surfaceAlt,
-                          borderWidth: borders.widthThin,
-                          borderColor: colors.border,
-                        }}
-                      >
-                        <Text
-                          size="lg"
-                          bold
-                          numberOfLines={1}
-                          adjustsFontSizeToFit
-                          className="font-tabular"
-                          style={{
-                            color:
-                              totals.kcal > settings.calorie_goal && settings.calorie_goal > 0
-                                ? colors.danger
-                                : colors.primary,
-                          }}
-                        >
-                          {settings.calorie_goal > 0
-                            ? formatThousands(Math.max(settings.calorie_goal - totals.kcal, 0))
-                            : "-"}
-                        </Text>
-                        <Text
-                          size="2xs"
-                          numberOfLines={1}
-                          className="font-mono uppercase tracking-widest"
-                          style={{ color: colors.textMuted }}
-                        >
-                          kcal left
-                        </Text>
-                      </Box>
-                    </Box>
-                  </Box>
-                ) : null}
               </Box>
               <Box className="min-w-0 flex-1">
-                {nutritionHeader}
-                {entries.length === 0 && !isInitialLoading ? (
-                  <Box
-                    className="mb-3 gap-2 overflow-hidden border px-4 py-3"
-                    style={{
-                      borderWidth: borders.width,
-                      borderColor: colors.primary,
-                      backgroundColor: `${colors.primary}10`,
-                      borderRadius: radii.none,
-                    }}
-                  >
-                    <Box className="flex-row items-center gap-2">
-                      <Feather name="arrow-up" size={14} color={colors.primary} />
-                      <Text
-                        size="xs"
-                        bold
-                        className="flex-1"
-                        style={{ fontFamily: fonts.mono, color: colors.text, letterSpacing: 0.04 }}
-                      >
-                        Log a meal
-                      </Text>
-                    </Box>
-                    <Pressable
-                      onPress={() => setLogSlotOpen(true)}
-                      accessibilityRole="button"
-                      accessibilityLabel="Log food to start diary"
-                      className="mt-1 flex-row items-center justify-center gap-1.5 self-start px-4 active:opacity-80"
-                      style={{
-                        backgroundColor: colors.primary,
-                        borderWidth: borders.width,
-                        borderColor: colors.primary,
-                        borderRadius: radii.none,
-                        paddingVertical: 8,
-                      }}
-                    >
-                      <Feather name="plus" size={14} color={colors.onPrimary} />
-                      <Text
-                        size="xs"
-                        bold
-                        style={{
-                          color: colors.onPrimary,
-                          fontFamily: fonts.mono,
-                          textTransform: "uppercase",
-                          letterSpacing: 0.06,
-                        }}
-                      >
-                        Log food
-                      </Text>
-                    </Pressable>
-                  </Box>
-                ) : null}
+                {entries.length === 0 && !isInitialLoading ? emptyDiaryCard("arrow-up") : null}
                 <Box
                   className={isLarge ? "gap-4" : "gap-3.5"}
                   style={
@@ -1247,57 +1245,7 @@ export default function TodayScreen() {
               {dateChrome}
               {summaryCard}
               {hydrationRow}
-              {nutritionHeader}
-              {entries.length === 0 && !isInitialLoading ? (
-                <Box
-                  className="mb-3 gap-2 overflow-hidden border px-4 py-3"
-                  style={{
-                    borderWidth: borders.width,
-                    borderColor: colors.primary,
-                    backgroundColor: `${colors.primary}10`,
-                    borderRadius: radii.none,
-                  }}
-                >
-                  <Box className="flex-row items-center gap-2">
-                    <Feather name="arrow-down" size={14} color={colors.primary} />
-                    <Text
-                      size="xs"
-                      bold
-                      className="flex-1"
-                      style={{ fontFamily: fonts.mono, color: colors.text, letterSpacing: 0.04 }}
-                    >
-                      Log a meal
-                    </Text>
-                  </Box>
-                  <Pressable
-                    onPress={() => setLogSlotOpen(true)}
-                    accessibilityRole="button"
-                    accessibilityLabel="Log food to start diary"
-                    className="mt-1 flex-row items-center justify-center gap-1.5 self-start px-4 active:opacity-80"
-                    style={{
-                      backgroundColor: colors.primary,
-                      borderWidth: borders.width,
-                      borderColor: colors.primary,
-                      borderRadius: radii.none,
-                      paddingVertical: 8,
-                    }}
-                  >
-                    <Feather name="plus" size={14} color={colors.onPrimary} />
-                    <Text
-                      size="xs"
-                      bold
-                      style={{
-                        color: colors.onPrimary,
-                        fontFamily: fonts.mono,
-                        textTransform: "uppercase",
-                        letterSpacing: 0.06,
-                      }}
-                    >
-                      Log food
-                    </Text>
-                  </Pressable>
-                </Box>
-              ) : null}
+              {entries.length === 0 && !isInitialLoading ? emptyDiaryCard("arrow-down") : null}
               {/* Medium band (600-899): two meal columns fit, so sections
                   share rows instead of stacking full width. The wrap parent
                   is required: 48%-basis children do nothing in a column. */}

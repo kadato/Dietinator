@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useMemo, useRef, useState } from "react"
 import { KeyboardAvoidingView, Platform, Pressable, TextInput, View } from "react-native"
-import { useRouter } from "expo-router"
+import { useFocusEffect, useRouter } from "expo-router"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { Feather } from "@expo/vector-icons"
 import { useAiChat } from "@/hooks/useAiChat"
@@ -50,28 +50,30 @@ export default function AiScreen() {
   const headerPress = usePressedState()
   const compact = width < 360
 
-  useEffect(() => {
-    if (Platform.OS !== "web") return
-    const handler = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null
-      if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) {
-        if (event.key === "Escape") (target as HTMLElement).blur()
-        return
+  useFocusEffect(
+    useCallback(() => {
+      if (Platform.OS !== "web") return
+      const handler = (event: KeyboardEvent) => {
+        const target = event.target as HTMLElement | null
+        if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) {
+          if (event.key === "Escape") (target as HTMLElement).blur()
+          return
+        }
+        if (event.key === "/" && !busy) {
+          event.preventDefault()
+          inputRef.current?.focus()
+        } else if (event.key === "k" && (event.metaKey || event.ctrlKey)) {
+          event.preventDefault()
+          inputRef.current?.focus()
+        } else if (event.key === "Escape" && busy) {
+          event.preventDefault()
+          stop()
+        }
       }
-      if (event.key === "/" && !busy) {
-        event.preventDefault()
-        inputRef.current?.focus()
-      } else if (event.key === "k" && (event.metaKey || event.ctrlKey)) {
-        event.preventDefault()
-        inputRef.current?.focus()
-      } else if (event.key === "Escape" && busy) {
-        event.preventDefault()
-        stop()
-      }
-    }
-    window.addEventListener("keydown", handler)
-    return () => window.removeEventListener("keydown", handler)
-  }, [busy, stop])
+      window.addEventListener("keydown", handler)
+      return () => window.removeEventListener("keydown", handler)
+    }, [busy, stop]),
+  )
 
   const configured = settings.ai_enabled === 1
 
@@ -87,11 +89,11 @@ export default function AiScreen() {
 
   const runPreset = useCallback(
     (preset: AiPreset) => {
-      if (busy) return
+      if (busy || !configured) return
       setDraft("")
       void send(presetPrompt(preset))
     },
-    [busy, send],
+    [busy, configured, send],
   )
 
   const handleClearHistory = useCallback(() => {
@@ -141,8 +143,10 @@ export default function AiScreen() {
             <Pressable
               key={preset.id}
               onPress={() => runPreset(preset)}
+              disabled={!configured}
               accessibilityRole="button"
               accessibilityLabel={`Preset: ${preset.title}`}
+              accessibilityState={{ disabled: !configured }}
               className="rounded-none border p-3 active:opacity-80"
               style={{
                 borderWidth: borders.width,
@@ -151,6 +155,7 @@ export default function AiScreen() {
                 backgroundColor: colors.surface,
                 boxShadow: "none",
                 elevation: 0,
+                opacity: configured ? 1 : 0.55,
                 // Web calc() widths never resolve on native and overflow
                 // 320px phones. One column when compact, two otherwise.
                 flexGrow: 1,

@@ -13,10 +13,15 @@ import {
   Platform,
   Pressable,
   ScrollView,
-  Share,
   View,
 } from "react-native"
-import { useLocalSearchParams, useRouter } from "expo-router"
+import {
+  useFocusEffect,
+  useIsFocused,
+  useLocalSearchParams,
+  useNavigation,
+  useRouter,
+} from "expo-router"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { Feather, MaterialCommunityIcons } from "@expo/vector-icons"
 import { useApp } from "@/context/AppContext"
@@ -24,12 +29,15 @@ import { useToast } from "@/context/ToastContext"
 import { useUpdates } from "@/context/UpdateContext"
 import { getCurrentVersion } from "@/services/updates"
 import { logoutYazio, getYazioProfile } from "@/services/yazio/client"
-import { importFromYazio, syncPendingEntries } from "@/services/yazio/sync"
+import { importFromYazio, subscribeToSyncQueue, syncPendingEntries } from "@/services/yazio/sync"
+import { countUnsyncedEntries } from "@/db/diary"
 import { toDateKey } from "@/utils/date"
 import { exportDiaryCsv, exportDiaryJson } from "@/services/diary"
+import { exportWeightCsv } from "@/db/weight"
+import { exportWaterCsv } from "@/db/water"
 import { clearFoodCache } from "@/db/food-cache"
 import { createBackup, restoreBackup } from "@/services/backup"
-import { pickBackupFile, saveBackupFile } from "@/services/backup-files"
+import { pickBackupFile, saveBackupFile, saveTextFile } from "@/services/backup-files"
 import { clearChatMessages } from "@/db/ai-chat"
 import {
   AI_PROVIDER_IDS,
@@ -58,6 +66,15 @@ import {
 import { useTheme } from "@/hooks/useTheme"
 import { confirmAction } from "@/utils/confirm"
 import { formatNumber } from "@/utils/format"
+import {
+  heightFromCm,
+  heightToCm,
+  isImperial,
+  waterFromMl,
+  waterToMl,
+  weightFromKg,
+  weightToKg,
+} from "@/utils/units"
 import { computeMacroRatios } from "@/utils/nutrients"
 import { routeParam } from "@/utils/route"
 import { spacing, fonts, borders, radii } from "@/theme"
@@ -69,6 +86,14 @@ import { Button, ButtonText } from "@ui/button"
 import { Switch } from "@ui/switch"
 
 type IconName = ComponentProps<typeof Feather>["name"]
+
+/** The tab bar emits `tabPress` with preventDefault. The root event map omits it. */
+type TabPressNavigation = {
+  addListener: (
+    type: "tabPress",
+    listener: (event: { preventDefault: () => void }) => void,
+  ) => () => void
+}
 
 function SettingsRow({
   icon,
@@ -159,6 +184,19 @@ function SettingsRow({
   return <View className={rowClassName}>{content}</View>
 }
 
+/** Goal fields show the active unit system. Stored values stay metric. */
+function goalWeightText(kg: number, units: string): string {
+  return formatNumber(weightFromKg(kg, units), isImperial(units) ? 1 : 2)
+}
+
+function goalHeightText(cm: number, units: string): string {
+  return formatNumber(heightFromCm(cm, units), isImperial(units) ? 0 : 1)
+}
+
+function goalWaterText(ml: number, units: string): string {
+  return formatNumber(waterFromMl(ml, units), isImperial(units) ? 1 : 0)
+}
+
 function GoalInput({
   icon,
   label,
@@ -166,6 +204,7 @@ function GoalInput({
   onChange,
   onSubmit,
   step,
+  decimals = 0,
   min = 0,
   unit,
   last = false,
@@ -180,6 +219,7 @@ function GoalInput({
   onChange: (value: string) => void
   onSubmit?: () => void
   step: number
+  decimals?: number
   min?: number
   unit: string
   last?: boolean
@@ -220,6 +260,7 @@ function GoalInput({
         onChangeText={onChange}
         onSubmit={onSubmit}
         step={step}
+        decimals={decimals}
         min={min}
         unit={unit}
         style={{ flex: 1 }}
@@ -327,17 +368,19 @@ function GoalsSettings({
   const { updateSettings } = useApp()
   const { showError, showSuccess } = useToast()
   const { colors } = useTheme()
+  const units = settings.units
+  const imperial = isImperial(units)
   const [saving, setSaving] = useState(false)
   const [calorieGoal, setCalorieGoal] = useState(String(Math.round(settings.calorie_goal)))
   const [proteinGoal, setProteinGoal] = useState(String(Math.round(settings.protein_goal)))
   const [carbsGoal, setCarbsGoal] = useState(String(Math.round(settings.carbs_goal)))
   const [fatGoal, setFatGoal] = useState(String(Math.round(settings.fat_goal)))
-  const [waterGoal, setWaterGoal] = useState(String(Math.round(settings.water_goal_ml)))
-  const [heightCm, setHeightCm] = useState(formatNumber(settings.height_cm))
-  const [targetWeight, setTargetWeight] = useState(formatNumber(settings.target_weight_kg))
+  const [waterGoal, setWaterGoal] = useState(goalWaterText(settings.water_goal_ml, units))
+  const [heightCm, setHeightCm] = useState(goalHeightText(settings.height_cm, units))
+  const [targetWeight, setTargetWeight] = useState(goalWeightText(settings.target_weight_kg, units))
   const [goalError, setGoalError] = useState<string | null>(null)
 
-  const goalsKey = `${Math.round(settings.calorie_goal)}|${Math.round(settings.protein_goal)}|${Math.round(settings.carbs_goal)}|${Math.round(settings.fat_goal)}|${Math.round(settings.water_goal_ml)}|${settings.height_cm}|${settings.target_weight_kg}`
+  const goalsKey = `${Math.round(settings.calorie_goal)}|${Math.round(settings.protein_goal)}|${Math.round(settings.carbs_goal)}|${Math.round(settings.fat_goal)}|${Math.round(settings.water_goal_ml)}|${settings.height_cm}|${settings.target_weight_kg}|${units}`
   const [syncedGoalsKey, setSyncedGoalsKey] = useState(goalsKey)
   if (goalsKey !== syncedGoalsKey) {
     setSyncedGoalsKey(goalsKey)
@@ -345,9 +388,9 @@ function GoalsSettings({
     setProteinGoal(String(Math.round(settings.protein_goal)))
     setCarbsGoal(String(Math.round(settings.carbs_goal)))
     setFatGoal(String(Math.round(settings.fat_goal)))
-    setWaterGoal(String(Math.round(settings.water_goal_ml)))
-    setHeightCm(formatNumber(settings.height_cm))
-    setTargetWeight(formatNumber(settings.target_weight_kg))
+    setWaterGoal(goalWaterText(settings.water_goal_ml, units))
+    setHeightCm(goalHeightText(settings.height_cm, units))
+    setTargetWeight(goalWeightText(settings.target_weight_kg, units))
   }
 
   const saveGoals = useCallback(async () => {
@@ -357,9 +400,9 @@ function GoalsSettings({
       protein_goal: Math.round(Number(proteinGoal)),
       carbs_goal: Math.round(Number(carbsGoal)),
       fat_goal: Math.round(Number(fatGoal)),
-      water_goal_ml: Math.round(Number(waterGoal)),
-      height_cm: Number(heightCm),
-      target_weight_kg: Number(targetWeight),
+      water_goal_ml: Math.round(waterToMl(Number(waterGoal), units)),
+      height_cm: Math.round(heightToCm(Number(heightCm), units) * 10) / 10,
+      target_weight_kg: Math.round(weightToKg(Number(targetWeight), units) * 10) / 10,
     }
     if (
       !values.calorie_goal ||
@@ -375,12 +418,27 @@ function GoalsSettings({
       return
     }
     if (
+      values.calorie_goal < 500 ||
+      values.protein_goal < 10 ||
+      values.carbs_goal < 10 ||
+      values.fat_goal < 5
+    ) {
+      // The steppers stop at these minimums. Typed values must be checked on
+      // save because the input no longer clamps while the user is typing.
+      setGoalError("Minimums: 500 kcal, 10 g protein, 10 g carbs, 5 g fat.")
+      return
+    }
+    if (
       values.water_goal_ml < 0 ||
       values.height_cm < 0 ||
       values.target_weight_kg < 0 ||
       (values.height_cm > 0 && values.height_cm < 60)
     ) {
-      setGoalError("Height must be at least 60 cm; water and weight can be 0 to disable.")
+      setGoalError(
+        imperial
+          ? "Height must be at least 24 in; water and weight can be 0 to disable."
+          : "Height must be at least 60 cm; water and weight can be 0 to disable.",
+      )
       return
     }
     setGoalError(null)
@@ -404,6 +462,8 @@ function GoalsSettings({
     showSuccess,
     targetWeight,
     updateSettings,
+    units,
+    imperial,
     waterGoal,
   ])
 
@@ -420,9 +480,9 @@ function GoalsSettings({
     String(Math.round(settings.protein_goal)) !== proteinGoal ||
     String(Math.round(settings.carbs_goal)) !== carbsGoal ||
     String(Math.round(settings.fat_goal)) !== fatGoal ||
-    String(Math.round(settings.water_goal_ml)) !== waterGoal ||
-    formatNumber(settings.height_cm) !== heightCm ||
-    formatNumber(settings.target_weight_kg) !== targetWeight
+    goalWaterText(settings.water_goal_ml, units) !== waterGoal ||
+    goalHeightText(settings.height_cm, units) !== heightCm ||
+    goalWeightText(settings.target_weight_kg, units) !== targetWeight
 
   useEffect(() => {
     onDirtyChange?.(isDirty)
@@ -430,7 +490,7 @@ function GoalsSettings({
 
   const fieldErrors: Record<string, string> = {}
   if (goalError) {
-    if (goalError.includes("Calories, protein")) {
+    if (goalError.includes("Calories, protein") || goalError.startsWith("Minimums:")) {
       fieldErrors.calories = goalError
       fieldErrors.protein = goalError
       fieldErrors.carbs = goalError
@@ -560,9 +620,10 @@ function GoalsSettings({
           value={waterGoal}
           onChange={setWaterGoal}
           onSubmit={saveGoals}
-          step={250}
+          step={imperial ? 8 : 250}
+          decimals={imperial ? 1 : 0}
           min={0}
-          unit="ml"
+          unit={imperial ? "fl oz" : "ml"}
           error={fieldErrors.water}
         />
         <GoalInput
@@ -572,8 +633,9 @@ function GoalsSettings({
           onChange={setHeightCm}
           onSubmit={saveGoals}
           step={1}
+          decimals={imperial ? 0 : 1}
           min={0}
-          unit="cm"
+          unit={imperial ? "in" : "cm"}
           error={fieldErrors.height}
         />
         <GoalInput
@@ -582,9 +644,10 @@ function GoalsSettings({
           value={targetWeight}
           onChange={setTargetWeight}
           onSubmit={saveGoals}
-          step={0.5}
+          step={imperial ? 1 : 0.5}
+          decimals={1}
           min={0}
-          unit="kg"
+          unit={imperial ? "lb" : "kg"}
           last
           error={fieldErrors.weight}
         />
@@ -1292,7 +1355,7 @@ function AiSettingsForm({
 export default function SettingsScreen() {
   const router = useRouter()
   const { settings, updateSettings, refreshAuth, refreshSettings, authenticated } = useApp()
-  const { showSuccess, showError } = useToast()
+  const { showSuccess, showError, showWarning } = useToast()
   const { checking, checkForUpdates } = useUpdates()
   const { colors } = useTheme()
   const { isWide, isLarge } = useLayout()
@@ -1306,7 +1369,10 @@ export default function SettingsScreen() {
   const [activeSection, setActiveSection] = useState<SettingsSectionId | null>(null)
   const [goalsDirty, setGoalsDirty] = useState(false)
   const [aiDirty, setAiDirty] = useState(false)
+  const [pendingSync, setPendingSync] = useState<number | null>(null)
   const hasUnsavedSection = goalsDirty || aiDirty
+  const isFocused = useIsFocused()
+  const navigation = useNavigation() as unknown as TabPressNavigation
   const searchParams = useLocalSearchParams<{ section?: string }>()
   const sectionParam = (routeParam(searchParams.section) ?? null) as SettingsSectionId | null
   const effectiveSectionId =
@@ -1363,48 +1429,82 @@ export default function SettingsScreen() {
     [router, hasUnsavedSection, activeSection],
   )
 
-  // One shared pop-to-hub for the header button and hardware Back alike.
+  // One shared pop-to-hub for the header button, hardware Back and a tab press.
   // On wide the hub cards are not used, so back stays on the first tab.
-  // Confirm goals and AI edits first.
-  // An edge swipe must not discard unsaved text.
-  const backToHub = useCallback(() => {
-    const doPop = () => {
-      setGoalsDirty(false)
-      setAiDirty(false)
-      if (isWide) {
-        const first = SETTINGS_SECTIONS[0].id
-        setActiveSection(first)
-        scrollRef.current?.scrollTo({ y: 0, animated: false })
-        router.setParams({ section: first } as never)
-        return
-      }
-      setActiveSection(null)
+  const popToHub = useCallback(() => {
+    setGoalsDirty(false)
+    setAiDirty(false)
+    if (isWide) {
+      const first = SETTINGS_SECTIONS[0].id
+      setActiveSection(first)
       scrollRef.current?.scrollTo({ y: 0, animated: false })
-      router.setParams({ section: undefined } as never)
+      router.setParams({ section: first } as never)
+      return
     }
+    setActiveSection(null)
+    scrollRef.current?.scrollTo({ y: 0, animated: false })
+    router.setParams({ section: undefined } as never)
+  }, [router, isWide])
+
+  // Confirm goals and AI edits first. An edge swipe must not discard unsaved
+  // text.
+  const backToHub = useCallback(() => {
     if (hasUnsavedSection) {
       confirmAction({
         title: "Discard changes?",
         message: "This section has unsaved edits. Discard them and go back?",
         confirmLabel: "Discard",
-        onConfirm: doPop,
+        onConfirm: popToHub,
       })
       return
     }
-    doPop()
-  }, [router, isWide, hasUnsavedSection])
+    popToHub()
+  }, [hasUnsavedSection, popToHub])
+
+  // A tab press normally lands on the hub, which would throw away typed edits.
+  // Intercept while a section is dirty: return to the form untouched when the
+  // press comes from another tab, and ask before discarding when Settings is
+  // already visible. On wide the hub does not exist, so keep the section.
+  useEffect(() => {
+    const unsubscribe = navigation.addListener("tabPress", (event) => {
+      if (!hasUnsavedSection || activeSection === null) return
+      event.preventDefault()
+      if (!isFocused) {
+        router.navigate({
+          pathname: "/(tabs)/settings",
+          params: { section: activeSection },
+        })
+        return
+      }
+      if (isWide) {
+        scrollRef.current?.scrollTo({ y: 0, animated: false })
+        return
+      }
+      confirmAction({
+        title: "Discard changes?",
+        message: "This section has unsaved edits. Discard them and go back?",
+        confirmLabel: "Discard",
+        onConfirm: popToHub,
+      })
+    })
+    return unsubscribe
+  }, [navigation, hasUnsavedSection, activeSection, isFocused, isWide, router, popToHub])
 
   // The drilldown lives in component state, invisible to the navigation
   // stack. Without this handler, system Back from any subsection exits the
-  // whole app on Android.
-  useEffect(() => {
-    if (Platform.OS === "web" || effectiveSectionId === null) return
-    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      backToHub()
-      return true
-    })
-    return () => sub.remove()
-  }, [effectiveSectionId, backToHub])
+  // whole app on Android. Scope it to focus: tabs stay mounted, so an
+  // unscoped listener would also swallow Back while another tab or a modal
+  // is on top. On wide there is no hub, so Back leaves Settings for Today.
+  useFocusEffect(
+    useCallback(() => {
+      if (Platform.OS === "web" || isWide || effectiveSectionId === null) return
+      const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+        backToHub()
+        return true
+      })
+      return () => sub.remove()
+    }, [effectiveSectionId, backToHub, isWide]),
+  )
 
   useEffect(() => {
     // The profile lookup only makes sense signed in; signed-out mounts were
@@ -1432,6 +1532,24 @@ export default function SettingsScreen() {
   )
   const countryUsesProfileDefault = !settings.food_database_country?.trim()
 
+  const refreshPendingSync = useCallback(async () => {
+    try {
+      setPendingSync(await countUnsyncedEntries())
+    } catch {
+      setPendingSync(null)
+    }
+  }, [])
+
+  useFocusEffect(
+    useCallback(() => {
+      void refreshPendingSync()
+    }, [refreshPendingSync]),
+  )
+
+  // A background push can finish while this screen is open, for example after
+  // logging an entry. Refresh the queue count instead of polling.
+  useEffect(() => subscribeToSyncQueue(() => void refreshPendingSync()), [refreshPendingSync])
+
   const handleLogout = async () => {
     try {
       await logoutYazio()
@@ -1445,9 +1563,32 @@ export default function SettingsScreen() {
   const handleExport = async (format: "json" | "csv") => {
     try {
       const content = format === "json" ? await exportDiaryJson() : await exportDiaryCsv()
-      await Share.share({ message: content, title: `diary-export.${format}` })
+      const fileName = `dietinator-diary-${toDateKey()}.${format}`
+      await saveTextFile({
+        fileName,
+        content,
+        mimeType: format === "json" ? "application/json" : "text/csv",
+        dialogTitle: "Export diary",
+      })
+      showSuccess(`Exported ${fileName}.`, "Diary export")
     } catch (error) {
       showError(error, "Could not export diary.")
+    }
+  }
+
+  const handleHealthExport = async (kind: "weight" | "water") => {
+    try {
+      const content = kind === "weight" ? await exportWeightCsv() : await exportWaterCsv()
+      const fileName = `dietinator-${kind}-${toDateKey()}.csv`
+      await saveTextFile({
+        fileName,
+        content,
+        mimeType: "text/csv",
+        dialogTitle: kind === "weight" ? "Export weight" : "Export water",
+      })
+      showSuccess(`Exported ${fileName}.`, kind === "weight" ? "Weight export" : "Water export")
+    } catch (error) {
+      showError(error, kind === "weight" ? "Could not export weight." : "Could not export water.")
     }
   }
 
@@ -1928,7 +2069,9 @@ export default function SettingsScreen() {
                     >
                       {authenticated
                         ? settings.yazio_sync_enabled === 1
-                          ? "Sync on"
+                          ? pendingSync && pendingSync > 0
+                            ? `Sync on · ${pendingSync} waiting`
+                            : "Sync on"
                           : "Sync paused"
                         : "Sync off"}
                     </Text>
@@ -1956,10 +2099,19 @@ export default function SettingsScreen() {
                   <View className="gap-2.5 p-4">
                     <Pressable
                       onPress={async () => {
+                        if (settings.yazio_sync_enabled !== 1) {
+                          showWarning("Turn on Automatic Cloud Sync first.", "Sync is off")
+                          return
+                        }
                         try {
                           const count = await syncPendingEntries()
+                          await refreshPendingSync()
                           showSuccess(
-                            count === 1 ? "Synced 1 entry." : `Synced ${count} entries.`,
+                            count === 1
+                              ? "Synced 1 entry."
+                              : count === 0
+                                ? "Everything is already synced."
+                                : `Synced ${count} entries.`,
                             "Sync",
                           )
                         } catch (error) {
@@ -1994,22 +2146,35 @@ export default function SettingsScreen() {
                     <Pressable
                       onPress={async () => {
                         try {
-                          const { imported, skipped, failed } = await importFromYazio(toDateKey())
+                          const { imported, skipped, failed, error } =
+                            await importFromYazio(toDateKey())
                           await refreshSettings()
-                          const parts = ["Goals updated."]
+                          if (error) {
+                            showWarning(error, "Import failed")
+                            return
+                          }
+                          if (failed > 0) {
+                            showWarning(
+                              `${imported} imported, ${failed} could not be loaded.`,
+                              "Partial import",
+                            )
+                            return
+                          }
                           if (imported > 0) {
-                            parts.push(
+                            showSuccess(
                               imported === 1
                                 ? "Imported 1 food for today."
                                 : `Imported ${imported} foods for today.`,
+                              "Imported from YAZIO",
                             )
-                          } else if (skipped > 0 && failed === 0) {
-                            parts.push("Today's foods are already up to date.")
+                          } else if (skipped > 0) {
+                            showSuccess(
+                              "Today's foods are already up to date.",
+                              "Imported from YAZIO",
+                            )
+                          } else {
+                            showSuccess("Nothing new to import.", "Imported from YAZIO")
                           }
-                          if (failed > 0) {
-                            parts.push(`${failed} item(s) could not be loaded.`)
-                          }
-                          showSuccess(parts.join(" "), "Imported from YAZIO")
                         } catch (error) {
                           showError(error, "Could not import from YAZIO.")
                         }
@@ -2058,6 +2223,18 @@ export default function SettingsScreen() {
                     onPress={() => void handleExport("csv")}
                   />
                   <SettingsRow
+                    icon="activity"
+                    title="Export weight (CSV)"
+                    subtitle="CSV file, kilograms"
+                    onPress={() => void handleHealthExport("weight")}
+                  />
+                  <SettingsRow
+                    icon="droplet"
+                    title="Export water (CSV)"
+                    subtitle="CSV file, one row per pour"
+                    onPress={() => void handleHealthExport("water")}
+                  />
+                  <SettingsRow
                     icon="archive"
                     title="Back up all data"
                     subtitle="One file"
@@ -2080,13 +2257,14 @@ export default function SettingsScreen() {
                   <SettingsRow
                     icon="trash-2"
                     title="Clear food cache"
-                    subtitle="Cached foods"
+                    subtitle="Favorites are kept"
                     danger
                     last
                     onPress={() => {
                       confirmAction({
                         title: "Clear cache?",
-                        message: "Removes cached YAZIO foods.",
+                        message:
+                          "Removes cached YAZIO foods. Favorites and their remembered portions are kept.",
                         confirmLabel: "Clear",
                         onConfirm: async () => {
                           try {

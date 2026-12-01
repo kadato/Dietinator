@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react"
+import { useState, useEffect, useCallback } from "react"
 import {
   AccessibilityInfo,
   Animated,
@@ -13,10 +13,10 @@ import {
 } from "react-native"
 import { useToast } from "@/context/ToastContext"
 import { CameraView, useCameraPermissions } from "expo-camera"
-import { useLocalSearchParams, useRouter } from "expo-router"
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router"
 import { Feather, MaterialCommunityIcons } from "@expo/vector-icons"
 import type { MealType, SearchFoodResult } from "@/types"
-import { getFoodByBarcode, searchFoodsRemote } from "@/services/yazio/foods"
+import { lookupFoodByBarcode } from "@/services/yazio/foods"
 import { FoodListItem } from "@/components/FoodListItem"
 import { PageContainer } from "@/components/PageContainer"
 import { ModalContainer } from "@/components/ModalContainer"
@@ -27,6 +27,7 @@ import { toDateKey } from "@/utils/date"
 import { routeParam } from "@/utils/route"
 import { useTheme } from "@/hooks/useTheme"
 import { useThemedStyles } from "@/hooks/useThemedStyles"
+import { useReduceMotion } from "@/hooks/useReduceMotion"
 import { useSafeBack } from "@/hooks/useSafeBack"
 import { useEscapeToClose } from "@/hooks/useEscapeToClose"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
@@ -135,8 +136,14 @@ const cameraStyles = StyleSheet.create({
 
 function ScanLine({ color = "rgba(255,255,255,0.85)" }: { color?: string }) {
   const [progress] = useState(() => new Animated.Value(0))
+  const reduceMotion = useReduceMotion()
 
   useEffect(() => {
+    if (reduceMotion) {
+      // A looping sweep is decorative. Park it mid-frame instead.
+      progress.setValue(0.5)
+      return
+    }
     const useNativeDriver = Platform.OS !== "web"
     const loop = Animated.loop(
       Animated.sequence([
@@ -154,7 +161,7 @@ function ScanLine({ color = "rgba(255,255,255,0.85)" }: { color?: string }) {
     )
     loop.start()
     return () => loop.stop()
-  }, [progress])
+  }, [progress, reduceMotion])
 
   const translateY = progress.interpolate({
     inputRange: [0, 1],
@@ -295,6 +302,17 @@ export default function ScanScreen() {
     setMountError(false)
   }
 
+  // This screen stays mounted under add-food. Returning (save or back) used to
+  // leave `scanned` true with no results on screen, so the camera was live but
+  // ignored every barcode until the user found "Scan again". Re-arm on focus.
+  // A results list that is already on screen keeps rendering, and only the scan
+  // gate resets.
+  useFocusEffect(
+    useCallback(() => {
+      setScanned(false)
+    }, []),
+  )
+
   const lookupBarcode = async (barcode: string) => {
     setLoading(true)
     setLastBarcode(barcode)
@@ -303,12 +321,11 @@ export default function ScanScreen() {
     // the same timeline spoken.
     AccessibilityInfo.announceForAccessibility(`Looking up barcode ${barcode}`)
     try {
-      const match = await getFoodByBarcode(barcode)
+      const { match, results: remote } = await lookupFoodByBarcode(barcode)
       if (match) {
         openFood(match)
         return
       }
-      const remote = await searchFoodsRemote(barcode)
       setYazioAvailable(true)
       if (remote.length === 0) {
         AccessibilityInfo.announceForAccessibility(`No match for barcode ${barcode}`)

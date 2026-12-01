@@ -1,5 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { View, Text, StyleSheet, Pressable, ScrollView, Keyboard } from "react-native"
+import {
+  View,
+  Text,
+  StyleSheet,
+  Pressable,
+  ScrollView,
+  Keyboard,
+  Platform,
+  TextInput,
+} from "react-native"
 import { useKeyboardHeight } from "@/hooks/useKeyboardVisible"
 import { LoadingSpinner } from "@/components/LoadingSpinner"
 import { useLocalSearchParams } from "expo-router"
@@ -17,9 +26,9 @@ import { getDiaryEntryById } from "@/db/diary"
 import type { DiaryEntry, FoodServing, MealType, SearchFoodResult } from "@/types"
 import {
   isBaseUnitServingLabel,
+  isPerGramNutrients,
   normalizePerGramFood,
   nutrientsForAmount,
-  resolveNutrientsRefAmount,
   sumNutrients,
 } from "@/utils/nutrients"
 import {
@@ -30,12 +39,15 @@ import {
   formatUnitName,
   isCountableUnit,
   formatFoodAmount,
-  withBaseServingOption,
+  resolveServingOption,
+  servingOptionKey,
+  servingOptionsFor,
 } from "@/utils/food-display"
 import { routeParam } from "@/utils/route"
-import { toDateKey } from "@/utils/date"
+import { formatDisplayDate, toDateKey } from "@/utils/date"
 import { DailyImpactCard } from "@/components/DailyImpactCard"
 import { NutritionFactsCard } from "@/components/NutritionFactsCard"
+import { DatePickerModal } from "@/components/DatePickerModal"
 import { NumberStepper } from "@/components/NumberStepper"
 import { PageContainer } from "@/components/PageContainer"
 import { ModalContainer } from "@/components/ModalContainer"
@@ -48,26 +60,6 @@ import { useLayout } from "@/hooks/useLayout"
 import { useToast } from "@/context/ToastContext"
 import { spacing, fonts, type ColorPalette, borders, radii } from "@/theme"
 import { MEAL_LABELS, MEAL_TYPES } from "@/utils/meals"
-
-/**
- * Normalize a serving option against a product.
- *
- * `serving_quantity` always carries the amount of base units that the stored
- * `nutrients` refer to (the nutrient reference amount). For per-100 g/ml
- * products that is 100; for countable products (each, cup, serving, whole)
- * it is 1 base unit (or the product's default portion). Scaling from this
- * reference keeps calories correct for every named serving, so picking
- * "2 each" on a per-piece product must double, not match, the base energy.
- */
-function resolveServing(food: SearchFoodResult, option: FoodServing): FoodServing {
-  const unit = food.base_unit || "g"
-  const ref = resolveNutrientsRefAmount(food.nutrients, food.serving, unit)
-  return {
-    serving: option.serving,
-    amount: option.amount,
-    serving_quantity: ref,
-  }
-}
 
 /**
  * Resolve a product for the add-food screen. Renders instantly from any
@@ -94,10 +86,18 @@ async function resolveFoodForDisplay(
   if (!cancelled && cachedRow) {
     const cachedFood = cachedToSearchResult(cachedRow)
     if (cachedFood) {
-      const perGram =
-        cachedRow.source === "search" &&
-        (cachedFood.base_unit === "g" || cachedFood.base_unit === "ml")
-      const display = perGram ? normalizePerGramFood(cachedFood) : cachedFood
+      // Search rows written before the per-100 normalization are still per
+      // gram. Today's search rows already hold per-100 values, so normalizing
+      // them again would multiply the calories by 100. Detect the legacy
+      // shape instead of trusting the source marker alone.
+      const needsNormalization =
+        cachedRow.source !== "detail" &&
+        isPerGramNutrients(
+          cachedFood.nutrients,
+          cachedFood.base_unit || "g",
+          cachedFood.serving.serving_quantity,
+        )
+      const display = needsNormalization ? normalizePerGramFood(cachedFood) : cachedFood
       return {
         food: { ...display },
         favorite: cachedRow.is_favorite === 1,
@@ -111,7 +111,15 @@ async function resolveFoodForDisplay(
   if (!resolved) return null
   const initialServing = resolved.servings?.[0] ?? resolved.serving
   return {
-    food: { ...resolved, serving: resolveServing(resolved, initialServing) },
+    food: {
+      ...resolved,
+      serving: resolveServingOption(
+        resolved.nutrients,
+        resolved.serving,
+        resolved.base_unit || "g",
+        initialServing,
+      ),
+    },
     favorite: await getIsFavorite(resolved.product_id),
     needsRefresh: false,
     lastAmount: null,
@@ -126,7 +134,15 @@ async function resolveFoodFresh(
   const fresh = await getFoodRemote(productId)
   if (!fresh || cancelled) return null
   const initialServing = fresh.servings?.[0] ?? fresh.serving
-  return { ...fresh, serving: resolveServing(fresh, initialServing) }
+  return {
+    ...fresh,
+    serving: resolveServingOption(
+      fresh.nutrients,
+      fresh.serving,
+      fresh.base_unit || "g",
+      initialServing,
+    ),
+  }
 }
 
 export default function AddFoodScreen() {
@@ -157,6 +173,9 @@ export default function AddFoodScreen() {
   const [saving, setSaving] = useState(false)
   const [favoriteToggling, setFavoriteToggling] = useState(false)
   const [selectedMeal, setSelectedMeal] = useState<MealType>(mealType)
+  const [entryDate, setEntryDate] = useState(date)
+  const [datePickerOpen, setDatePickerOpen] = useState(false)
+  const [note, setNote] = useState("")
   const [dayEntries, setDayEntries] = useState<DiaryEntry[]>([])
   // True once the user edits the amount. Background detail patches must not
   // clobber a typed or history-prefilled portion.
@@ -164,7 +183,8 @@ export default function AddFoodScreen() {
 
   useEffect(() => {
     let cancelled = false
-    getDiaryEntriesForDate(date, { remote: false })
+    const targetDate = entryId ? entryDate : date
+    getDiaryEntriesForDate(targetDate, { remote: false })
       .then((entries) => {
         if (!cancelled) {
           setDayEntries(entryId ? entries.filter((e) => e.id !== entryId) : entries)
@@ -174,7 +194,7 @@ export default function AddFoodScreen() {
     return () => {
       cancelled = true
     }
-  }, [date, entryId])
+  }, [date, entryDate, entryId])
 
   const currentDayNutrients = useMemo(() => sumNutrients(dayEntries), [dayEntries])
 
@@ -198,7 +218,9 @@ export default function AddFoodScreen() {
           return
         }
         setSelectedMeal(entry.meal_type)
+        setEntryDate(entry.date)
         setAmount(String(entry.amount))
+        setNote(entry.note ?? "")
         if (!entry.food_id) {
           // Manual entries have no product, so treat stored totals as the base.
           const nutrients = {
@@ -286,20 +308,11 @@ export default function AddFoodScreen() {
 
   const servingOptions = useMemo((): FoodServing[] => {
     if (!food) return []
-    const raw = food.servings?.length ? food.servings : [food.serving]
     // g/ml foods must always offer the 100 g/ml baseline alongside named
     // presets (whole, each, cup, ...), even for cache rows written before
-    // the baseline was backfilled.
-    const options = withBaseServingOption(raw, food.base_unit || "g")
-    // Some products ship duplicate serving entries (same name + amount).
-    // Keep the first occurrence so every chip maps to a distinct amount.
-    const seen = new Set<string>()
-    return options.filter((option) => {
-      const key = `${option.serving}-${option.amount}`
-      if (seen.has(key)) return false
-      seen.add(key)
-      return true
-    })
+    // the baseline was backfilled. Duplicate serving entries (same name and
+    // amount) are dropped so every chip maps to a distinct amount.
+    return servingOptionsFor(food.servings, food.base_unit || "g", food.serving)
   }, [food])
 
   const preview = useMemo(() => {
@@ -333,7 +346,10 @@ export default function AddFoodScreen() {
   const selectServing = useCallback(
     (option: FoodServing) => {
       if (!food) return
-      setFood({ ...food, serving: resolveServing(food, option) })
+      setFood({
+        ...food,
+        serving: resolveServingOption(food.nutrients, food.serving, food.base_unit || "g", option),
+      })
       setAmount(String(option.amount))
     },
     [food],
@@ -364,14 +380,20 @@ export default function AddFoodScreen() {
     setSaving(true)
     try {
       if (isEditing && entryId) {
-        await updateDiaryEntry({ id: entryId, amount: amt, mealType: selectedMeal })
+        await updateDiaryEntry({
+          id: entryId,
+          amount: amt,
+          mealType: selectedMeal,
+          date: entryDate,
+          note,
+        })
       } else {
         let resolved = food
         if (!resolved.nutrients.kcal && productId) {
           const remote = await getFoodRemote(productId)
           if (remote) resolved = remote
         }
-        await logFood({ date, mealType: selectedMeal, food: resolved, amount: amt })
+        await logFood({ date, mealType: selectedMeal, food: resolved, amount: amt, note })
       }
       safeBack()
     } catch (error) {
@@ -413,11 +435,15 @@ export default function AddFoodScreen() {
   }
 
   const unit = food.base_unit || "g"
-  const selectedServingKey = `${food.serving.serving}-${food.serving.amount}`
+  const selectedServingKey = servingOptionKey(food.serving)
 
   const TOP_OFFSET = 24
   const safeBottom = insets.bottom
-  const dockBottomMargin = keyboardHeight > 0 ? Math.max(0, keyboardHeight - safeBottom) : 0
+  // Android's adjustResize already shrinks the window for the IME. Adding the
+  // keyboard height on top of that lifted the dock twice. iOS and web do not
+  // resize the layout, so they still need the offset.
+  const dockBottomMargin =
+    Platform.OS !== "android" && keyboardHeight > 0 ? Math.max(0, keyboardHeight - safeBottom) : 0
 
   return (
     <View style={styles.container}>
@@ -468,34 +494,54 @@ export default function AddFoodScreen() {
                 ) : null}
               </View>
               <Text style={styles.subtitle}>
-                {MEAL_LABELS[selectedMeal]} · {date}
+                {MEAL_LABELS[selectedMeal]} · {isEditing ? entryDate : date}
               </Text>
             </View>
 
-            {/* Meal Selector (Edit Mode) */}
+            {/* Meal and date selectors (Edit Mode) */}
             {isEditing ? (
-              <View style={styles.mealSection}>
-                <Text style={styles.sectionLabel}>Meal</Text>
-                <View style={styles.mealRow}>
-                  {MEAL_TYPES.map((meal) => {
-                    const active = meal === selectedMeal
-                    return (
-                      <Pressable
-                        key={meal}
-                        style={[styles.mealChip, active && styles.mealChipSelected]}
-                        onPress={() => setSelectedMeal(meal)}
-                        accessibilityRole="button"
-                        accessibilityLabel={MEAL_LABELS[meal]}
-                        accessibilityState={{ selected: active }}
-                      >
-                        <Text style={[styles.mealChipText, active && styles.mealChipTextSelected]}>
-                          {MEAL_LABELS[meal]}
-                        </Text>
-                      </Pressable>
-                    )
-                  })}
+              <>
+                <View style={styles.mealSection}>
+                  <Text style={styles.sectionLabel}>Meal</Text>
+                  <View style={styles.mealRow}>
+                    {MEAL_TYPES.map((meal) => {
+                      const active = meal === selectedMeal
+                      return (
+                        <Pressable
+                          key={meal}
+                          style={[styles.mealChip, active && styles.mealChipSelected]}
+                          onPress={() => setSelectedMeal(meal)}
+                          accessibilityRole="button"
+                          accessibilityLabel={MEAL_LABELS[meal]}
+                          accessibilityState={{ selected: active }}
+                        >
+                          <Text
+                            style={[styles.mealChipText, active && styles.mealChipTextSelected]}
+                          >
+                            {MEAL_LABELS[meal]}
+                          </Text>
+                        </Pressable>
+                      )
+                    })}
+                  </View>
                 </View>
-              </View>
+                <View style={styles.mealSection}>
+                  <Text style={styles.sectionLabel}>Date</Text>
+                  <Pressable
+                    style={styles.dateChip}
+                    onPress={() => {
+                      Keyboard.dismiss()
+                      setDatePickerOpen(true)
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Change entry date, currently ${formatDisplayDate(entryDate)}`}
+                  >
+                    <Feather name="calendar" size={14} color={colors.primary} />
+                    <Text style={styles.dateChipText}>{formatDisplayDate(entryDate)}</Text>
+                    <Feather name="chevron-right" size={14} color={colors.textMuted} />
+                  </Pressable>
+                </View>
+              </>
             ) : null}
 
             {preview && (
@@ -514,6 +560,22 @@ export default function AddFoodScreen() {
                 />
               </View>
             )}
+
+            <View style={styles.noteSection}>
+              <Text style={styles.sectionLabel}>Note (optional)</Text>
+              <TextInput
+                value={note}
+                onChangeText={setNote}
+                placeholder="Extra sauce, lunch with Ana…"
+                placeholderTextColor={colors.textMuted}
+                accessibilityLabel="Entry note"
+                multiline
+                numberOfLines={2}
+                maxLength={280}
+                maxFontSizeMultiplier={2}
+                style={styles.noteInput}
+              />
+            </View>
           </PageContainer>
         </ScrollView>
 
@@ -558,7 +620,7 @@ export default function AddFoodScreen() {
                   keyboardShouldPersistTaps="handled"
                 >
                   {servingOptions.map((option) => {
-                    const key = `${option.serving}-${option.amount}`
+                    const key = servingOptionKey(option)
                     const selected = key === selectedServingKey
                     return (
                       <Pressable
@@ -677,6 +739,13 @@ export default function AddFoodScreen() {
           </View>
         </View>
       </ModalContainer>
+
+      <DatePickerModal
+        visible={datePickerOpen}
+        dateKey={entryDate}
+        onSelect={(key) => setEntryDate(key)}
+        onClose={() => setDatePickerOpen(false)}
+      />
     </View>
   )
 }
@@ -767,8 +836,47 @@ const createStyles = (colors: ColorPalette) =>
       color: colors.onPrimary,
       fontFamily: fonts.mono,
     },
+    dateChip: {
+      flexDirection: "row",
+      alignItems: "center",
+      alignSelf: "flex-start",
+      gap: spacing.xs + 2,
+      paddingHorizontal: spacing.md,
+      paddingVertical: 9,
+      borderRadius: radii.none,
+      backgroundColor: colors.surface,
+      borderWidth: borders.width,
+      borderColor: colors.border,
+    },
+    dateChipText: {
+      fontSize: 12,
+      color: colors.text,
+      fontWeight: "600",
+      fontFamily: fonts.mono,
+      fontVariant: ["tabular-nums"],
+      textTransform: "uppercase",
+      letterSpacing: 0.3,
+    },
     nutritionSection: {
       gap: spacing.xs,
+    },
+    noteSection: {
+      marginTop: spacing.xs,
+    },
+    noteInput: {
+      minHeight: 64,
+      borderWidth: borders.width,
+      borderColor: colors.border,
+      backgroundColor: colors.surface,
+      borderRadius: radii.none,
+      paddingHorizontal: spacing.md,
+      paddingTop: spacing.sm,
+      paddingBottom: spacing.sm,
+      fontSize: 14,
+      lineHeight: 20,
+      color: colors.text,
+      fontFamily: fonts.mono,
+      textAlignVertical: "top",
     },
     bottomDock: {
       borderTopWidth: borders.width,

@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from "react"
-import { BackHandler, KeyboardAvoidingView, Platform, ScrollView, StyleSheet } from "react-native"
-import { useLocalSearchParams, useNavigation, useRouter } from "expo-router"
+import { useEffect, useMemo, useRef, useState } from "react"
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet } from "react-native"
+import { Stack, useLocalSearchParams, useNavigation, useRouter } from "expo-router"
 import { Feather } from "@expo/vector-icons"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { logManualEntry } from "@/services/diary"
@@ -113,6 +113,7 @@ export default function ManualEntryScreen() {
   const [protein, setProtein] = useState("")
   const [carbs, setCarbs] = useState("")
   const [fat, setFat] = useState("")
+  const [note, setNote] = useState("")
   const [saving, setSaving] = useState(false)
   // Synchronous save flag. setSaving re-renders async, so the beforeRemove
   // guard below can still see stale isDirty when handleSave navigates.
@@ -126,10 +127,17 @@ export default function ManualEntryScreen() {
       kcal.trim() !== "" ||
       protein.trim() !== "" ||
       carbs.trim() !== "" ||
-      fat.trim() !== "")
+      fat.trim() !== "" ||
+      note.trim() !== "")
+
+  // Disable the iOS sheet swipe only while there is something to lose. A
+  // memoized object keeps the option update off every render.
+  const gestureOptions = useMemo(() => ({ gestureEnabled: !isDirty }), [isDirty])
 
   // Edge swipe and hardware back discard typed input.
   // If input remains unsaved, confirm before you leave.
+  // The beforeRemove listener already covers both the Android back press and
+  // the in-app back button, so a second BackHandler prompt would ask twice.
   useEffect(() => {
     const unsub = navigation.addListener("beforeRemove", (e) => {
       if (savingRef.current || !isDirty) return
@@ -143,21 +151,6 @@ export default function ManualEntryScreen() {
     })
     return unsub
   }, [navigation, isDirty])
-
-  useEffect(() => {
-    if (Platform.OS === "web" || !isDirty) return
-    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      if (savingRef.current) return false
-      confirmAction({
-        title: "Discard entry?",
-        message: "This entry has unsaved values. Discard them and go back?",
-        confirmLabel: "Discard",
-        onConfirm: () => safeBack(),
-      })
-      return true
-    })
-    return () => sub.remove()
-  }, [isDirty, safeBack])
 
   const handleSave = async () => {
     if (saving) return
@@ -177,11 +170,12 @@ export default function ManualEntryScreen() {
       await logManualEntry({
         date,
         mealType,
-        name: isQuickAdd ? "Quick add" : name.trim(),
+        name: name.trim() || "Quick add",
         kcal: Math.round(kcalValue),
         protein: Math.round(Number(protein) || 0),
         carbs: Math.round(Number(carbs) || 0),
         fat: Math.round(Number(fat) || 0),
+        note: note.trim() || undefined,
       })
       router.dismissAll()
     } catch (error) {
@@ -206,6 +200,10 @@ export default function ManualEntryScreen() {
       behavior={Platform.OS === "web" ? undefined : "height"}
       keyboardVerticalOffset={0}
     >
+      {/* iOS dismisses a modal sheet with a downward swipe before JS sees a
+          beforeRemove event, which would drop unsaved values silently. Disable
+          that native gesture while dirty so the back key prompts instead. */}
+      <Stack.Screen options={gestureOptions} />
       <ModalContainer maxWidth={520} outerClassName="justify-end" topOffset={TOP_OFFSET}>
         <Box className="flex-row items-center gap-3 px-4 pb-2 pt-3">
           <Box
@@ -244,33 +242,29 @@ export default function ManualEntryScreen() {
           keyboardDismissMode="on-drag"
           keyboardShouldPersistTaps="handled"
         >
-          {!isQuickAdd ? (
-            <>
-              <Text style={styles.label}>Name</Text>
-              <Input
-                size="md"
-                variant="outline"
-                className="mb-3 rounded-none border"
-                style={{
-                  backgroundColor: colors.surface,
-                  borderWidth: borders.width,
-                  borderColor: colors.border,
-                  borderRadius: radii.none,
-                }}
-              >
-                <InputField
-                  value={name}
-                  onChangeText={setName}
-                  placeholder="Homemade soup"
-                  accessibilityLabel="Food name"
-                  returnKeyType="done"
-                  onSubmitEditing={() => void handleSave()}
-                  maxFontSizeMultiplier={2}
-                  style={{ fontFamily: fonts.mono }}
-                />
-              </Input>
-            </>
-          ) : null}
+          <Text style={styles.label}>{isQuickAdd ? "Name (optional)" : "Name"}</Text>
+          <Input
+            size="md"
+            variant="outline"
+            className="mb-3 rounded-none border"
+            style={{
+              backgroundColor: colors.surface,
+              borderWidth: borders.width,
+              borderColor: colors.border,
+              borderRadius: radii.none,
+            }}
+          >
+            <InputField
+              value={name}
+              onChangeText={setName}
+              placeholder={isQuickAdd ? "Birthday cake" : "Homemade soup"}
+              accessibilityLabel={isQuickAdd ? "Food name (optional)" : "Food name"}
+              returnKeyType="done"
+              onSubmitEditing={() => void handleSave()}
+              maxFontSizeMultiplier={2}
+              style={{ fontFamily: fonts.mono }}
+            />
+          </Input>
 
           <Text style={styles.label}>Calories</Text>
           <NumberStepper
@@ -311,6 +305,31 @@ export default function ManualEntryScreen() {
               onSubmit={() => void handleSave()}
             />
           </Box>
+
+          <Text style={styles.label}>Note (optional)</Text>
+          <Input
+            size="md"
+            variant="outline"
+            className="mb-3 rounded-none border"
+            style={{
+              backgroundColor: colors.surface,
+              borderWidth: borders.width,
+              borderColor: colors.border,
+              borderRadius: radii.none,
+            }}
+          >
+            <InputField
+              value={note}
+              onChangeText={setNote}
+              placeholder="Lunch with Ana"
+              accessibilityLabel="Entry note"
+              multiline
+              numberOfLines={2}
+              maxLength={280}
+              maxFontSizeMultiplier={2}
+              style={{ fontFamily: fonts.mono, height: 64, paddingTop: 8 }}
+            />
+          </Input>
         </ScrollView>
       </ModalContainer>
 

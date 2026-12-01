@@ -313,7 +313,7 @@ export default function LoginScreen() {
                 className="rounded-none border"
                 style={{
                   borderWidth: borders.width,
-                  borderColor: formError && !email.trim() ? colors.primary : colors.border,
+                  borderColor: formError && !email.trim() ? colors.danger : colors.border,
                   borderRadius: radii.none,
                 }}
               >
@@ -353,7 +353,7 @@ export default function LoginScreen() {
                 className="rounded-none border"
                 style={{
                   borderWidth: borders.width,
-                  borderColor: formError && !password ? colors.primary : colors.border,
+                  borderColor: formError && !password ? colors.danger : colors.border,
                   borderRadius: radii.none,
                 }}
               >
@@ -410,7 +410,7 @@ export default function LoginScreen() {
                   accessibilityRole="alert"
                   accessibilityLiveRegion="polite"
                   nativeID="login-form-error"
-                  style={{ color: colors.primary, fontFamily: fonts.mono, marginTop: 8 }}
+                  style={{ color: colors.danger, fontFamily: fonts.mono, marginTop: 8 }}
                 >
                   {formError}
                 </Text>

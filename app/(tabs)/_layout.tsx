@@ -6,7 +6,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { Platform, Linking, Pressable, View } from "react-native"
 import { useTheme } from "@/hooks/useTheme"
 import { useLayout } from "@/hooks/useLayout"
-import { useApp } from "@/context/AppContext"
 import { RELEASE_PAGE_URL } from "@/services/updates"
 import { layout, borders, radii } from "@/theme"
 import { Text } from "@ui/text"
@@ -425,7 +424,6 @@ function AppTabBar({ state, descriptors, navigation }: TabBarProps) {
 export default function TabLayout() {
   const { colors } = useTheme()
   const { isWide } = useLayout()
-  const { settings } = useApp()
 
   // Wide desktop: center the whole app in a padded shell so no chrome
   // touches the viewport edge. The 1440 shell holds the 96px floating rail
@@ -475,7 +473,6 @@ export default function TabLayout() {
               name="ai"
               options={{
                 title: "AI",
-                href: settings.ai_enabled === 1 ? "/(tabs)/ai" : null,
                 headerShown: false,
                 tabBarAccessibilityLabel: "AI Assistant",
                 tabBarIcon: ({ color, size }) => <Feather name="cpu" size={size} color={color} />,
@@ -534,7 +531,6 @@ export default function TabLayout() {
           name="ai"
           options={{
             title: "AI",
-            href: settings.ai_enabled === 1 ? "/(tabs)/ai" : null,
             headerShown: false,
             tabBarAccessibilityLabel: "AI Assistant",
             tabBarIcon: ({ color, size }) => <Feather name="cpu" size={size} color={color} />,

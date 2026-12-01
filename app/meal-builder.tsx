@@ -11,7 +11,7 @@ import {
   TextInput,
   View,
 } from "react-native"
-import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from "expo-router"
+import { Stack, useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from "expo-router"
 import { Feather, MaterialCommunityIcons } from "@expo/vector-icons"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { useDebounce } from "@/hooks/useDebounce"
@@ -21,13 +21,21 @@ import { useSafeBack } from "@/hooks/useSafeBack"
 import { useToast } from "@/context/ToastContext"
 import { deleteMeal, duplicateMeal, getMealById, mealTotals, saveMeal } from "@/services/meals"
 import { consumePendingMealFood } from "@/services/meal-scan-pending"
-import { getFavoriteFoods, getRecentFoods } from "@/db/food-cache"
+import {
+  getCachedFoodById,
+  getFavoriteFoods,
+  getRecentFoods,
+  cachedToSearchResult,
+} from "@/db/food-cache"
+import { getFoodRemote } from "@/services/yazio/foods"
 import { mergeFoodResults } from "@/utils/food-search"
-import type { MealItem, SearchFoodResult } from "@/types"
-import { nutrientsForAmount } from "@/utils/nutrients"
+import type { FoodServing, MealItem, SearchFoodResult } from "@/types"
+import { isBaseUnitServingLabel, nutrientsForAmount } from "@/utils/nutrients"
+import { formatServingOption, resolveServingOption, servingOptionsFor } from "@/utils/food-display"
 import { routeParam } from "@/utils/route"
 import { confirmAction } from "@/utils/confirm"
 import { ModalContainer } from "@/components/ModalContainer"
+import { ServingPickerModal } from "@/components/ServingPickerModal"
 import { FoodListItem } from "@/components/FoodListItem"
 import { MacroPills } from "@/components/MacroPills"
 import { NutritionFactsCard } from "@/components/NutritionFactsCard"
@@ -40,6 +48,27 @@ import { Input, InputField } from "@ui/input"
 
 function servingAmountFor(food: SearchFoodResult): number {
   return food.serving.amount > 0 ? food.serving.amount : 100
+}
+
+/**
+ * Fill serving presets from the local food cache for meals saved before
+ * `servings` was stored on an item. Cache reads only, so opening a meal never
+ * waits on the network.
+ */
+async function withCachedServingOptions(items: MealItem[]): Promise<MealItem[]> {
+  if (items.every((item) => item.servings?.length)) return items
+  return Promise.all(
+    items.map(async (item) => {
+      if (item.servings?.length) return item
+      try {
+        const row = await getCachedFoodById(item.product_id)
+        const servings = row ? cachedToSearchResult(row)?.servings : undefined
+        return servings?.length ? { ...item, servings } : item
+      } catch {
+        return item
+      }
+    }),
+  )
 }
 
 export default function MealBuilderScreen() {
@@ -65,6 +94,7 @@ export default function MealBuilderScreen() {
   const debounced = useDebounce(query, 200)
   const [loadingMeal, setLoadingMeal] = useState(isEditing)
   const [saving, setSaving] = useState(false)
+  const [servingPickerProductId, setServingPickerProductId] = useState<string | null>(null)
   // Synchronous save flag, same race as manual-entry: setSaving re-renders
   // async, so save/delete/duplicate navigation must bypass the discard
   // guard via this ref.
@@ -73,6 +103,10 @@ export default function MealBuilderScreen() {
 
   const isDirty =
     !saving && (name.trim() !== initialName.trim() || JSON.stringify(items) !== initialItemsKey)
+
+  // Disable the iOS sheet swipe only while there is something to lose. A
+  // memoized object keeps the option update off every render.
+  const gestureOptions = useMemo(() => ({ gestureEnabled: !isDirty }), [isDirty])
 
   const openSearch = useCallback(() => {
     setSearchOpen(true)
@@ -88,7 +122,7 @@ export default function MealBuilderScreen() {
   // If edits remain unsaved, confirm before you leave.
   useEffect(() => {
     const unsub = navigation.addListener("beforeRemove", (e) => {
-      if (savingRef.current || !isDirty || searchOpen) return
+      if (savingRef.current || !isDirty) return
       e.preventDefault()
       confirmAction({
         title: "Discard changes?",
@@ -98,32 +132,24 @@ export default function MealBuilderScreen() {
       })
     })
     return unsub
-  }, [navigation, isDirty, searchOpen])
+  }, [navigation, isDirty])
 
-  // Hardware back closes search first.
-  // If edits remain unsaved, the handler confirms before you leave.
-  useEffect(() => {
-    if (Platform.OS === "web") return
-    if (!searchOpen && !isDirty) return
-    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      if (savingRef.current) return false
-      if (searchOpen) {
+  // Hardware back closes search first. Unsaved edits are handled by the
+  // beforeRemove guard above, so this listener never confirms on its own:
+  // doing both prompted twice (once here, once from the dispatched back).
+  // Focus-scoped: a pushed scan screen sits above this one, and an unscoped
+  // listener would swallow its Back press.
+  useFocusEffect(
+    useCallback(() => {
+      if (Platform.OS === "web" || !searchOpen) return
+      const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+        if (savingRef.current) return false
         closeSearch()
         return true
-      }
-      if (isDirty) {
-        confirmAction({
-          title: "Discard changes?",
-          message: "This meal has unsaved edits. Discard them and go back?",
-          confirmLabel: "Discard",
-          onConfirm: () => safeBack(),
-        })
-        return true
-      }
-      return false
-    })
-    return () => sub.remove()
-  }, [searchOpen, isDirty, closeSearch, safeBack])
+      })
+      return () => sub.remove()
+    }, [searchOpen, closeSearch]),
+  )
 
   useEffect(() => {
     const showEvent = Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow"
@@ -189,9 +215,11 @@ export default function MealBuilderScreen() {
           return
         }
         setName(meal.name)
-        setItems(meal.items)
+        const loadedItems = await withCachedServingOptions(meal.items)
+        if (cancelled) return
+        setItems(loadedItems)
         setInitialName(meal.name)
-        setInitialItemsKey(JSON.stringify(meal.items))
+        setInitialItemsKey(JSON.stringify(loadedItems))
       } catch (error) {
         if (!cancelled) showError(error, "Could not load meal.")
       } finally {
@@ -224,9 +252,41 @@ export default function MealBuilderScreen() {
           base_unit: food.base_unit || "g",
           nutrients: food.nutrients,
           serving: food.serving,
+          ...(food.servings?.length ? { servings: food.servings } : {}),
         },
       ]
     })
+    // Search rows carry no serving presets. Ask for the detail once in the
+    // background so named portions show up without blocking the add.
+    if (!food.servings?.length) {
+      void getFoodRemote(food.product_id)
+        .then((fresh) => {
+          const servings = fresh?.servings
+          if (!servings?.length) return
+          setItems((prev) =>
+            prev.map((item) =>
+              item.product_id === food.product_id && !item.servings?.length
+                ? { ...item, servings }
+                : item,
+            ),
+          )
+        })
+        .catch(() => undefined)
+    }
+  }, [])
+
+  const setItemServing = useCallback((productId: string, option: FoodServing) => {
+    setItems((prev) =>
+      prev.map((item) => {
+        if (item.product_id !== productId) return item
+        const serving = resolveServingOption(item.nutrients, item.serving, item.base_unit, option)
+        return {
+          ...item,
+          serving,
+          amount: option.amount > 0 ? option.amount : item.amount,
+        }
+      }),
+    )
   }, [])
 
   // A barcode scanned from this screen lands here on return. The builder stays
@@ -264,6 +324,46 @@ export default function MealBuilderScreen() {
       nutrientsForAmount(item.nutrients, item.serving, item.amount, item.base_unit),
     [],
   )
+
+  const servingItem = useMemo(
+    () => items.find((item) => item.product_id === servingPickerProductId) ?? null,
+    [items, servingPickerProductId],
+  )
+
+  const servingOptions = useMemo(
+    () =>
+      servingItem
+        ? servingOptionsFor(servingItem.servings, servingItem.base_unit, servingItem.serving)
+        : [],
+    [servingItem],
+  )
+
+  const servingDetail = useCallback(
+    (option: FoodServing) => {
+      if (!servingItem) return null
+      const scaled = nutrientsForAmount(
+        servingItem.nutrients,
+        servingItem.serving,
+        option.amount,
+        servingItem.base_unit,
+      )
+      return `${Math.round(scaled.kcal)} kcal`
+    },
+    [servingItem],
+  )
+
+  /**
+   * Stepper step follows the selected serving. A named portion such as
+   * "1 medium (118g)" steps whole portions, so every press adds 118. Plain g
+   * or ml servings step 10.
+   */
+  const stepFor = useCallback((item: MealItem) => {
+    const unit = item.base_unit || "g"
+    if (unit !== "g" && unit !== "ml") return 1
+    const name = item.serving.serving ?? ""
+    if (name && !isBaseUnitServingLabel(name, unit)) return item.serving.amount || 10
+    return 10
+  }, [])
 
   const handleSave = async () => {
     if (saving) return
@@ -311,9 +411,20 @@ export default function MealBuilderScreen() {
 
   const handleDuplicate = async () => {
     if (!mealId) return
+    const duplicateName = name.trim() || initialName.trim()
+    if (!duplicateName) {
+      showWarning("Give your meal a name.", "Missing name")
+      return
+    }
+    if (items.length === 0) {
+      showWarning("Add at least one food to the meal.", "No foods yet")
+      return
+    }
     savingRef.current = true
     try {
-      const dup = await duplicateMeal(mealId)
+      // Duplicate what is on screen, including unsaved edits, not the stored
+      // row. Typing a new name and pressing copy produced the old name before.
+      const dup = await duplicateMeal(mealId, { name: duplicateName, items })
       showSuccess(`Duplicated "${dup.name}".`, "Meal duplicated")
       safeBack()
     } catch (error) {
@@ -334,10 +445,18 @@ export default function MealBuilderScreen() {
   }
 
   const safeBottom = insets.bottom
-  const bottomOffset = keyboardHeight > 0 ? keyboardHeight + 8 : safeBottom + 12
+  // Android's adjustResize already shrinks the window for the IME. Only iOS
+  // and web need the extra lift.
+  const keyboardInset = Platform.OS !== "android" && keyboardHeight > 0 ? keyboardHeight : 0
+  const listBottomPadding = keyboardInset > 0 ? keyboardInset + 96 : 132
+  const bottomOffset = keyboardInset > 0 ? keyboardInset + 8 : safeBottom + 12
 
   return (
     <View className="flex-1" style={{ backgroundColor: colors.background }}>
+      {/* iOS dismisses a modal sheet with a downward swipe before JS sees a
+          beforeRemove event, which would drop unsaved edits silently. Disable
+          that native gesture while dirty so the back key prompts instead. */}
+      <Stack.Screen options={gestureOptions} />
       <ModalContainer surface maxWidth={640}>
         <Box className="flex-row items-center justify-between px-3 pb-2 pt-3">
           <Box className="w-10" />
@@ -390,7 +509,7 @@ export default function MealBuilderScreen() {
         <ScrollView
           className="flex-1"
           contentContainerStyle={{
-            paddingBottom: keyboardHeight > 0 ? keyboardHeight + 96 : 132,
+            paddingBottom: listBottomPadding,
           }}
           keyboardDismissMode="on-drag"
           keyboardShouldPersistTaps="handled"
@@ -439,6 +558,7 @@ export default function MealBuilderScreen() {
                 </Text>
                 {items.map((item) => {
                   const itemN = itemNutrients(item)
+                  const options = servingOptionsFor(item.servings, item.base_unit, item.serving)
                   return (
                     <Box
                       key={item.product_id}
@@ -485,12 +605,43 @@ export default function MealBuilderScreen() {
                             size="xs"
                           />
                         </Box>
+                        {options.length > 1 ? (
+                          <Pressable
+                            onPress={() => setServingPickerProductId(item.product_id)}
+                            hitSlop={6}
+                            className="mt-1.5 flex-row items-center gap-1 self-start border px-2 py-1"
+                            style={{
+                              borderWidth: borders.width,
+                              borderColor: colors.border,
+                              borderRadius: radii.none,
+                              backgroundColor: colors.surfaceAlt,
+                            }}
+                            accessibilityRole="button"
+                            accessibilityLabel={`Change serving for ${item.name}`}
+                            accessibilityValue={{
+                              text: formatServingOption(item.serving, item.base_unit),
+                            }}
+                          >
+                            <Text
+                              size="xs"
+                              numberOfLines={1}
+                              style={{
+                                maxWidth: 150,
+                                fontFamily: fonts.mono,
+                                color: colors.text,
+                              }}
+                            >
+                              {formatServingOption(item.serving, item.base_unit)}
+                            </Text>
+                            <Feather name="chevron-down" size={12} color={colors.textMuted} />
+                          </Pressable>
+                        ) : null}
                       </Box>
                       <NumberStepper
                         value={item.amount === 0 ? "" : String(item.amount)}
                         onChangeText={(value) => setItemAmount(item.product_id, value)}
                         onSubmit={() => void handleSave()}
-                        step={item.base_unit === "g" || item.base_unit === "ml" ? 10 : 1}
+                        step={stepFor(item)}
                         decimals={1}
                         size="sm"
                         accessibilityLabel={`Amount for ${item.name} in ${item.base_unit}`}
@@ -698,6 +849,20 @@ export default function MealBuilderScreen() {
           </Pressable>
         </View>
       </ModalContainer>
+
+      <ServingPickerModal
+        visible={servingItem !== null}
+        title={servingItem?.name ?? "Serving"}
+        options={servingOptions}
+        baseUnit={servingItem?.base_unit ?? "g"}
+        selected={servingItem?.serving ?? null}
+        detailFor={servingDetail}
+        onSelect={(option) => {
+          if (servingItem) setItemServing(servingItem.product_id, option)
+          setServingPickerProductId(null)
+        }}
+        onClose={() => setServingPickerProductId(null)}
+      />
     </View>
   )
 }
