@@ -233,6 +233,7 @@ export const MealSection = memo(function MealSection({
                 </Text>
                 <Text
                   size="2xs"
+                  numberOfLines={1}
                   className="shrink-0 font-mono"
                   style={{
                     color: accent,
@@ -246,6 +247,7 @@ export const MealSection = memo(function MealSection({
               </Box>
               <Text
                 size="xs"
+                numberOfLines={1}
                 className="ml-2 shrink-0 font-mono tabular-nums"
                 style={{
                   color: colors.textMuted,

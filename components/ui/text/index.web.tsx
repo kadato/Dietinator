@@ -111,7 +111,13 @@ const Text = React.forwardRef<React.ComponentRef<"span">, ITextProps>(function T
         sub: sub as boolean,
         italic: italic as boolean,
         highlight: highlight as boolean,
-        class: [className, clampClass].filter(Boolean).join(" "),
+        // `line-clamp-1` sets -webkit-box, but the base `inline` class wins the
+        // cascade and the text reflows instead of clipping. web:truncate is
+        // emitted later in the stylesheet, so single-line text ellipsizes like
+        // it does on native.
+        class: [className, clampClass, numberOfLines === 1 ? "web:truncate" : null]
+          .filter(Boolean)
+          .join(" "),
       })}
       style={normalizedStyle as React.CSSProperties}
       onClick={effectiveOnClick}
