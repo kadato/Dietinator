@@ -1,4 +1,5 @@
 import {
+  memo,
   useCallback,
   useEffect,
   useRef,
@@ -58,7 +59,7 @@ import { ThemePicker } from "@/components/ThemePicker"
 import { SegmentedControl } from "@/components/SegmentedControl"
 import { getTheme } from "@/theme/themes"
 import { useLayout } from "@/hooks/useLayout"
-import { useKeyboardHeight } from "@/hooks/useKeyboardVisible"
+import { useKeyboardVisible } from "@/hooks/useKeyboardVisible"
 import {
   getFoodDatabaseCountryLabel,
   resolveFoodDatabaseCountry,
@@ -694,6 +695,8 @@ function GoalsSettings({
     </>
   )
 }
+
+const GoalsSection = memo(GoalsSettings)
 
 function SettingsField({
   icon,
@@ -1354,23 +1357,24 @@ function AiSettingsForm({
 
 export default function SettingsScreen() {
   const router = useRouter()
-  const { settings, updateSettings, refreshAuth, refreshSettings, authenticated } = useApp()
-  const { showSuccess, showError, showWarning } = useToast()
-  const { checking, checkForUpdates } = useUpdates()
+  const { settings, authenticated } = useApp()
   const { colors } = useTheme()
   const { isWide, isLarge } = useLayout()
-  const { isKeyboardVisible } = useKeyboardHeight()
   const insets = useSafeAreaInsets()
   const scrollRef = useRef<ScrollView>(null)
-  const [countryPickerOpen, setCountryPickerOpen] = useState(false)
-  const [themePickerOpen, setThemePickerOpen] = useState(false)
   const [profileCountry, setProfileCountry] = useState<string | null>(null)
-  const [mcpExpanded, setMcpExpanded] = useState(false)
   const [activeSection, setActiveSection] = useState<SettingsSectionId | null>(null)
-  const [goalsDirty, setGoalsDirty] = useState(false)
-  const [aiDirty, setAiDirty] = useState(false)
-  const [pendingSync, setPendingSync] = useState<number | null>(null)
-  const hasUnsavedSection = goalsDirty || aiDirty
+  // Dirty flags only gate navigation, so they live in refs: the first
+  // keystroke in a form must not re-render the whole settings tree.
+  const goalsDirtyRef = useRef(false)
+  const aiDirtyRef = useRef(false)
+  const hasUnsaved = useCallback(() => goalsDirtyRef.current || aiDirtyRef.current, [])
+  const handleGoalsDirty = useCallback((dirty: boolean) => {
+    goalsDirtyRef.current = dirty
+  }, [])
+  const handleAiDirty = useCallback((dirty: boolean) => {
+    aiDirtyRef.current = dirty
+  }, [])
   const isFocused = useIsFocused()
   const navigation = useNavigation() as unknown as TabPressNavigation
   const searchParams = useLocalSearchParams<{ section?: string }>()
@@ -1407,14 +1411,14 @@ export default function SettingsScreen() {
 
   const openSection = useCallback(
     (id: SettingsSectionId) => {
-      if (hasUnsavedSection && id !== activeSection) {
+      if (hasUnsaved() && id !== activeSection) {
         confirmAction({
           title: "Discard changes?",
           message: "This section has unsaved edits. Discard them and continue?",
           confirmLabel: "Discard",
           onConfirm: () => {
-            setGoalsDirty(false)
-            setAiDirty(false)
+            goalsDirtyRef.current = false
+            aiDirtyRef.current = false
             setActiveSection(id)
             scrollRef.current?.scrollTo({ y: 0, animated: false })
             router.setParams({ section: id } as never)
@@ -1426,14 +1430,14 @@ export default function SettingsScreen() {
       scrollRef.current?.scrollTo({ y: 0, animated: false })
       router.setParams({ section: id } as never)
     },
-    [router, hasUnsavedSection, activeSection],
+    [router, hasUnsaved, activeSection],
   )
 
   // One shared pop-to-hub for the header button, hardware Back and a tab press.
   // On wide the hub cards are not used, so back stays on the first tab.
   const popToHub = useCallback(() => {
-    setGoalsDirty(false)
-    setAiDirty(false)
+    goalsDirtyRef.current = false
+    aiDirtyRef.current = false
     if (isWide) {
       const first = SETTINGS_SECTIONS[0].id
       setActiveSection(first)
@@ -1449,7 +1453,7 @@ export default function SettingsScreen() {
   // Confirm goals and AI edits first. An edge swipe must not discard unsaved
   // text.
   const backToHub = useCallback(() => {
-    if (hasUnsavedSection) {
+    if (hasUnsaved()) {
       confirmAction({
         title: "Discard changes?",
         message: "This section has unsaved edits. Discard them and go back?",
@@ -1459,7 +1463,7 @@ export default function SettingsScreen() {
       return
     }
     popToHub()
-  }, [hasUnsavedSection, popToHub])
+  }, [hasUnsaved, popToHub])
 
   // A tab press normally lands on the hub, which would throw away typed edits.
   // Intercept while a section is dirty: return to the form untouched when the
@@ -1467,7 +1471,7 @@ export default function SettingsScreen() {
   // already visible. On wide the hub does not exist, so keep the section.
   useEffect(() => {
     const unsubscribe = navigation.addListener("tabPress", (event) => {
-      if (!hasUnsavedSection || activeSection === null) return
+      if (!hasUnsaved() || activeSection === null) return
       event.preventDefault()
       if (!isFocused) {
         router.navigate({
@@ -1488,7 +1492,7 @@ export default function SettingsScreen() {
       })
     })
     return unsubscribe
-  }, [navigation, hasUnsavedSection, activeSection, isFocused, isWide, router, popToHub])
+  }, [navigation, hasUnsaved, activeSection, isFocused, isWide, router, popToHub])
 
   // The drilldown lives in component state, invisible to the navigation
   // stack. Without this handler, system Back from any subsection exits the
@@ -1530,97 +1534,6 @@ export default function SettingsScreen() {
     settings.food_database_country,
     profileCountry,
   )
-  const countryUsesProfileDefault = !settings.food_database_country?.trim()
-
-  const refreshPendingSync = useCallback(async () => {
-    try {
-      setPendingSync(await countUnsyncedEntries())
-    } catch {
-      setPendingSync(null)
-    }
-  }, [])
-
-  useFocusEffect(
-    useCallback(() => {
-      void refreshPendingSync()
-    }, [refreshPendingSync]),
-  )
-
-  // A background push can finish while this screen is open, for example after
-  // logging an entry. Refresh the queue count instead of polling.
-  useEffect(() => subscribeToSyncQueue(() => void refreshPendingSync()), [refreshPendingSync])
-
-  const handleLogout = async () => {
-    try {
-      await logoutYazio()
-    } catch (error) {
-      showError(error, "Could not clear stored credentials.", "Sign out")
-    }
-    await refreshAuth()
-    router.replace("/login")
-  }
-
-  const handleExport = async (format: "json" | "csv") => {
-    try {
-      const content = format === "json" ? await exportDiaryJson() : await exportDiaryCsv()
-      const fileName = `dietinator-diary-${toDateKey()}.${format}`
-      await saveTextFile({
-        fileName,
-        content,
-        mimeType: format === "json" ? "application/json" : "text/csv",
-        dialogTitle: "Export diary",
-      })
-      showSuccess(`Exported ${fileName}.`, "Diary export")
-    } catch (error) {
-      showError(error, "Could not export diary.")
-    }
-  }
-
-  const handleHealthExport = async (kind: "weight" | "water") => {
-    try {
-      const content = kind === "weight" ? await exportWeightCsv() : await exportWaterCsv()
-      const fileName = `dietinator-${kind}-${toDateKey()}.csv`
-      await saveTextFile({
-        fileName,
-        content,
-        mimeType: "text/csv",
-        dialogTitle: kind === "weight" ? "Export weight" : "Export water",
-      })
-      showSuccess(`Exported ${fileName}.`, kind === "weight" ? "Weight export" : "Water export")
-    } catch (error) {
-      showError(error, kind === "weight" ? "Could not export weight." : "Could not export water.")
-    }
-  }
-
-  const handleBackup = async () => {
-    try {
-      const payload = await createBackup()
-      await saveBackupFile(payload)
-      showSuccess("Backup saved. Keep it somewhere safe.", "Backup created")
-    } catch (error) {
-      showError(error, "Could not create backup.")
-    }
-  }
-
-  const handleRestore = async () => {
-    try {
-      const content = await pickBackupFile()
-      let payload: unknown
-      try {
-        payload = JSON.parse(content)
-      } catch {
-        throw new Error("This file is not valid JSON.")
-      }
-      const { diaryEntries, foodCache, meals } = await restoreBackup(payload)
-      await Promise.all([refreshSettings(), refreshAuth()])
-      showSuccess(
-        `Restored ${diaryEntries} diary entries, ${foodCache} cached foods and ${meals} meals.`,
-        "Backup restored",
-      )
-    } catch (error) {
-      showError(error, "Could not restore backup.")
-    }
-  }
 
   const currentSection = SETTINGS_SECTIONS.find((s) => s.id === effectiveSectionId)
 
@@ -1897,600 +1810,735 @@ export default function SettingsScreen() {
 
               {/* Goals and Nutrition */}
               {effectiveSectionId === "goals" ? (
-                <GoalsSettings settings={settings} onDirtyChange={setGoalsDirty} />
+                <GoalsSection settings={settings} onDirtyChange={handleGoalsDirty} />
               ) : null}
 
               {/* Device and Preferences */}
               {effectiveSectionId === "device" ? (
-                <>
-                  <SettingsSection title="Preferences">
-                    <SettingsRow
-                      icon="globe"
-                      title="Food database country"
-                      subtitle={
-                        countryUsesProfileDefault && profileCountry
-                          ? `Using your YAZIO profile (${getFoodDatabaseCountryLabel(profileCountry)}) until you pick one`
-                          : getFoodDatabaseCountryLabel(effectiveCountry)
-                      }
-                      onPress={() => setCountryPickerOpen(true)}
-                      accessibilityLabel="Change food database country"
-                      right={<Feather name="chevron-right" size={20} color={colors.textMuted} />}
-                    />
-                    <SettingsRow
-                      icon="activity"
-                      title="Units"
-                      stackOnNarrow
-                      right={
-                        <SegmentedControl
-                          value={settings.units === "imperial" ? "imperial" : "metric"}
-                          options={[
-                            { value: "metric", label: "Metric" },
-                            { value: "imperial", label: "Imperial" },
-                          ]}
-                          onChange={async (units) => {
-                            try {
-                              await updateSettings({ units })
-                            } catch (error) {
-                              showError(error, "Could not update units.")
-                            }
-                          }}
-                        />
-                      }
-                    />
-                    <SettingsRow
-                      icon="sun"
-                      title="Theme"
-                      subtitle={(() => {
-                        const pref = settings.theme_preference ?? "system"
-                        if (pref === "system") return "Follow your device setting"
-                        const def = getTheme(pref)
-                        return def ? `${def.label} · ${def.group}` : pref
-                      })()}
-                      last
-                      stackOnNarrow
-                      right={
-                        <Pressable
-                          onPress={() => setThemePickerOpen(true)}
-                          style={{
-                            flexDirection: "row",
-                            alignItems: "center",
-                            gap: 8,
-                            borderWidth: borders.width,
-                            borderColor: colors.border,
-                            backgroundColor: colors.surfaceAlt,
-                            paddingHorizontal: 12,
-                            paddingVertical: 8,
-                            borderRadius: radii.none,
-                          }}
-                          accessibilityRole="button"
-                          accessibilityLabel="Choose theme"
-                        >
-                          <View
-                            style={{
-                              width: 14,
-                              height: 14,
-                              backgroundColor: colors.primary,
-                              borderWidth: borders.widthThin,
-                              borderColor: colors.border,
-                            }}
-                          />
-                          <Text
-                            style={{
-                              fontSize: 11,
-                              fontWeight: "700",
-                              color: colors.text,
-                              fontFamily: fonts.mono,
-                              textTransform: "uppercase",
-                              letterSpacing: 0.04,
-                            }}
-                          >
-                            {(() => {
-                              const pref = settings.theme_preference ?? "system"
-                              if (pref === "system") return "System"
-                              return getTheme(pref)?.label ?? pref
-                            })()}
-                          </Text>
-                          <Feather name="chevron-down" size={12} color={colors.textMuted} />
-                        </Pressable>
-                      }
-                    />
-                  </SettingsSection>
-
-                  <SettingsSection title="Updates">
-                    <SettingsRow
-                      icon="download-cloud"
-                      title="Check for updates"
-                      subtitle="On startup"
-                      right={
-                        <Switch
-                          value={settings.update_check_enabled === 1}
-                          accessibilityLabel="Check for updates on startup"
-                          onValueChange={async (v) => {
-                            try {
-                              await updateSettings({ update_check_enabled: v ? 1 : 0 })
-                            } catch (error) {
-                              showError(error, "Could not update update-check setting.")
-                            }
-                          }}
-                        />
-                      }
-                    />
-                    <SettingsRow
-                      icon="refresh-cw"
-                      title={checking ? "Checking…" : "Check now"}
-                      subtitle={`v${getCurrentVersion()}`}
-                      last
-                      onPress={() => void checkForUpdates({ manual: true })}
-                      accessibilityLabel="Check for updates now"
-                    />
-                  </SettingsSection>
-                </>
+                <DeviceSettings profileCountry={profileCountry} />
               ) : null}
 
-              {/* YAZIO Sync, now under Data and Sync */}
-              {effectiveSectionId === "data" ? (
-                <SettingsSection title="YAZIO Cloud Sync">
-                  {/* Connectivity Status Banner */}
-                  <View
-                    className="flex-row items-center gap-2.5 border-b px-4 py-3"
-                    style={{
-                      borderBottomWidth: 1.5,
-                      borderBottomColor: colors.border,
-                      backgroundColor: authenticated
-                        ? settings.yazio_sync_enabled === 1
-                          ? `${colors.primary}14`
-                          : `${colors.warning}14`
-                        : colors.surfaceAlt,
-                    }}
-                  >
-                    <Box
-                      className="h-2.5 w-2.5 rounded-none"
-                      style={{
-                        backgroundColor: authenticated
-                          ? settings.yazio_sync_enabled === 1
-                            ? colors.primary
-                            : colors.warning
-                          : colors.textMuted,
-                      }}
-                    />
-                    <Text
-                      size="xs"
-                      bold
-                      className="flex-1 uppercase tracking-widest"
-                      style={{
-                        fontFamily: fonts.mono,
-                        letterSpacing: 0.08,
-                        color: authenticated
-                          ? settings.yazio_sync_enabled === 1
-                            ? colors.primary
-                            : colors.warning
-                          : colors.textMuted,
-                      }}
-                    >
-                      {authenticated
-                        ? settings.yazio_sync_enabled === 1
-                          ? pendingSync && pendingSync > 0
-                            ? `Sync on · ${pendingSync} waiting`
-                            : "Sync on"
-                          : "Sync paused"
-                        : "Sync off"}
-                    </Text>
-                  </View>
-
-                  <SettingsRow
-                    icon="repeat"
-                    title="Automatic Cloud Sync"
-                    subtitle="As you log"
-                    right={
-                      <Switch
-                        value={settings.yazio_sync_enabled === 1}
-                        accessibilityLabel="Sync diary to YAZIO"
-                        onValueChange={async (v) => {
-                          try {
-                            await updateSettings({ yazio_sync_enabled: v ? 1 : 0 })
-                          } catch (error) {
-                            showError(error, "Could not update sync setting.")
-                          }
-                        }}
-                      />
-                    }
-                  />
-
-                  <View className="gap-2.5 p-4">
-                    <Pressable
-                      onPress={async () => {
-                        if (settings.yazio_sync_enabled !== 1) {
-                          showWarning("Turn on Automatic Cloud Sync first.", "Sync is off")
-                          return
-                        }
-                        try {
-                          const count = await syncPendingEntries()
-                          await refreshPendingSync()
-                          showSuccess(
-                            count === 1
-                              ? "Synced 1 entry."
-                              : count === 0
-                                ? "Everything is already synced."
-                                : `Synced ${count} entries.`,
-                            "Sync",
-                          )
-                        } catch (error) {
-                          showError(error, "Could not sync entries to YAZIO.")
-                        }
-                      }}
-                      className="flex-row items-center justify-center gap-2 rounded-none border px-4 py-3 active:opacity-80"
-                      style={{
-                        backgroundColor: `${colors.primary}18`,
-                        borderColor: colors.primary,
-                        borderWidth: borders.width,
-                        borderRadius: radii.none,
-                      }}
-                      accessibilityRole="button"
-                      accessibilityLabel="Sync pending entries now"
-                    >
-                      <Feather name="upload-cloud" size={16} color={colors.primary} />
-                      <Text
-                        size="xs"
-                        bold
-                        className="font-mono uppercase tracking-widest"
-                        style={{
-                          color: colors.primary,
-                          fontFamily: fonts.mono,
-                          letterSpacing: 0.08,
-                        }}
-                      >
-                        Sync now
-                      </Text>
-                    </Pressable>
-
-                    <Pressable
-                      onPress={async () => {
-                        try {
-                          const { imported, skipped, failed, error } =
-                            await importFromYazio(toDateKey())
-                          await refreshSettings()
-                          if (error) {
-                            showWarning(error, "Import failed")
-                            return
-                          }
-                          if (failed > 0) {
-                            showWarning(
-                              `${imported} imported, ${failed} could not be loaded.`,
-                              "Partial import",
-                            )
-                            return
-                          }
-                          if (imported > 0) {
-                            showSuccess(
-                              imported === 1
-                                ? "Imported 1 food for today."
-                                : `Imported ${imported} foods for today.`,
-                              "Imported from YAZIO",
-                            )
-                          } else if (skipped > 0) {
-                            showSuccess(
-                              "Today's foods are already up to date.",
-                              "Imported from YAZIO",
-                            )
-                          } else {
-                            showSuccess("Nothing new to import.", "Imported from YAZIO")
-                          }
-                        } catch (error) {
-                          showError(error, "Could not import from YAZIO.")
-                        }
-                      }}
-                      className="flex-row items-center justify-center gap-2 rounded-none border px-4 py-3 active:opacity-80"
-                      style={{
-                        backgroundColor: `${colors.lunch}18`,
-                        borderColor: colors.lunch,
-                        borderWidth: borders.width,
-                        borderRadius: radii.none,
-                      }}
-                      accessibilityRole="button"
-                      accessibilityLabel="Import today from YAZIO"
-                    >
-                      <Feather name="download-cloud" size={16} color={colors.lunch} />
-                      <Text
-                        size="xs"
-                        bold
-                        className="font-mono uppercase tracking-widest"
-                        style={{
-                          color: colors.lunch,
-                          fontFamily: fonts.mono,
-                          letterSpacing: 0.08,
-                        }}
-                      >
-                        Import today
-                      </Text>
-                    </Pressable>
-                  </View>
-                </SettingsSection>
-              ) : null}
-
-              {/* Data and Backup */}
-              {effectiveSectionId === "data" ? (
-                <SettingsSection title="Data and Storage">
-                  <SettingsRow
-                    icon="download"
-                    title="Export diary (JSON)"
-                    subtitle="JSON file"
-                    onPress={() => void handleExport("json")}
-                  />
-                  <SettingsRow
-                    icon="file-text"
-                    title="Export diary (CSV)"
-                    subtitle="CSV file"
-                    onPress={() => void handleExport("csv")}
-                  />
-                  <SettingsRow
-                    icon="activity"
-                    title="Export weight (CSV)"
-                    subtitle="CSV file, kilograms"
-                    onPress={() => void handleHealthExport("weight")}
-                  />
-                  <SettingsRow
-                    icon="droplet"
-                    title="Export water (CSV)"
-                    subtitle="CSV file, one row per pour"
-                    onPress={() => void handleHealthExport("water")}
-                  />
-                  <SettingsRow
-                    icon="archive"
-                    title="Back up all data"
-                    subtitle="One file"
-                    onPress={handleBackup}
-                  />
-                  <SettingsRow
-                    icon="inbox"
-                    title="Restore from backup"
-                    subtitle="From file"
-                    onPress={() =>
-                      confirmAction({
-                        title: "Restore backup?",
-                        message:
-                          "This replaces all current diary entries, cached foods and meals on this device.",
-                        confirmLabel: "Restore",
-                        onConfirm: handleRestore,
-                      })
-                    }
-                  />
-                  <SettingsRow
-                    icon="trash-2"
-                    title="Clear food cache"
-                    subtitle="Favorites are kept"
-                    danger
-                    last
-                    onPress={() => {
-                      confirmAction({
-                        title: "Clear cache?",
-                        message:
-                          "Removes cached YAZIO foods. Favorites and their remembered portions are kept.",
-                        confirmLabel: "Clear",
-                        onConfirm: async () => {
-                          try {
-                            await clearFoodCache()
-                            showSuccess("Food cache cleared.", "Done")
-                          } catch (error) {
-                            showError(error, "Could not clear food cache.")
-                          }
-                        },
-                      })
-                    }}
-                  />
-                </SettingsSection>
-              ) : null}
+              {/* YAZIO sync and local data, both under Data and Sync */}
+              {effectiveSectionId === "data" ? <DataSettings /> : null}
 
               {/* Account and About, includes AI config, previously its own tile */}
               {effectiveSectionId === "account" ? (
-                <>
-                  <SettingsSection title="AI Assistant">
-                    <SettingsRow
-                      icon="cpu"
-                      title="Enable AI Assistant"
-                      subtitle="On-device key"
-                      right={
-                        <Switch
-                          value={settings.ai_enabled === 1}
-                          accessibilityLabel="Enable AI assistant"
-                          onValueChange={async (v) => {
-                            try {
-                              await updateSettings({ ai_enabled: v ? 1 : 0 })
-                            } catch (error) {
-                              showError(error, "Could not update AI setting.")
-                            }
-                          }}
-                        />
-                      }
-                      last={settings.ai_enabled !== 1}
-                      onPress={() => {
-                        if (settings.ai_enabled === 1) return
-                        void updateSettings({ ai_enabled: 1 }).catch((e) =>
-                          showError(e, "Could not update AI setting."),
-                        )
-                      }}
-                    />
-                    {settings.ai_enabled === 1 ? (
-                      <>
-                        <AiSettingsForm settings={settings} onDirtyChange={setAiDirty} />
-                        <View className="border-t border-outline-100 p-4">
-                          <Text size="xs" className="" style={{ color: colors.textMuted }}>
-                            Config below.
-                          </Text>
-                          <Pressable
-                            onPress={() => router.push("/(tabs)/ai")}
-                            className="mt-3 flex-row items-center justify-center gap-2 rounded-none border px-4 py-3 active:opacity-80"
-                            style={{
-                              backgroundColor: `${colors.primary}14`,
-                              borderColor: colors.primary,
-                              borderWidth: borders.width,
-                            }}
-                            accessibilityRole="button"
-                            accessibilityLabel="Open AI chat"
-                          >
-                            <Feather name="message-square" size={16} color={colors.primary} />
-                            <Text
-                              size="xs"
-                              bold
-                              style={{
-                                color: colors.primary,
-                                fontFamily: fonts.mono,
-                                textTransform: "uppercase",
-                                letterSpacing: 0.06,
-                              }}
-                            >
-                              Open AI Chat
-                            </Text>
-                          </Pressable>
-                        </View>
-                      </>
-                    ) : null}
-                  </SettingsSection>
-
-                  {Platform.OS === "web" ? (
-                    <SettingsSection title="Agent API (MCP)">
-                      <SettingsRow
-                        icon="terminal"
-                        title="Agent API (MCP)"
-                        subtitle="Let AI agents read and log to your diary"
-                        last={!mcpExpanded}
-                        onPress={() => setMcpExpanded((v) => !v)}
-                        accessibilityLabel={
-                          mcpExpanded ? "Hide Agent API details" : "Show Agent API details"
-                        }
-                        right={
-                          <Feather
-                            name={mcpExpanded ? "chevron-down" : "chevron-right"}
-                            size={20}
-                            color={colors.textMuted}
-                          />
-                        }
-                      />
-                      {mcpExpanded ? (
-                        <View className="gap-1 border-t border-outline-100 p-4">
-                          <Text size="sm" className="leading-5" style={{ color: colors.textMuted }}>
-                            Point Claude Desktop, Cursor or any MCP client at{" "}
-                            <Text size="sm" className="" style={{ color: colors.text }}>
-                              {getMcpOrigin()}/mcp
-                            </Text>{" "}
-                            to work with your diary.
-                          </Text>
-                          <Text
-                            size="xs"
-                            className="mt-2 leading-4"
-                            style={{ color: colors.textMuted }}
-                          >
-                            Set MCP_API_KEY on the server to protect the endpoint (required in
-                            production). The snapshot bridge is same-origin only and never stores
-                            data on disk.
-                          </Text>
-                          <Box className="mt-2 flex-row flex-wrap gap-1.5">
-                            {[
-                              "get_diary",
-                              "get_diary_stats",
-                              "get_water",
-                              "get_weight",
-                              "get_meals",
-                              "get_favorite_foods",
-                              "get_goals",
-                              "get_settings",
-                              "get_health_summary",
-                              "log_food",
-                              "log_water",
-                              "log_weight",
-                              "log_meal",
-                              "save_meal",
-                              "update_food_entry",
-                              "delete_food_entry",
-                              "delete_water",
-                              "delete_weight",
-                              "delete_meal",
-                              "toggle_favorite",
-                              "set_goals",
-                              "set_units",
-                              "set_profile",
-                            ].map((tool) => (
-                              <Box
-                                key={tool}
-                                className="rounded-none border border-outline-100 px-2 py-0.5"
-                                style={{ backgroundColor: colors.surface }}
-                              >
-                                <Text
-                                  size="xs"
-                                  className="font-mono"
-                                  style={{ color: colors.text }}
-                                >
-                                  {tool}
-                                </Text>
-                              </Box>
-                            ))}
-                          </Box>
-                        </View>
-                      ) : null}
-                    </SettingsSection>
-                  ) : null}
-
-                  <SettingsSection title="Account">
-                    <SettingsRow
-                      icon="info"
-                      title="Dietinator"
-                      subtitle={`v${getCurrentVersion()}`}
-                      last
-                    />
-                  </SettingsSection>
-
-                  <Box className="mt-4">
-                    <Button size="lg" variant="outline" action="negative" onPress={handleLogout}>
-                      <ButtonText>Sign out of YAZIO</ButtonText>
-                    </Button>
-                  </Box>
-                </>
+                <AccountSettings onDirtyChange={handleAiDirty} />
               ) : null}
             </>
           )}
-
-          <FoodDatabaseCountryPicker
-            visible={countryPickerOpen}
-            selectedCode={effectiveCountry}
-            onClose={() => setCountryPickerOpen(false)}
-            onSelect={async (code) => {
-              try {
-                await updateSettings({ food_database_country: code })
-                setProfileCountry(null)
-              } catch (error) {
-                showError(error, "Could not save food database country.")
-              }
-            }}
-          />
-          <ThemePicker
-            visible={themePickerOpen}
-            selected={settings.theme_preference ?? "system"}
-            onClose={() => setThemePickerOpen(false)}
-            onSelect={async (value) => {
-              try {
-                await updateSettings({ theme_preference: value })
-              } catch (error) {
-                showError(error, "Could not update theme.")
-              }
-            }}
-          />
         </PageContainer>
       </ScrollView>
 
-      {effectiveSectionId !== null && !isWide && !isKeyboardVisible ? (
-        <FabCluster
-          bottomOffset={insets.bottom + 20}
-          insetX={16}
-          left={
-            <Fab
-              icon="arrow-left"
-              tone="surface"
-              onPress={backToHub}
-              accessibilityLabel="Back to all settings"
+      {effectiveSectionId !== null && !isWide ? (
+        <SettingsBackFab onPress={backToHub} bottomOffset={insets.bottom + 20} />
+      ) : null}
+    </KeyboardAvoidingView>
+  )
+}
+
+/**
+ * One settings section per component. Each keeps its own transient state
+ * (picker open, sync count, expanded panel) so opening a picker, a keyboard,
+ * or the update checker only re-renders that section instead of the whole
+ * settings tree.
+ */
+
+const DeviceSettings = memo(function DeviceSettings({
+  profileCountry,
+}: {
+  profileCountry: string | null
+}) {
+  const { settings, updateSettings } = useApp()
+  const { showError } = useToast()
+  const { colors } = useTheme()
+  const { checking, checkForUpdates } = useUpdates()
+  const [countryPickerOpen, setCountryPickerOpen] = useState(false)
+  const [themePickerOpen, setThemePickerOpen] = useState(false)
+
+  const effectiveCountry = resolveFoodDatabaseCountry(
+    settings.food_database_country,
+    profileCountry,
+  )
+  const countryUsesProfileDefault = !settings.food_database_country?.trim()
+
+  return (
+    <>
+      <SettingsSection title="Preferences">
+        <SettingsRow
+          icon="globe"
+          title="Food database country"
+          subtitle={
+            countryUsesProfileDefault && profileCountry
+              ? `Using your YAZIO profile (${getFoodDatabaseCountryLabel(profileCountry)}) until you pick one`
+              : getFoodDatabaseCountryLabel(effectiveCountry)
+          }
+          onPress={() => setCountryPickerOpen(true)}
+          accessibilityLabel="Change food database country"
+          right={<Feather name="chevron-right" size={20} color={colors.textMuted} />}
+        />
+        <SettingsRow
+          icon="activity"
+          title="Units"
+          stackOnNarrow
+          right={
+            <SegmentedControl
+              value={settings.units === "imperial" ? "imperial" : "metric"}
+              options={[
+                { value: "metric", label: "Metric" },
+                { value: "imperial", label: "Imperial" },
+              ]}
+              onChange={async (units) => {
+                try {
+                  await updateSettings({ units })
+                } catch (error) {
+                  showError(error, "Could not update units.")
+                }
+              }}
             />
           }
         />
+        <SettingsRow
+          icon="sun"
+          title="Theme"
+          subtitle={(() => {
+            const pref = settings.theme_preference ?? "system"
+            if (pref === "system") return "Follow your device setting"
+            const def = getTheme(pref)
+            return def ? `${def.label} · ${def.group}` : pref
+          })()}
+          last
+          stackOnNarrow
+          right={
+            <Pressable
+              onPress={() => setThemePickerOpen(true)}
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 8,
+                borderWidth: borders.width,
+                borderColor: colors.border,
+                backgroundColor: colors.surfaceAlt,
+                paddingHorizontal: 12,
+                paddingVertical: 8,
+                borderRadius: radii.none,
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Choose theme"
+            >
+              <View
+                style={{
+                  width: 14,
+                  height: 14,
+                  backgroundColor: colors.primary,
+                  borderWidth: borders.widthThin,
+                  borderColor: colors.border,
+                }}
+              />
+              <Text
+                style={{
+                  fontSize: 11,
+                  fontWeight: "700",
+                  color: colors.text,
+                  fontFamily: fonts.mono,
+                  textTransform: "uppercase",
+                  letterSpacing: 0.04,
+                }}
+              >
+                {(() => {
+                  const pref = settings.theme_preference ?? "system"
+                  if (pref === "system") return "System"
+                  return getTheme(pref)?.label ?? pref
+                })()}
+              </Text>
+              <Feather name="chevron-down" size={12} color={colors.textMuted} />
+            </Pressable>
+          }
+        />
+      </SettingsSection>
+
+      <SettingsSection title="Updates">
+        <SettingsRow
+          icon="download-cloud"
+          title="Check for updates"
+          subtitle="On startup"
+          right={
+            <Switch
+              value={settings.update_check_enabled === 1}
+              accessibilityLabel="Check for updates on startup"
+              onValueChange={async (v) => {
+                try {
+                  await updateSettings({ update_check_enabled: v ? 1 : 0 })
+                } catch (error) {
+                  showError(error, "Could not update update-check setting.")
+                }
+              }}
+            />
+          }
+        />
+        <SettingsRow
+          icon="refresh-cw"
+          title={checking ? "Checking…" : "Check now"}
+          subtitle={`v${getCurrentVersion()}`}
+          last
+          onPress={() => void checkForUpdates({ manual: true })}
+          accessibilityLabel="Check for updates now"
+        />
+      </SettingsSection>
+
+      <FoodDatabaseCountryPicker
+        visible={countryPickerOpen}
+        selectedCode={effectiveCountry}
+        onClose={() => setCountryPickerOpen(false)}
+        onSelect={async (code) => {
+          try {
+            await updateSettings({ food_database_country: code })
+          } catch (error) {
+            showError(error, "Could not save food database country.")
+          }
+        }}
+      />
+      <ThemePicker
+        visible={themePickerOpen}
+        selected={settings.theme_preference ?? "system"}
+        onClose={() => setThemePickerOpen(false)}
+        onSelect={async (value) => {
+          try {
+            await updateSettings({ theme_preference: value })
+          } catch (error) {
+            showError(error, "Could not update theme.")
+          }
+        }}
+      />
+    </>
+  )
+})
+
+const DataSettings = memo(function DataSettings() {
+  const { settings, authenticated, updateSettings, refreshSettings, refreshAuth } = useApp()
+  const { showSuccess, showError, showWarning } = useToast()
+  const { colors } = useTheme()
+  const [pendingSync, setPendingSync] = useState<number | null>(null)
+
+  const refreshPendingSync = useCallback(async () => {
+    try {
+      setPendingSync(await countUnsyncedEntries())
+    } catch {
+      setPendingSync(null)
+    }
+  }, [])
+
+  // Only the data section needs the queue count, so the query and its
+  // subscription start when the section opens instead of on every settings
+  // visit.
+  useFocusEffect(
+    useCallback(() => {
+      void refreshPendingSync()
+    }, [refreshPendingSync]),
+  )
+
+  // A background push can finish while this section is open, for example after
+  // logging an entry. Refresh the queue count instead of polling.
+  useEffect(() => subscribeToSyncQueue(() => void refreshPendingSync()), [refreshPendingSync])
+
+  const handleExport = async (format: "json" | "csv") => {
+    try {
+      const content = format === "json" ? await exportDiaryJson() : await exportDiaryCsv()
+      const fileName = `dietinator-diary-${toDateKey()}.${format}`
+      await saveTextFile({
+        fileName,
+        content,
+        mimeType: format === "json" ? "application/json" : "text/csv",
+        dialogTitle: "Export diary",
+      })
+      showSuccess(`Exported ${fileName}.`, "Diary export")
+    } catch (error) {
+      showError(error, "Could not export diary.")
+    }
+  }
+
+  const handleHealthExport = async (kind: "weight" | "water") => {
+    try {
+      const content = kind === "weight" ? await exportWeightCsv() : await exportWaterCsv()
+      const fileName = `dietinator-${kind}-${toDateKey()}.csv`
+      await saveTextFile({
+        fileName,
+        content,
+        mimeType: "text/csv",
+        dialogTitle: kind === "weight" ? "Export weight" : "Export water",
+      })
+      showSuccess(`Exported ${fileName}.`, kind === "weight" ? "Weight export" : "Water export")
+    } catch (error) {
+      showError(error, kind === "weight" ? "Could not export weight." : "Could not export water.")
+    }
+  }
+
+  const handleBackup = async () => {
+    try {
+      const payload = await createBackup()
+      await saveBackupFile(payload)
+      showSuccess("Backup saved. Keep it somewhere safe.", "Backup created")
+    } catch (error) {
+      showError(error, "Could not create backup.")
+    }
+  }
+
+  const handleRestore = async () => {
+    try {
+      const content = await pickBackupFile()
+      let payload: unknown
+      try {
+        payload = JSON.parse(content)
+      } catch {
+        throw new Error("This file is not valid JSON.")
+      }
+      const { diaryEntries, foodCache, meals } = await restoreBackup(payload)
+      await Promise.all([refreshSettings(), refreshAuth()])
+      showSuccess(
+        `Restored ${diaryEntries} diary entries, ${foodCache} cached foods and ${meals} meals.`,
+        "Backup restored",
+      )
+    } catch (error) {
+      showError(error, "Could not restore backup.")
+    }
+  }
+
+  return (
+    <>
+      <SettingsSection title="YAZIO Cloud Sync">
+        {/* Connectivity Status Banner */}
+        <View
+          className="flex-row items-center gap-2.5 border-b px-4 py-3"
+          style={{
+            borderBottomWidth: 1.5,
+            borderBottomColor: colors.border,
+            backgroundColor: authenticated
+              ? settings.yazio_sync_enabled === 1
+                ? `${colors.primary}14`
+                : `${colors.warning}14`
+              : colors.surfaceAlt,
+          }}
+        >
+          <Box
+            className="h-2.5 w-2.5 rounded-none"
+            style={{
+              backgroundColor: authenticated
+                ? settings.yazio_sync_enabled === 1
+                  ? colors.primary
+                  : colors.warning
+                : colors.textMuted,
+            }}
+          />
+          <Text
+            size="xs"
+            bold
+            className="flex-1 uppercase tracking-widest"
+            style={{
+              fontFamily: fonts.mono,
+              letterSpacing: 0.08,
+              color: authenticated
+                ? settings.yazio_sync_enabled === 1
+                  ? colors.primary
+                  : colors.warning
+                : colors.textMuted,
+            }}
+          >
+            {authenticated
+              ? settings.yazio_sync_enabled === 1
+                ? pendingSync && pendingSync > 0
+                  ? `Sync on · ${pendingSync} waiting`
+                  : "Sync on"
+                : "Sync paused"
+              : "Sync off"}
+          </Text>
+        </View>
+
+        <SettingsRow
+          icon="repeat"
+          title="Automatic Cloud Sync"
+          subtitle="As you log"
+          right={
+            <Switch
+              value={settings.yazio_sync_enabled === 1}
+              accessibilityLabel="Sync diary to YAZIO"
+              onValueChange={async (v) => {
+                try {
+                  await updateSettings({ yazio_sync_enabled: v ? 1 : 0 })
+                } catch (error) {
+                  showError(error, "Could not update sync setting.")
+                }
+              }}
+            />
+          }
+        />
+
+        <View className="gap-2.5 p-4">
+          <Pressable
+            onPress={async () => {
+              if (settings.yazio_sync_enabled !== 1) {
+                showWarning("Turn on Automatic Cloud Sync first.", "Sync is off")
+                return
+              }
+              try {
+                const count = await syncPendingEntries()
+                await refreshPendingSync()
+                showSuccess(
+                  count === 1
+                    ? "Synced 1 entry."
+                    : count === 0
+                      ? "Everything is already synced."
+                      : `Synced ${count} entries.`,
+                  "Sync",
+                )
+              } catch (error) {
+                showError(error, "Could not sync entries to YAZIO.")
+              }
+            }}
+            className="flex-row items-center justify-center gap-2 rounded-none border px-4 py-3 active:opacity-80"
+            style={{
+              backgroundColor: `${colors.primary}18`,
+              borderColor: colors.primary,
+              borderWidth: borders.width,
+              borderRadius: radii.none,
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Sync pending entries now"
+          >
+            <Feather name="upload-cloud" size={16} color={colors.primary} />
+            <Text
+              size="xs"
+              bold
+              className="font-mono uppercase tracking-widest"
+              style={{
+                color: colors.primary,
+                fontFamily: fonts.mono,
+                letterSpacing: 0.08,
+              }}
+            >
+              Sync now
+            </Text>
+          </Pressable>
+
+          <Pressable
+            onPress={async () => {
+              try {
+                const { imported, skipped, failed, error } = await importFromYazio(toDateKey())
+                await refreshSettings()
+                if (error) {
+                  showWarning(error, "Import failed")
+                  return
+                }
+                if (failed > 0) {
+                  showWarning(
+                    `${imported} imported, ${failed} could not be loaded.`,
+                    "Partial import",
+                  )
+                  return
+                }
+                if (imported > 0) {
+                  showSuccess(
+                    imported === 1
+                      ? "Imported 1 food for today."
+                      : `Imported ${imported} foods for today.`,
+                    "Imported from YAZIO",
+                  )
+                } else if (skipped > 0) {
+                  showSuccess("Today's foods are already up to date.", "Imported from YAZIO")
+                } else {
+                  showSuccess("Nothing new to import.", "Imported from YAZIO")
+                }
+              } catch (error) {
+                showError(error, "Could not import from YAZIO.")
+              }
+            }}
+            className="flex-row items-center justify-center gap-2 rounded-none border px-4 py-3 active:opacity-80"
+            style={{
+              backgroundColor: `${colors.lunch}18`,
+              borderColor: colors.lunch,
+              borderWidth: borders.width,
+              borderRadius: radii.none,
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Import today from YAZIO"
+          >
+            <Feather name="download-cloud" size={16} color={colors.lunch} />
+            <Text
+              size="xs"
+              bold
+              className="font-mono uppercase tracking-widest"
+              style={{
+                color: colors.lunch,
+                fontFamily: fonts.mono,
+                letterSpacing: 0.08,
+              }}
+            >
+              Import today
+            </Text>
+          </Pressable>
+        </View>
+      </SettingsSection>
+
+      <SettingsSection title="Data and Storage">
+        <SettingsRow
+          icon="download"
+          title="Export diary (JSON)"
+          subtitle="JSON file"
+          onPress={() => void handleExport("json")}
+        />
+        <SettingsRow
+          icon="file-text"
+          title="Export diary (CSV)"
+          subtitle="CSV file"
+          onPress={() => void handleExport("csv")}
+        />
+        <SettingsRow
+          icon="activity"
+          title="Export weight (CSV)"
+          subtitle="CSV file, kilograms"
+          onPress={() => void handleHealthExport("weight")}
+        />
+        <SettingsRow
+          icon="droplet"
+          title="Export water (CSV)"
+          subtitle="CSV file, one row per pour"
+          onPress={() => void handleHealthExport("water")}
+        />
+        <SettingsRow
+          icon="archive"
+          title="Back up all data"
+          subtitle="One file"
+          onPress={handleBackup}
+        />
+        <SettingsRow
+          icon="inbox"
+          title="Restore from backup"
+          subtitle="From file"
+          onPress={() =>
+            confirmAction({
+              title: "Restore backup?",
+              message:
+                "This replaces all current diary entries, cached foods and meals on this device.",
+              confirmLabel: "Restore",
+              onConfirm: handleRestore,
+            })
+          }
+        />
+        <SettingsRow
+          icon="trash-2"
+          title="Clear food cache"
+          subtitle="Favorites are kept"
+          danger
+          last
+          onPress={() => {
+            confirmAction({
+              title: "Clear cache?",
+              message:
+                "Removes cached YAZIO foods. Favorites and their remembered portions are kept.",
+              confirmLabel: "Clear",
+              onConfirm: async () => {
+                try {
+                  await clearFoodCache()
+                  showSuccess("Food cache cleared.", "Done")
+                } catch (error) {
+                  showError(error, "Could not clear food cache.")
+                }
+              },
+            })
+          }}
+        />
+      </SettingsSection>
+    </>
+  )
+})
+
+const AccountSettings = memo(function AccountSettings({
+  onDirtyChange,
+}: {
+  onDirtyChange: (dirty: boolean) => void
+}) {
+  const router = useRouter()
+  const { settings, refreshAuth, updateSettings } = useApp()
+  const { showError } = useToast()
+  const { colors } = useTheme()
+  const [mcpExpanded, setMcpExpanded] = useState(false)
+
+  const handleLogout = async () => {
+    try {
+      await logoutYazio()
+    } catch (error) {
+      showError(error, "Could not clear stored credentials.", "Sign out")
+    }
+    await refreshAuth()
+    router.replace("/login")
+  }
+
+  return (
+    <>
+      <SettingsSection title="AI Assistant">
+        <SettingsRow
+          icon="cpu"
+          title="Enable AI Assistant"
+          subtitle="On-device key"
+          right={
+            <Switch
+              value={settings.ai_enabled === 1}
+              accessibilityLabel="Enable AI assistant"
+              onValueChange={async (v) => {
+                try {
+                  await updateSettings({ ai_enabled: v ? 1 : 0 })
+                } catch (error) {
+                  showError(error, "Could not update AI setting.")
+                }
+              }}
+            />
+          }
+          last={settings.ai_enabled !== 1}
+          onPress={() => {
+            if (settings.ai_enabled === 1) return
+            void updateSettings({ ai_enabled: 1 }).catch((e) =>
+              showError(e, "Could not update AI setting."),
+            )
+          }}
+        />
+        {settings.ai_enabled === 1 ? (
+          <>
+            <AiSettingsForm settings={settings} onDirtyChange={onDirtyChange} />
+            <View className="border-t border-outline-100 p-4">
+              <Text size="xs" className="" style={{ color: colors.textMuted }}>
+                Config below.
+              </Text>
+              <Pressable
+                onPress={() => router.push("/(tabs)/ai")}
+                className="mt-3 flex-row items-center justify-center gap-2 rounded-none border px-4 py-3 active:opacity-80"
+                style={{
+                  backgroundColor: `${colors.primary}14`,
+                  borderColor: colors.primary,
+                  borderWidth: borders.width,
+                }}
+                accessibilityRole="button"
+                accessibilityLabel="Open AI chat"
+              >
+                <Feather name="message-square" size={16} color={colors.primary} />
+                <Text
+                  size="xs"
+                  bold
+                  style={{
+                    color: colors.primary,
+                    fontFamily: fonts.mono,
+                    textTransform: "uppercase",
+                    letterSpacing: 0.06,
+                  }}
+                >
+                  Open AI Chat
+                </Text>
+              </Pressable>
+            </View>
+          </>
+        ) : null}
+      </SettingsSection>
+
+      {Platform.OS === "web" ? (
+        <SettingsSection title="Agent API (MCP)">
+          <SettingsRow
+            icon="terminal"
+            title="Agent API (MCP)"
+            subtitle="Let AI agents read and log to your diary"
+            last={!mcpExpanded}
+            onPress={() => setMcpExpanded((v) => !v)}
+            accessibilityLabel={mcpExpanded ? "Hide Agent API details" : "Show Agent API details"}
+            right={
+              <Feather
+                name={mcpExpanded ? "chevron-down" : "chevron-right"}
+                size={20}
+                color={colors.textMuted}
+              />
+            }
+          />
+          {mcpExpanded ? (
+            <View className="gap-1 border-t border-outline-100 p-4">
+              <Text size="sm" className="leading-5" style={{ color: colors.textMuted }}>
+                Point Claude Desktop, Cursor or any MCP client at{" "}
+                <Text size="sm" className="" style={{ color: colors.text }}>
+                  {getMcpOrigin()}/mcp
+                </Text>{" "}
+                to work with your diary.
+              </Text>
+              <Text size="xs" className="mt-2 leading-4" style={{ color: colors.textMuted }}>
+                Set MCP_API_KEY on the server to protect the endpoint (required in production). The
+                snapshot bridge is same-origin only and never stores data on disk.
+              </Text>
+              <Box className="mt-2 flex-row flex-wrap gap-1.5">
+                {[
+                  "get_diary",
+                  "get_diary_stats",
+                  "get_water",
+                  "get_weight",
+                  "get_meals",
+                  "get_favorite_foods",
+                  "get_goals",
+                  "get_settings",
+                  "get_health_summary",
+                  "log_food",
+                  "log_water",
+                  "log_weight",
+                  "log_meal",
+                  "save_meal",
+                  "update_food_entry",
+                  "delete_food_entry",
+                  "delete_water",
+                  "delete_weight",
+                  "delete_meal",
+                  "toggle_favorite",
+                  "set_goals",
+                  "set_units",
+                  "set_profile",
+                ].map((tool) => (
+                  <Box
+                    key={tool}
+                    className="rounded-none border border-outline-100 px-2 py-0.5"
+                    style={{ backgroundColor: colors.surface }}
+                  >
+                    <Text size="xs" className="font-mono" style={{ color: colors.text }}>
+                      {tool}
+                    </Text>
+                  </Box>
+                ))}
+              </Box>
+            </View>
+          ) : null}
+        </SettingsSection>
       ) : null}
-    </KeyboardAvoidingView>
+
+      <SettingsSection title="Account">
+        <SettingsRow icon="info" title="Dietinator" subtitle={`v${getCurrentVersion()}`} last />
+      </SettingsSection>
+
+      <Box className="mt-4">
+        <Button size="lg" variant="outline" action="negative" onPress={handleLogout}>
+          <ButtonText>Sign out of YAZIO</ButtonText>
+        </Button>
+      </Box>
+    </>
+  )
+})
+
+/** Back to the hub, hidden while the keyboard covers the bottom edge. */
+function SettingsBackFab({ onPress, bottomOffset }: { onPress: () => void; bottomOffset: number }) {
+  const isKeyboardVisible = useKeyboardVisible()
+  if (isKeyboardVisible) return null
+  return (
+    <FabCluster
+      bottomOffset={bottomOffset}
+      insetX={16}
+      left={
+        <Fab
+          icon="arrow-left"
+          tone="surface"
+          onPress={onPress}
+          accessibilityLabel="Back to all settings"
+        />
+      }
+    />
   )
 }
 

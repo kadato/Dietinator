@@ -1,3 +1,4 @@
+import { useMemo } from "react"
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native"
 import { Feather } from "@expo/vector-icons"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
@@ -59,29 +60,30 @@ export function ThemePicker({ visible, selected, onClose, onSelect }: Props) {
     isDark: boolean
     colors: ColorPalette
   }
-  const systemEntry: PickerItem = {
-    name: "system",
-    label: "System",
-    group: "System",
-    isDark: false,
-    colors,
-  }
-  const all: PickerItem[] = [systemEntry, ...listThemes()]
-  // Build groups
-  const grouped: Record<string, PickerItem[]> = {}
-  for (const t of all) {
-    const g = t.group ?? "Other"
-    if (!grouped[g]) grouped[g] = []
-    grouped[g].push(t)
-  }
-  // Keep System at top
-  const orderedGroups = Object.entries(grouped).sort(([a], [b]) => {
-    if (a === "System") return -1
-    if (b === "System") return 1
-    if (a === "Dietinator") return -1
-    if (b === "Dietinator") return 1
-    return a.localeCompare(b)
-  })
+  // The theme registry is static, so rebuild the grouped list only when the
+  // active palette changes instead of on every parent render.
+  const orderedGroups = useMemo(() => {
+    const systemEntry: PickerItem = {
+      name: "system",
+      label: "System",
+      group: "System",
+      isDark: false,
+      colors,
+    }
+    const grouped: Record<string, PickerItem[]> = {}
+    for (const t of [systemEntry, ...listThemes()]) {
+      const g = t.group ?? "Other"
+      if (!grouped[g]) grouped[g] = []
+      grouped[g].push(t)
+    }
+    return Object.entries(grouped).sort(([a], [b]) => {
+      if (a === "System") return -1
+      if (b === "System") return 1
+      if (a === "Dietinator") return -1
+      if (b === "Dietinator") return 1
+      return a.localeCompare(b)
+    })
+  }, [colors])
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
