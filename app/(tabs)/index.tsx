@@ -725,11 +725,9 @@ export default function TodayScreen() {
                   overflow: "hidden",
                 }}
               >
-                <Feather
-                  name="calendar"
-                  size={narrow ? 12 : compact ? 14 : 17}
-                  color={colors.primary}
-                />
+                {narrow ? null : (
+                  <Feather name="calendar" size={compact ? 14 : 17} color={colors.primary} />
+                )}
                 <Text
                   size={compact ? "xs" : "sm"}
                   bold
@@ -969,7 +967,7 @@ export default function TodayScreen() {
           protein={totals.protein}
           carbs={totals.carbs}
           fat={totals.fat}
-          size={isLarge ? 224 : isWide ? 208 : width < 380 ? 192 : 208}
+          size={isLarge ? 224 : isWide ? 208 : width < 380 ? 200 : 208}
           onSwipeLeft={() => setDateKeyTransition((d) => shiftDateKey(d, 1))}
           onSwipeRight={() => setDateKeyTransition((d) => shiftDateKey(d, -1))}
         />

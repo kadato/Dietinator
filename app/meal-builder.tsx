@@ -15,6 +15,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { useDebounce } from "@/hooks/useDebounce"
 import { useFoodSearch } from "@/hooks/useFoodSearch"
 import { useKeyboardInset } from "@/hooks/useKeyboardVisible"
+import { useLayout } from "@/hooks/useLayout"
 import { useTheme } from "@/hooks/useTheme"
 import { useSafeBack } from "@/hooks/useSafeBack"
 import { useToast } from "@/context/ToastContext"
@@ -79,6 +80,7 @@ export default function MealBuilderScreen() {
   const isEditing = Boolean(mealId)
 
   const { colors } = useTheme()
+  const { width } = useLayout()
   const insets = useSafeAreaInsets()
   const bottomStyles = useMemo(() => createBottomStyles(colors), [colors])
   const { showError, showSuccess, showWarning } = useToast()
@@ -775,7 +777,11 @@ export default function MealBuilderScreen() {
               accessibilityLabel="Search foods"
             >
               <Feather name="search" size={20} color={colors.textMuted} />
-              <Text style={bottomStyles.searchFabText}>Search foods…</Text>
+              {width < 380 ? null : (
+                <Text style={bottomStyles.searchFabText} numberOfLines={1}>
+                  Search foods…
+                </Text>
+              )}
             </Pressable>
           )}
           <Pressable
@@ -840,6 +846,7 @@ const createBottomStyles = (colors: ColorPalette) =>
       minHeight: 56,
       flexDirection: "row",
       alignItems: "center",
+      justifyContent: "center",
       gap: spacing.sm,
       paddingHorizontal: spacing.md,
       borderRadius: radii.none,
