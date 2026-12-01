@@ -1,6 +1,7 @@
 import { getDatabase } from "@/db/database"
 import {
   deleteWeightEntry,
+  exportWeightCsv,
   getLatestWeightEntry,
   getRecentWeightEntries,
   getWeightEntries,
@@ -64,10 +65,10 @@ describe("weight entries", () => {
     expect(rows).toHaveLength(1)
   })
 
-  it("getWeightEntries without a filter reads the whole history", async () => {
+  it("getWeightEntries without a filter reads history up to today", async () => {
     const db = createMockDb()
     await getWeightEntries()
-    expect(db.getAllAsync.mock.calls[0][0]).not.toContain("WHERE")
+    expect(db.getAllAsync.mock.calls[0][0]).toContain("WHERE date <= ?")
   })
 
   it("getWeightEntryForDate queries a single date", async () => {
@@ -94,8 +95,10 @@ describe("weight entries", () => {
     const db = createMockDb()
     db.getAllAsync.mockResolvedValue([{ id: "b", date: "2026-08-11", weight_kg: 71.5 }])
     const entry = await getLatestWeightEntry()
-    expect(db.getAllAsync.mock.calls[0][0]).toContain("ORDER BY date DESC LIMIT ?")
-    expect(db.getAllAsync.mock.calls[0][1]).toEqual([1])
+    const [sql, params] = db.getAllAsync.mock.calls[0]
+    expect(sql).toContain("WHERE date <= ?")
+    expect(sql).toContain("ORDER BY date DESC LIMIT ?")
+    expect(params[1]).toBe(1)
     expect(entry?.date).toBe("2026-08-11")
   })
 
@@ -106,9 +109,11 @@ describe("weight entries", () => {
       { id: "a", date: "2026-08-01", weight_kg: 74 },
     ])
     const rows = await getRecentWeightEntries(2)
-    expect(db.getAllAsync.mock.calls[0][0]).toContain("ORDER BY date DESC")
-    expect(db.getAllAsync.mock.calls[0][0]).toContain("LIMIT ?")
-    expect(db.getAllAsync.mock.calls[0][1]).toEqual([2])
+    const [sql, params] = db.getAllAsync.mock.calls[0]
+    expect(sql).toContain("WHERE date <= ?")
+    expect(sql).toContain("ORDER BY date DESC")
+    expect(sql).toContain("LIMIT ?")
+    expect(params[1]).toBe(2)
     expect(rows).toHaveLength(2)
     expect(rows[0]?.date).toBe("2026-08-11")
   })
@@ -117,5 +122,18 @@ describe("weight entries", () => {
     const db = createMockDb()
     await deleteWeightEntry("entry-1")
     expect(db.runAsync).toHaveBeenCalledWith("DELETE FROM weight_entries WHERE id = ?", "entry-1")
+  })
+
+  it("exportWeightCsv writes every weigh-in oldest first", async () => {
+    const db = createMockDb()
+    db.getAllAsync.mockResolvedValue([
+      { id: "a", date: "2026-08-01", weight_kg: 74, note: null, created_at: "" },
+      { id: "b", date: "2026-08-02", weight_kg: 73.5, note: "=1+1", created_at: "" },
+    ])
+    const csv = await exportWeightCsv()
+    expect(db.getAllAsync.mock.calls[0][0]).toContain("ORDER BY date ASC")
+    expect(csv).toBe(
+      ["date,weight_kg,note", '"2026-08-01","74",""', '"2026-08-02","73.5","\'=1+1"'].join("\n"),
+    )
   })
 })

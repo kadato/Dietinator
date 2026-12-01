@@ -10,6 +10,7 @@ import {
   updateFavoriteOrder,
 } from "../food-cache"
 import { getDatabase } from "@/db/database"
+import { toDateKey } from "@/utils/date"
 import type { CachedFood, SearchFoodResult } from "@/types"
 
 jest.mock("@/db/database", () => ({
@@ -173,9 +174,12 @@ describe("getRecentFoodUsages", () => {
     expect(usages[1].amount).toBe(90)
     expect(usages[0].food.name).toBe("Banana")
     const sql = db.getAllAsync.mock.calls[0][0] as string
+    expect(sql).toContain("WHERE d.food_id IS NOT NULL AND d.date <= ?")
     expect(sql).toContain("GROUP BY d.food_id, d.amount")
     expect(sql).toContain("ORDER BY last_logged DESC")
-    expect(db.getAllAsync.mock.calls[0][1]).toBe(10)
+    // A planned meal for tomorrow is not a reusable "recent" until that day arrives.
+    expect(db.getAllAsync.mock.calls[0][1]).toBe(toDateKey())
+    expect(db.getAllAsync.mock.calls[0][2]).toBe(10)
   })
 
   it("skips usage rows whose food is no longer cached", async () => {

@@ -38,6 +38,7 @@ const itemRow = (overrides = {}) => ({
   base_unit: "g",
   nutrients_json: JSON.stringify({ kcal: 89, protein: 1, carbs: 23, fat: 0 }),
   serving_json: JSON.stringify({ serving: "100 g", amount: 100, serving_quantity: 100 }),
+  servings_json: null,
   ...overrides,
 })
 
@@ -71,6 +72,27 @@ describe("meals db", () => {
     })
     const meal = await getMealById("m1")
     expect(meal?.items).toHaveLength(1)
+  })
+
+  it("round-trips serving presets on meal items", async () => {
+    const servings = [{ serving: "whole.regular", amount: 150, serving_quantity: 100 }]
+    mockDb({
+      getFirstAsync: jest.fn().mockResolvedValue(mealRow()),
+      getAllAsync: jest
+        .fn()
+        .mockResolvedValue([itemRow({ servings_json: JSON.stringify(servings) })]),
+    })
+    const meal = await getMealById("m1")
+    expect(meal?.items[0].servings).toEqual(servings)
+  })
+
+  it("omits empty serving preset lists", async () => {
+    mockDb({
+      getFirstAsync: jest.fn().mockResolvedValue(mealRow()),
+      getAllAsync: jest.fn().mockResolvedValue([itemRow({ servings_json: "[]" })]),
+    })
+    const meal = await getMealById("m1")
+    expect(meal?.items[0]).not.toHaveProperty("servings")
   })
 
   it("inserts a new meal and its items", async () => {
@@ -117,6 +139,33 @@ describe("meals db", () => {
       expect.anything(),
       expect.anything(),
     )
+  })
+
+  it("writes serving presets with each item", async () => {
+    const db = mockDb({ getFirstAsync: jest.fn().mockResolvedValue({ id: "m1" }) })
+    const servings = [{ serving: "whole.regular", amount: 150, serving_quantity: 100 }]
+    await saveMeal({
+      id: "m1",
+      name: "Breakfast",
+      created_at: "2026-08-08T10:00:00.000Z",
+      updated_at: "2026-08-08T11:00:00.000Z",
+      items: [
+        {
+          product_id: "p1",
+          name: "Banana",
+          producer: "",
+          amount: 150,
+          base_unit: "g",
+          nutrients: { kcal: 89, protein: 1, carbs: 23, fat: 0 },
+          serving: { serving: "whole.regular", amount: 150, serving_quantity: 100 },
+          servings,
+        },
+      ],
+    })
+    const itemInsert = db.runAsync.mock.calls.find(([sql]: [string]) =>
+      String(sql).includes("INSERT INTO meal_items"),
+    )
+    expect(itemInsert?.[10]).toBe(JSON.stringify(servings))
   })
 
   it("deletes and touches meals", async () => {

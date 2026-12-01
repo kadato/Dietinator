@@ -1,4 +1,5 @@
 import { getDatabase } from "./database"
+import { toDateKey } from "@/utils/date"
 
 export type DailyKcal = { date: string; kcal: number }
 export type DailyNutrition = {
@@ -19,10 +20,10 @@ export async function getDailyNutritionHistory(fromDateKey: string): Promise<Dai
        SUM(carbs) AS carbs,
        SUM(fat) AS fat
      FROM diary_entries
-     WHERE date >= ?
+     WHERE date >= ? AND date <= ?
      GROUP BY date
      ORDER BY date ASC`,
-    [fromDateKey],
+    [fromDateKey, toDateKey()],
   )
 }
 
@@ -32,30 +33,14 @@ export async function getCalorieHistory(fromDateKey: string): Promise<DailyKcal[
   return db.getAllAsync<DailyKcal>(
     `SELECT date, SUM(kcal) AS kcal
      FROM diary_entries
-     WHERE date >= ?
+     WHERE date >= ? AND date <= ?
      GROUP BY date
      ORDER BY date ASC`,
-    [fromDateKey],
+    [fromDateKey, toDateKey()],
   )
 }
 
 export type DailyMacros = { date: string; protein: number; carbs: number; fat: number }
-
-/** Per-day macro totals from the diary, oldest first, from `fromDateKey` on. */
-export async function getMacroHistory(fromDateKey: string): Promise<DailyMacros[]> {
-  const db = await getDatabase()
-  return db.getAllAsync<DailyMacros>(
-    `SELECT date,
-       SUM(protein) AS protein,
-       SUM(carbs) AS carbs,
-       SUM(fat) AS fat
-     FROM diary_entries
-     WHERE date >= ?
-     GROUP BY date
-     ORDER BY date ASC`,
-    [fromDateKey],
-  )
-}
 
 export type DailyWater = { date: string; ml: number }
 
@@ -65,9 +50,9 @@ export async function getWaterHistory(fromDateKey: string): Promise<DailyWater[]
   return db.getAllAsync<DailyWater>(
     `SELECT date, SUM(amount_ml) AS ml
      FROM water_log
-     WHERE date >= ?
+     WHERE date >= ? AND date <= ?
      GROUP BY date
      ORDER BY date ASC`,
-    [fromDateKey],
+    [fromDateKey, toDateKey()],
   )
 }

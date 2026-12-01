@@ -1,18 +1,25 @@
 import type { WeightEntry } from "@/types"
 import { generateId } from "@/utils/id"
+import { toDateKey } from "@/utils/date"
+import { csvRow } from "@/utils/csv"
 import { getDatabase } from "./database"
 
 const COLUMNS = "id, date, weight_kg, note, created_at"
 
 export async function getWeightEntries(fromDateKey?: string): Promise<WeightEntry[]> {
   const db = await getDatabase()
+  // A weigh-in dated in the future is not a measurement yet. Keep it out of
+  // charts and ranges until that day arrives.
   if (fromDateKey) {
     return db.getAllAsync<WeightEntry>(
-      `SELECT ${COLUMNS} FROM weight_entries WHERE date >= ? ORDER BY date ASC`,
-      [fromDateKey],
+      `SELECT ${COLUMNS} FROM weight_entries WHERE date >= ? AND date <= ? ORDER BY date ASC`,
+      [fromDateKey, toDateKey()],
     )
   }
-  return db.getAllAsync<WeightEntry>(`SELECT ${COLUMNS} FROM weight_entries ORDER BY date ASC`)
+  return db.getAllAsync<WeightEntry>(
+    `SELECT ${COLUMNS} FROM weight_entries WHERE date <= ? ORDER BY date ASC`,
+    [toDateKey()],
+  )
 }
 
 export async function getLatestWeightEntry(): Promise<WeightEntry | null> {
@@ -20,12 +27,12 @@ export async function getLatestWeightEntry(): Promise<WeightEntry | null> {
   return latest ?? null
 }
 
-/** The most recent `limit` weight entries, newest first, for change deltas. */
+/** The most recent `limit` weight entries up to today, newest first, for change deltas. */
 export async function getRecentWeightEntries(limit = 2): Promise<WeightEntry[]> {
   const db = await getDatabase()
   return db.getAllAsync<WeightEntry>(
-    `SELECT ${COLUMNS} FROM weight_entries ORDER BY date DESC LIMIT ?`,
-    [limit],
+    `SELECT ${COLUMNS} FROM weight_entries WHERE date <= ? ORDER BY date DESC LIMIT ?`,
+    [toDateKey(), limit],
   )
 }
 
@@ -63,4 +70,14 @@ export async function saveWeightEntry(input: {
 export async function deleteWeightEntry(id: string): Promise<void> {
   const db = await getDatabase()
   await db.runAsync("DELETE FROM weight_entries WHERE id = ?", id)
+}
+
+/** Full weigh-in history as CSV, oldest first. Weights stay in kilograms. */
+export async function exportWeightCsv(): Promise<string> {
+  const db = await getDatabase()
+  const rows = await db.getAllAsync<WeightEntry>(
+    `SELECT ${COLUMNS} FROM weight_entries ORDER BY date ASC`,
+  )
+  const header = "date,weight_kg,note"
+  return [header, ...rows.map((row) => csvRow([row.date, row.weight_kg, row.note]))].join("\n")
 }

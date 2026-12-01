@@ -8,6 +8,7 @@ import type {
 import { getDatabase } from "./database"
 import { parseJson } from "@/utils/json"
 import { isPerGramNutrients } from "@/utils/nutrients"
+import { toDateKey } from "@/utils/date"
 
 function rowToCached(row: Record<string, unknown>): CachedFood {
   return {
@@ -166,10 +167,11 @@ export async function getRecentFoodUsages(limit = 20): Promise<RecentFoodUsage[]
   const rows = await db.getAllAsync<{ food_id: string; amount: number; last_logged: string }>(
     `SELECT d.food_id, d.amount, MAX(d.created_at) AS last_logged
      FROM diary_entries d
-     WHERE d.food_id IS NOT NULL
+     WHERE d.food_id IS NOT NULL AND d.date <= ?
      GROUP BY d.food_id, d.amount
      ORDER BY last_logged DESC
      LIMIT ?`,
+    toDateKey(),
     limit,
   )
   if (rows.length === 0) return []
@@ -368,5 +370,7 @@ export async function updateFavoriteOrder(orderedProductIds: string[]): Promise<
 
 export async function clearFoodCache(): Promise<void> {
   const db = await getDatabase()
-  await db.runAsync("DELETE FROM food_cache")
+  // Favorites and their remembered portions are user data, not just cache.
+  // Keep them so clearing the cache never wipes the starred list.
+  await db.runAsync("DELETE FROM food_cache WHERE is_favorite = 0")
 }

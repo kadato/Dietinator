@@ -1,10 +1,6 @@
 import { getDatabase } from "@/db/database"
-import {
-  getCalorieHistory,
-  getDailyNutritionHistory,
-  getMacroHistory,
-  getWaterHistory,
-} from "../stats"
+import { toDateKey } from "@/utils/date"
+import { getCalorieHistory, getDailyNutritionHistory, getWaterHistory } from "../stats"
 
 jest.mock("@/db/database", () => ({
   getDatabase: jest.fn(),
@@ -36,7 +32,8 @@ describe("getDailyNutritionHistory", () => {
     expect(sql).toContain("SUM(protein)")
     expect(sql).toContain("GROUP BY date")
     expect(sql).toContain("WHERE date >= ?")
-    expect(params).toEqual(["2026-08-09"])
+    expect(params[0]).toBe("2026-08-09")
+    expect(params).toHaveLength(2)
     expect(history[1]).toMatchObject({ date: "2026-08-10", kcal: 2100, protein: 90 })
   })
 })
@@ -59,7 +56,8 @@ describe("getCalorieHistory", () => {
     expect(sql).toContain("GROUP BY date")
     expect(sql).toContain("WHERE date >= ?")
     expect(sql).toContain("ORDER BY date ASC")
-    expect(params).toEqual(["2026-08-09"])
+    expect(params[0]).toBe("2026-08-09")
+    expect(params).toHaveLength(2)
     expect(history[1]).toMatchObject({ date: "2026-08-10", kcal: 2100 })
   })
 
@@ -70,32 +68,20 @@ describe("getCalorieHistory", () => {
   })
 })
 
-describe("getMacroHistory", () => {
-  beforeEach(() => {
-    jest.clearAllMocks()
-  })
-
-  it("sums each macro per day from the given date", async () => {
+describe("future-dated planning", () => {
+  // A row dated after today is a planned meal, not a logged one. History reads
+  // stop at today, so a plan never counts as intake, streak, or a logged day.
+  // The 2026-12-01 audit records this decision.
+  it.each([
+    ["getDailyNutritionHistory", getDailyNutritionHistory],
+    ["getCalorieHistory", getCalorieHistory],
+    ["getWaterHistory", getWaterHistory],
+  ])("%s caps history at today", async (_name, readHistory) => {
     const db = createMockDb()
-    db.getAllAsync.mockResolvedValue([
-      { date: "2026-08-09", protein: 120, carbs: 180, fat: 60 },
-      { date: "2026-08-10", protein: 90, carbs: 220, fat: 70 },
-    ])
-    const history = await getMacroHistory("2026-08-09")
+    await readHistory("2026-08-01")
 
-    const [sql, params] = db.getAllAsync.mock.calls[0]
-    expect(sql).toContain("SUM(protein)")
-    expect(sql).toContain("SUM(carbs)")
-    expect(sql).toContain("SUM(fat)")
-    expect(sql).toContain("GROUP BY date")
-    expect(sql).toContain("WHERE date >= ?")
-    expect(params).toEqual(["2026-08-09"])
-    expect(history[1]).toMatchObject({ date: "2026-08-10", protein: 90, carbs: 220, fat: 70 })
-  })
-
-  it("returns an empty list when nothing was eaten", async () => {
-    createMockDb()
-    expect(await getMacroHistory("2026-08-01")).toEqual([])
+    const [, params] = db.getAllAsync.mock.calls[0]
+    expect(params).toEqual(["2026-08-01", toDateKey()])
   })
 })
 
@@ -118,7 +104,8 @@ describe("getWaterHistory", () => {
     expect(sql).toContain("GROUP BY date")
     expect(sql).toContain("WHERE date >= ?")
     expect(sql).toContain("ORDER BY date ASC")
-    expect(params).toEqual(["2026-08-09"])
+    expect(params[0]).toBe("2026-08-09")
+    expect(params).toHaveLength(2)
     expect(history[1]).toMatchObject({ date: "2026-08-10", ml: 2250 })
   })
 

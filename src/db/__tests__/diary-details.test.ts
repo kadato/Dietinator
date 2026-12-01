@@ -30,6 +30,13 @@ describe("updateDiaryEntryDetails", () => {
     expect(sql).not.toContain("food_name")
     expect(sql).not.toContain("kcal")
   })
+
+  it("can move an entry to another date", async () => {
+    await updateDiaryEntryDetails("e1", { amount: 200, date: "2026-08-12" })
+    const [sql, ...args] = runAsync.mock.calls[0]
+    expect(sql).toContain("date = ?")
+    expect(args).toContain("2026-08-12")
+  })
 })
 
 describe("bulkAddDiaryEntries", () => {

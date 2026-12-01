@@ -1,6 +1,7 @@
 import {
   addDeletedYazioItemId,
   addDiaryEntry,
+  countUnsyncedEntries,
   exportDiaryCsv,
   exportDiaryJson,
   getDeletedYazioItemIds,
@@ -110,14 +111,27 @@ describe("diary db reads", () => {
     mockDb({ getAllAsync: jest.fn().mockResolvedValue([row()]) })
     await expect(getUnsyncedEntries(5)).resolves.toHaveLength(1)
   })
+
+  it("counts rows still waiting for a push", async () => {
+    const db = mockDb({ getFirstAsync: jest.fn().mockResolvedValue({ count: 3 }) })
+    await expect(countUnsyncedEntries()).resolves.toBe(3)
+    expect(db.getFirstAsync.mock.calls[0][0]).toContain("yazio_synced = 0")
+    expect(db.getFirstAsync.mock.calls[0][0]).toContain("food_id IS NOT NULL")
+  })
+
+  it("defaults the pending count to zero", async () => {
+    mockDb({ getFirstAsync: jest.fn().mockResolvedValue(null) })
+    await expect(countUnsyncedEntries()).resolves.toBe(0)
+  })
 })
 
 describe("diary db writes", () => {
-  it("inserts with default sync fields", async () => {
+  it("inserts with default sync fields and a trimmed note", async () => {
     const db = mockDb()
-    const created = await addDiaryEntry(entryInput())
+    const created = await addDiaryEntry(entryInput({ note: "  Lunch with Ana  " }))
     expect(created.yazio_synced).toBe(0)
     expect(created.yazio_item_id).toBeNull()
+    expect(created.note).toBe("Lunch with Ana")
     expect(db.runAsync).toHaveBeenCalledWith(
       expect.stringContaining("INSERT INTO"),
       expect.anything(),
@@ -131,10 +145,12 @@ describe("diary db writes", () => {
       expect.anything(),
       expect.anything(),
       expect.anything(),
+      "Lunch with Ana",
       expect.anything(),
       0,
       null,
     )
+    await expect(addDiaryEntry(entryInput({ id: "e2" }))).resolves.toMatchObject({ note: null })
   })
 
   it("removes and updates nutrients", async () => {
@@ -152,11 +168,13 @@ describe("diary db writes", () => {
       unit: "ml",
       meal_type: "dinner",
       food_name: "Soup",
+      note: "Post-run",
       nutrients: { kcal: 50, protein: 2, carbs: 5, fat: 1 },
     })
     const [sql] = db.runAsync.mock.calls[0]
     expect(sql).toContain("unit = ?")
     expect(sql).toContain("meal_type = ?")
+    expect(sql).toContain("note = ?")
     expect(sql).toContain("food_name = ?")
     expect(sql).toContain("kcal = ?")
   })
@@ -245,7 +263,9 @@ describe("diary export", () => {
       ]),
     })
     const csv = await exportDiaryCsv()
-    expect(csv.split("\n")[0]).toBe("date,meal_type,food_name,amount,unit,kcal,protein,carbs,fat")
+    expect(csv.split("\n")[0]).toBe(
+      "date,meal_type,food_name,amount,unit,kcal,protein,carbs,fat,note",
+    )
     expect(csv).toContain("'=cmd")
     expect(csv).toContain('a""b c')
   })

@@ -86,6 +86,7 @@ export async function migrate(database: SQLite.SQLiteDatabase): Promise<void> {
       protein REAL NOT NULL,
       carbs REAL NOT NULL,
       fat REAL NOT NULL,
+      note TEXT,
       created_at TEXT NOT NULL,
       yazio_synced INTEGER NOT NULL DEFAULT 0,
       yazio_item_id TEXT
@@ -137,6 +138,7 @@ export async function migrate(database: SQLite.SQLiteDatabase): Promise<void> {
       id TEXT PRIMARY KEY NOT NULL,
       date TEXT NOT NULL,
       amount_ml REAL NOT NULL,
+      source TEXT NOT NULL DEFAULT 'local',
       created_at TEXT NOT NULL
     );
 
@@ -193,11 +195,19 @@ export async function migrate(database: SQLite.SQLiteDatabase): Promise<void> {
       base_unit TEXT NOT NULL DEFAULT 'g',
       nutrients_json TEXT NOT NULL,
       serving_json TEXT NOT NULL,
+      servings_json TEXT,
       PRIMARY KEY (meal_id, position)
     );
 
     CREATE INDEX IF NOT EXISTS idx_meal_items_meal ON meal_items(meal_id);
   `)
+
+  const diaryColumns = await database.getAllAsync<{ name: string }>(
+    "PRAGMA table_info(diary_entries)",
+  )
+  if (!diaryColumns.some((column) => column.name === "note")) {
+    await database.execAsync(`ALTER TABLE diary_entries ADD COLUMN note TEXT`)
+  }
 
   const settingsColumns = await database.getAllAsync<{ name: string }>(
     "PRAGMA table_info(settings)",
@@ -287,6 +297,30 @@ export async function migrate(database: SQLite.SQLiteDatabase): Promise<void> {
   }
   await database.execAsync(
     `CREATE INDEX IF NOT EXISTS idx_food_favorite_order ON food_cache(is_favorite, favorite_order ASC)`,
+  )
+
+  const mealItemColumns = await database.getAllAsync<{ name: string }>(
+    "PRAGMA table_info(meal_items)",
+  )
+  if (!mealItemColumns.some((column) => column.name === "servings_json")) {
+    // All serving presets stored with a meal item, so the builder can offer
+    // per-item portion chips without a network round trip.
+    await database.execAsync(`ALTER TABLE meal_items ADD COLUMN servings_json TEXT`)
+  }
+
+  const waterColumns = await database.getAllAsync<{ name: string }>("PRAGMA table_info(water_log)")
+  if (!waterColumns.some((column) => column.name === "source")) {
+    // Existing rows are local pours. Imported YAZIO totals carry source
+    // 'yazio' so a later import can replace the row instead of adding a
+    // duplicate daily total.
+    await database.execAsync(
+      `ALTER TABLE water_log ADD COLUMN source TEXT NOT NULL DEFAULT 'local'`,
+    )
+  }
+  // One imported total per day. Local pours are not constrained. The index
+  // makes concurrent imports upsert onto the same row.
+  await database.execAsync(
+    `CREATE UNIQUE INDEX IF NOT EXISTS idx_water_yazio_date ON water_log(date) WHERE source = 'yazio'`,
   )
 
   // One-time cleanup from user_version 0 to 1. Drop cached foods whose stored

@@ -20,12 +20,14 @@ type MealItemRow = {
   base_unit: string
   nutrients_json: string
   serving_json: string
+  servings_json: string | null
 }
 
 function rowToMealItem(row: MealItemRow): MealItem | null {
   const nutrients = parseJson<FoodNutrients>(row.nutrients_json)
   const serving = parseJson<FoodServing>(row.serving_json)
   if (!nutrients || !serving || !row.product_id) return null
+  const servings = row.servings_json ? parseJson<FoodServing[]>(row.servings_json) : null
   return {
     product_id: row.product_id,
     name: row.name,
@@ -34,6 +36,7 @@ function rowToMealItem(row: MealItemRow): MealItem | null {
     base_unit: row.base_unit || "g",
     nutrients,
     serving,
+    ...(servings && servings.length > 0 ? { servings } : {}),
   }
 }
 
@@ -115,8 +118,8 @@ export async function saveMeal(meal: {
       await db.runAsync(
         `INSERT INTO meal_items (
           meal_id, position, product_id, name, producer, amount, base_unit,
-          nutrients_json, serving_json
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          nutrients_json, serving_json, servings_json
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         meal.id,
         position,
         item.product_id,
@@ -126,6 +129,7 @@ export async function saveMeal(meal: {
         item.base_unit,
         JSON.stringify(item.nutrients),
         JSON.stringify(item.serving),
+        item.servings?.length ? JSON.stringify(item.servings) : null,
       )
     }
   })

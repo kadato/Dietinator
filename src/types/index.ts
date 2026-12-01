@@ -12,6 +12,8 @@ export interface DiaryEntry {
   protein: number
   carbs: number
   fat: number
+  /** Optional free-text note saved with the entry. */
+  note: string | null
   created_at: string
   yazio_synced: number
   yazio_item_id: string | null
@@ -151,6 +153,8 @@ export interface MealItem {
   base_unit: string
   nutrients: FoodNutrients
   serving: FoodServing
+  /** All serving presets from the product, when the detail is known. */
+  servings?: FoodServing[]
 }
 
 /**
@@ -186,12 +190,17 @@ export interface WeightEntry {
   created_at: string
 }
 
-/** One logged water pour. */
+/** Where a water row came from. YAZIO rows are a replaceable daily total. */
+export type WaterSource = "local" | "yazio"
+
+/** One logged water pour, or an imported YAZIO daily total. */
 export interface WaterEntry {
   id: string
   date: string
   /** Always stored in milliliters regardless of the display unit system. */
   amount_ml: number
+  /** Local pours are editable. The next import replaces YAZIO rows. */
+  source: WaterSource
   created_at: string
 }
 

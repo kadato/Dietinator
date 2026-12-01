@@ -58,6 +58,15 @@ function createMockDb(options: {
           ]
         ).map((name) => ({ name }))
       }
+      if (query.includes("table_info(diary_entries)")) {
+        return (options.columns?.diary_entries ?? ["note"]).map((name) => ({ name }))
+      }
+      if (query.includes("table_info(meal_items)")) {
+        return (options.columns?.meal_items ?? ["servings_json"]).map((name) => ({ name }))
+      }
+      if (query.includes("table_info(water_log)")) {
+        return (options.columns?.water_log ?? ["source"]).map((name) => ({ name }))
+      }
       return []
     }),
     getFirstAsync: jest.fn(async () => ({ user_version: options.userVersion })),
@@ -74,17 +83,21 @@ describe("migrate", () => {
     await migrate(db as unknown as SQLiteDatabase)
 
     expect(db.sql[0]).toContain("CREATE TABLE IF NOT EXISTS diary_entries")
+    expect(db.sql[0]).toContain("note TEXT")
     expect(db.sql[0]).toContain("CREATE TABLE IF NOT EXISTS food_cache")
     expect(db.sql[0]).toContain("CREATE TABLE IF NOT EXISTS deleted_yazio_items")
     expect(db.sql[0]).toContain("CREATE TABLE IF NOT EXISTS settings")
     expect(db.sql[0]).toContain("CREATE TABLE IF NOT EXISTS water_log")
+    expect(db.sql[0]).toContain("source TEXT NOT NULL DEFAULT 'local'")
     expect(db.sql[0]).toContain("CREATE TABLE IF NOT EXISTS meals")
     expect(db.sql[0]).toContain("CREATE TABLE IF NOT EXISTS meal_items")
+    expect(db.sql[0]).toContain("servings_json")
     expect(db.sql[0]).toContain("CREATE INDEX IF NOT EXISTS idx_diary_date")
     expect(db.sql[0]).toContain("CREATE INDEX IF NOT EXISTS idx_diary_date_created")
     expect(db.sql[0]).toContain("CREATE INDEX IF NOT EXISTS idx_diary_food_id")
     expect(db.sql[0]).toContain("CREATE INDEX IF NOT EXISTS idx_diary_food_amount")
     expect(db.sql[0]).toContain("CREATE INDEX IF NOT EXISTS idx_water_date_created")
+    expect(db.sql.join("\n")).toContain("CREATE UNIQUE INDEX IF NOT EXISTS idx_water_yazio_date")
     expect(db.sql[0]).toContain("CREATE INDEX IF NOT EXISTS idx_food_barcode")
     expect(db.sql[0]).toContain("CREATE INDEX IF NOT EXISTS idx_meals_last_used")
     expect(db.sql.join("\n")).toContain("CREATE INDEX IF NOT EXISTS idx_food_favorite_order")
@@ -96,14 +109,21 @@ describe("migrate", () => {
     expect(db.sql[0]).toContain("PRAGMA journal_mode = WAL")
   })
 
-  it("adds missing settings and food_cache columns", async () => {
+  it("adds missing settings, food_cache, diary, meal_items and water_log columns", async () => {
     const db = createMockDb({
       userVersion: 1,
-      columns: { settings: [], food_cache: [] },
+      columns: {
+        settings: [],
+        food_cache: [],
+        diary_entries: [],
+        meal_items: [],
+        water_log: [],
+      },
     })
     await migrate(db as unknown as SQLiteDatabase)
     expect(db.alters).toEqual(
       expect.arrayContaining([
+        "diary_entries.note",
         "settings.food_database_country",
         "settings.update_check_enabled",
         "settings.ai_enabled",
@@ -121,6 +141,8 @@ describe("migrate", () => {
         "food_cache.servings_json",
         "food_cache.last_amount",
         "food_cache.favorite_order",
+        "meal_items.servings_json",
+        "water_log.source",
       ]),
     )
   })
