@@ -175,14 +175,20 @@ jobs:
             fi
           } > RELEASE_NOTES.md
           cat RELEASE_NOTES.md
-      - name: Append APK checksum
+      - name: Generate APK checksums
+        run: |
+          cd release
+          sha256sum Dietinator-Android.apk > Dietinator-Android.apk.sha256
+          md5sum Dietinator-Android.apk > Dietinator-Android.apk.md5
+      - name: Append APK checksums
         run: |
           {
             echo ""
             echo "## Verify the download"
             echo ""
             echo '```text'
-            sha256sum release/Dietinator-Android.apk
+            cat release/Dietinator-Android.apk.sha256
+            cat release/Dietinator-Android.apk.md5
             echo '```'
           } >> RELEASE_NOTES.md
       - name: Create Release
@@ -191,6 +197,9 @@ jobs:
           tag_name: v${{ steps.version.outputs.version }}
           name: Dietinator v${{ steps.version.outputs.version }}
           body_path: RELEASE_NOTES.md
-          files: release/Dietinator-Android.apk
+          files: |
+            release/Dietinator-Android.apk
+            release/Dietinator-Android.apk.sha256
+            release/Dietinator-Android.apk.md5
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
