@@ -285,17 +285,30 @@ export async function searchFoodsRemote(
   return mapped
 }
 
-export async function getFoodByBarcode(
+export type BarcodeLookup = {
+  /** Best match for the barcode, when the search or cache found one. */
+  match: SearchFoodResult | null
+  /** Every result from the single search, so callers can show alternatives. */
+  results: SearchFoodResult[]
+}
+
+/**
+ * Resolve a barcode with one lookup. The cache answers first. Otherwise one
+ * remote search feeds both the best match and the alternative list.
+ * Callers must not search again when no match is picked, or the scan hits the
+ * network twice for the same barcode.
+ */
+export async function lookupFoodByBarcode(
   barcode: string,
   unitEnergy?: string,
-): Promise<SearchFoodResult | null> {
+): Promise<BarcodeLookup> {
   const cached = await foodCacheDb.getFoodByBarcode(barcode)
-  if (cached) return cached
+  if (cached) return { match: cached, results: [cached] }
 
   const results = await searchFoodsRemote(barcode, unitEnergy)
   const match = pickBestBarcodeMatch(results, barcode)
   if (match) {
     await foodCacheDb.updateFoodBarcode(match.product_id, barcode)
   }
-  return match
+  return { match, results }
 }

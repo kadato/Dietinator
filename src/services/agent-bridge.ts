@@ -99,12 +99,14 @@ export async function pushSnapshot(): Promise<void> {
       protein: entry.protein,
       carbs: entry.carbs,
       fat: entry.fat,
+      note: entry.note,
       created_at: entry.created_at,
     })),
     water: waterRows.map((entry) => ({
       id: entry.id,
       date: entry.date,
       amount_ml: entry.amount_ml,
+      source: entry.source,
       created_at: entry.created_at,
     })),
     weight: weightRows.map((entry) => ({
@@ -243,6 +245,7 @@ function toDiaryEntry(payload: Record<string, unknown>): DiaryEntry | null {
     protein: toNumber(payload.protein),
     carbs: toNumber(payload.carbs),
     fat: toNumber(payload.fat),
+    note: typeof payload.note === "string" && payload.note.trim() ? payload.note.trim() : null,
     created_at:
       typeof payload.created_at === "string" ? payload.created_at : new Date().toISOString(),
     yazio_synced: 0,

@@ -1,5 +1,12 @@
-import { isLocalOnlyEntry, syncEntryToYazio, syncPendingEntries } from "../sync"
+import {
+  importDiaryFromYazio,
+  isLocalOnlyEntry,
+  subscribeToSyncQueue,
+  syncEntryToYazio,
+  syncPendingEntries,
+} from "../sync"
 import * as diaryDb from "@/db/diary"
+import * as waterDb from "@/db/water"
 import { getSettings } from "@/db/settings"
 import { ensureYazioClient } from "../client"
 import { getFoodRemote } from "../foods"
@@ -9,6 +16,14 @@ jest.mock("@/db/diary", () => ({
   markDiaryEntrySynced: jest.fn().mockResolvedValue(undefined),
   markDiaryEntryUnsynced: jest.fn().mockResolvedValue(undefined),
   getUnsyncedEntries: jest.fn().mockResolvedValue([]),
+  getYazioItemIdsForDate: jest.fn().mockResolvedValue(new Set()),
+  getDeletedYazioItemIds: jest.fn().mockResolvedValue(new Set()),
+  isDeletedYazioItemId: jest.fn().mockResolvedValue(false),
+  addDiaryEntry: jest.fn().mockResolvedValue(undefined),
+}))
+
+jest.mock("@/db/water", () => ({
+  replaceYazioWaterEntry: jest.fn().mockResolvedValue(undefined),
 }))
 
 jest.mock("@/db/settings", () => ({
@@ -17,6 +32,8 @@ jest.mock("@/db/settings", () => ({
 
 jest.mock("../client", () => ({
   ensureYazioClient: jest.fn(),
+  getYazioEnergyUnit: jest.fn().mockResolvedValue("kcal"),
+  getYazioProfile: jest.fn().mockResolvedValue(null),
 }))
 
 jest.mock("../foods", () => ({
@@ -110,5 +127,84 @@ describe("syncPendingEntries", () => {
   it("returns 0 when sync is disabled", async () => {
     mockSettings.mockResolvedValue({ yazio_sync_enabled: 0 })
     await expect(syncPendingEntries()).resolves.toBe(0)
+  })
+})
+
+describe("importDiaryFromYazio water", () => {
+  it("replaces the YAZIO water total for the imported date", async () => {
+    const summary = {
+      meals: {
+        breakfast: { energy_goal: 500 },
+        lunch: { energy_goal: 600 },
+        dinner: { energy_goal: 600 },
+        snack: { energy_goal: 300 },
+      },
+      steps: 0,
+      water_intake: 1200,
+      goals: { water: 2500 },
+      user: { current_weight: null },
+    }
+    mockEnsure.mockResolvedValue({
+      user: {
+        getDailySummary: jest.fn().mockResolvedValue(summary),
+        getConsumedItems: jest.fn().mockResolvedValue({
+          products: [],
+          simple_products: [],
+          recipe_portions: [],
+        }),
+      },
+    })
+
+    await importDiaryFromYazio("2026-08-10", { force: true })
+
+    expect(waterDb.replaceYazioWaterEntry).toHaveBeenCalledWith("2026-08-10", 1200)
+  })
+})
+
+describe("subscribeToSyncQueue", () => {
+  beforeEach(() => {
+    jest.clearAllMocks()
+    mockSettings.mockResolvedValue({ yazio_sync_enabled: 1 })
+    mockFood.mockResolvedValue(food)
+    mockEnsure.mockResolvedValue({
+      user: { addConsumedItem: jest.fn().mockResolvedValue(undefined) },
+    })
+  })
+
+  it("notifies listeners when a push finishes and stops after unsubscribe", async () => {
+    const listener = jest.fn()
+    const unsubscribe = subscribeToSyncQueue(listener)
+
+    await syncEntryToYazio(entry() as never)
+    expect(listener).toHaveBeenCalledTimes(1)
+
+    unsubscribe()
+    await syncEntryToYazio(entry({ id: "e2" }) as never)
+    expect(listener).toHaveBeenCalledTimes(1)
+  })
+
+  it("notifies listeners when a push fails", async () => {
+    mockEnsure.mockResolvedValue({
+      user: { addConsumedItem: jest.fn().mockRejectedValue(new Error("offline")) },
+    })
+    const listener = jest.fn()
+    const unsubscribe = subscribeToSyncQueue(listener)
+
+    await syncEntryToYazio(entry() as never)
+    expect(listener).toHaveBeenCalledTimes(1)
+    unsubscribe()
+  })
+
+  it("coalesces a batch into one notification", async () => {
+    ;(diaryDb.getUnsyncedEntries as jest.Mock).mockResolvedValue([
+      entry({ id: "e1" }),
+      entry({ id: "e2" }),
+    ])
+    const listener = jest.fn()
+    const unsubscribe = subscribeToSyncQueue(listener)
+
+    await expect(syncPendingEntries()).resolves.toBe(2)
+    expect(listener).toHaveBeenCalledTimes(1)
+    unsubscribe()
   })
 })

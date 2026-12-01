@@ -1,6 +1,7 @@
 import type { DiaryEntry, MealType } from "@/types"
 import * as diaryDb from "@/db/diary"
 import * as foodCacheDb from "@/db/food-cache"
+import * as waterDb from "@/db/water"
 import { getSettings } from "@/db/settings"
 import { matchesDateKey, toDateKey, toYazioApiDate } from "@/utils/date"
 import { generateId } from "@/utils/id"
@@ -19,6 +20,42 @@ export type YazioDailySummary = {
 
 /** Single-flight per entry: concurrent callers share one push instead of duplicating it. */
 const inFlightSyncs = new Map<string, Promise<boolean>>()
+
+type SyncQueueListener = () => void
+
+const syncQueueListeners = new Set<SyncQueueListener>()
+let syncBatchDepth = 0
+let syncQueueDirty = false
+
+/**
+ * Subscribe to outbound queue changes. Fires after a push succeeds or fails,
+ * and once at the end of a batch sync instead of once per entry, so the
+ * pending-count indicator can refresh without polling.
+ */
+export function subscribeToSyncQueue(listener: SyncQueueListener): () => void {
+  syncQueueListeners.add(listener)
+  return () => {
+    syncQueueListeners.delete(listener)
+  }
+}
+
+function emitSyncQueueChange(): void {
+  for (const listener of syncQueueListeners) {
+    try {
+      listener()
+    } catch {
+      // A listener failure must never break the sync path.
+    }
+  }
+}
+
+function notifySyncQueue(): void {
+  if (syncBatchDepth > 0) {
+    syncQueueDirty = true
+    return
+  }
+  emitSyncQueueChange()
+}
 
 /**
  * Entries imported from YAZIO simple products or recipe portions have no
@@ -106,6 +143,8 @@ async function doSyncEntryToYazio(entry: DiaryEntry): Promise<boolean> {
       // Local mark failure must not mask the sync result.
     }
     return false
+  } finally {
+    notifySyncQueue()
   }
 }
 
@@ -125,20 +164,30 @@ export async function syncPendingEntries(): Promise<number> {
   const deadline = Date.now() + 60_000
   let synced = 0
   let consecutiveFailures = 0
-  for (const entry of pending) {
-    if (Date.now() > deadline) break
-    const ok = await syncEntryToYazio(entry)
-    if (ok) {
-      synced += 1
-      consecutiveFailures = 0
-    } else {
-      consecutiveFailures += 1
+  syncBatchDepth += 1
+  try {
+    for (const entry of pending) {
+      if (Date.now() > deadline) break
+      const ok = await syncEntryToYazio(entry)
+      if (ok) {
+        synced += 1
+        consecutiveFailures = 0
+      } else {
+        consecutiveFailures += 1
+      }
+      // Give up early on a broken remote instead of hammering it.
+      if (consecutiveFailures >= 3) break
+      await delay(150 + Math.random() * 150)
     }
-    // Give up early on a broken remote instead of hammering it.
-    if (consecutiveFailures >= 3) break
-    await delay(150 + Math.random() * 150)
+    return synced
+  } finally {
+    syncBatchDepth -= 1
+    // One indicator refresh for the whole batch, not one per entry.
+    if (syncBatchDepth === 0 && syncQueueDirty) {
+      syncQueueDirty = false
+      emitSyncQueueChange()
+    }
   }
-  return synced
 }
 
 type YazioConsumedProduct = {
@@ -381,6 +430,13 @@ export async function importDiaryFromYazio(
   if (!yazio) return empty
 
   const { mealGoals, summary } = await fetchDailyData(date)
+
+  // YAZIO water is a daily total, not a pour. Replace the imported row so
+  // repeated imports stay idempotent. Local pours live in their own rows and
+  // are not pushed to YAZIO. A zero total clears a stale import.
+  if (summary) {
+    await waterDb.replaceYazioWaterEntry(date, Math.max(0, Math.round(summary.waterIntake)))
+  }
 
   try {
     const [consumed, existingIds, deletedIds, unitEnergy] = await Promise.all([

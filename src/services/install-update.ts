@@ -40,6 +40,25 @@ export async function downloadUpdateApk(
 }
 
 /**
+ * Compare the downloaded APK's native MD5 against the release checksum. The
+ * system package installer still verifies the signing key. The hash check
+ * catches a corrupted, truncated or swapped download before the installer opens.
+ */
+export function assertApkChecksum(file: Pick<File, "md5">, expectedMd5: string): void {
+  const expected = expectedMd5.trim().toLowerCase()
+  if (!/^[a-f0-9]{32}$/.test(expected)) {
+    throw new Error("This release has no usable checksum, so the update was not installed.")
+  }
+  const actual = file.md5?.trim().toLowerCase()
+  if (!actual) {
+    throw new Error("Could not read the downloaded update to verify it.")
+  }
+  if (actual !== expected) {
+    throw new Error("The downloaded update failed its integrity check. Try again.")
+  }
+}
+
+/**
  * Hand the downloaded APK to the system package installer. The file must live
  * under the app's files/cache directory so the FileProvider can mint a
  * `content://` URI the installer is allowed to read.

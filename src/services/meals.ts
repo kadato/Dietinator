@@ -47,12 +47,18 @@ export function deleteMeal(id: string): Promise<void> {
   return mealDb.deleteMeal(id)
 }
 
-export async function duplicateMeal(id: string): Promise<Meal> {
+export async function duplicateMeal(
+  id: string,
+  /** Current on-screen edits. Without these the stored row is copied. */
+  overrides?: { name?: string; items?: MealItem[] },
+): Promise<Meal> {
   const meal = await mealDb.getMealById(id)
   if (!meal) throw new Error("Meal not found.")
+  const sourceName = overrides?.name?.trim() || meal.name
+  const items = overrides?.items ?? meal.items
   const newId = generateId()
   const now = new Date().toISOString()
-  const baseName = meal.name.replace(/ copy( \d+)?$/i, "").trim()
+  const baseName = sourceName.replace(/ copy( \d+)?$/i, "").trim()
   let newName = `${baseName} copy`
   const existing = await mealDb.getMeals()
   const names = new Set(existing.map((m) => m.name.toLowerCase()))
@@ -66,9 +72,9 @@ export async function duplicateMeal(id: string): Promise<Meal> {
     name: newName,
     created_at: now,
     updated_at: now,
-    items: meal.items,
+    items,
   })
-  for (const item of meal.items) {
+  for (const item of items) {
     foodCacheDb.saveFoodToCache(itemToFood(item), null, true).catch(() => undefined)
   }
   const saved = await mealDb.getMealById(newId)
@@ -92,6 +98,7 @@ function itemToFood(item: MealItem): SearchFoodResult {
     producer: item.producer,
     nutrients: item.nutrients,
     serving: item.serving,
+    servings: item.servings,
     base_unit: item.base_unit,
     is_verified: false,
   }

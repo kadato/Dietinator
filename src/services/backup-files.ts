@@ -5,16 +5,22 @@ import { File, Paths } from "expo-file-system"
 import type { BackupPayload } from "./backup"
 
 /**
- * Save a backup payload as a .json file: browser download on web, native
- * share sheet on iOS/Android.
+ * Save a text payload as a file: browser download on web, native share sheet
+ * on iOS/Android. Shared by backups and diary exports.
  */
-export async function saveBackupFile(payload: BackupPayload): Promise<void> {
-  const content = JSON.stringify(payload, null, 2)
-  const stamp = payload.exported_at.slice(0, 10)
-  const fileName = `dietinator-backup-${stamp}.json`
-
+export async function saveTextFile({
+  fileName,
+  content,
+  mimeType,
+  dialogTitle = "Save file",
+}: {
+  fileName: string
+  content: string
+  mimeType: string
+  dialogTitle?: string
+}): Promise<void> {
   if (Platform.OS === "web") {
-    const blob = new Blob([content], { type: "application/json" })
+    const blob = new Blob([content], { type: mimeType })
     const url = URL.createObjectURL(blob)
     const anchor = document.createElement("a")
     anchor.href = url
@@ -29,10 +35,25 @@ export async function saveBackupFile(payload: BackupPayload): Promise<void> {
   const file = new File(Paths.cache, fileName)
   file.write(content)
   if (await Sharing.isAvailableAsync()) {
-    await Sharing.shareAsync(file.uri, { mimeType: "application/json", dialogTitle: "Save backup" })
+    await Sharing.shareAsync(file.uri, { mimeType, dialogTitle })
   } else {
     throw new Error("Sharing is not available on this device.")
   }
+}
+
+/**
+ * Save a backup payload as a .json file: browser download on web, native
+ * share sheet on iOS/Android.
+ */
+export async function saveBackupFile(payload: BackupPayload): Promise<void> {
+  const content = JSON.stringify(payload, null, 2)
+  const stamp = payload.exported_at.slice(0, 10)
+  await saveTextFile({
+    fileName: `dietinator-backup-${stamp}.json`,
+    content,
+    mimeType: "application/json",
+    dialogTitle: "Save backup",
+  })
 }
 
 /**

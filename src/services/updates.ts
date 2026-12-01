@@ -10,6 +10,9 @@ export const RELEASE_PAGE_URL = `https://github.com/${GITHUB_REPO}`
 /** Release asset name published by `.github/workflows/release.yml`. */
 export const ANDROID_APK_ASSET = "Dietinator-Android.apk"
 
+/** Checksum asset published next to the APK by the release workflow. */
+export const ANDROID_APK_MD5_ASSET = "Dietinator-Android.apk.md5"
+
 export type GitHubReleaseAsset = {
   name: string
   downloadUrl: string
@@ -55,6 +58,42 @@ export function getApkAsset(release: GitHubRelease): GitHubReleaseAsset | null {
     release.assets.find((asset) => asset.name.toLowerCase() === ANDROID_APK_ASSET.toLowerCase()) ??
     null
   )
+}
+
+/** The MD5 checksum file published next to the APK, when the release has one. */
+export function getApkChecksumAsset(release: GitHubRelease): GitHubReleaseAsset | null {
+  return (
+    release.assets.find(
+      (asset) => asset.name.toLowerCase() === ANDROID_APK_MD5_ASSET.toLowerCase(),
+    ) ?? null
+  )
+}
+
+/**
+ * Extract a 32-hex MD5 digest from a checksum file. Accepts both a bare digest
+ * and the `md5sum` format with a file name after it.
+ */
+export function parseMd5Checksum(text: string): string | null {
+  const match = /\b([a-f0-9]{32})\b/i.exec(text.trim())
+  return match ? match[1].toLowerCase() : null
+}
+
+/**
+ * Download and parse the release checksum. Returns null when the asset is
+ * missing or malformed. The caller must refuse to install without a digest.
+ */
+export async function fetchApkChecksum(asset: GitHubReleaseAsset): Promise<string | null> {
+  const response = await withRetry(async () => {
+    const res = await fetch(asset.downloadUrl, {
+      headers: { "User-Agent": "Dietinator-Updater" },
+    })
+    if (!res.ok && res.status >= 500) {
+      throw new Error(`GitHub responded (${res.status})`)
+    }
+    return res
+  })
+  if (!response.ok) return null
+  return parseMd5Checksum(await response.text())
 }
 
 /**
@@ -118,6 +157,11 @@ export async function fetchLatestReleaseViaRedirect(): Promise<GitHubRelease | n
       {
         name: ANDROID_APK_ASSET,
         downloadUrl: `${RELEASE_PAGE_URL}/releases/latest/download/${ANDROID_APK_ASSET}`,
+        sizeBytes: 0,
+      },
+      {
+        name: ANDROID_APK_MD5_ASSET,
+        downloadUrl: `${RELEASE_PAGE_URL}/releases/latest/download/${ANDROID_APK_MD5_ASSET}`,
         sizeBytes: 0,
       },
     ],

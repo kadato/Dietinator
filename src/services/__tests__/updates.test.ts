@@ -1,15 +1,25 @@
 import {
+  fetchApkChecksum,
   fetchLatestRelease,
   fetchLatestReleaseViaRedirect,
   getApkAsset,
+  getApkChecksumAsset,
   isNewerThan,
+  parseMd5Checksum,
   parseRelease,
   parseTagFromRedirectUrl,
   parseVersion,
 } from "@/services/updates"
 
 function responseOf(overrides: Partial<Response>): Response {
-  return { ok: true, status: 200, url: "", json: async () => ({}), ...overrides } as Response
+  return {
+    ok: true,
+    status: 200,
+    url: "",
+    json: async () => ({}),
+    text: async () => "",
+    ...overrides,
+  } as Response
 }
 
 describe("parseVersion", () => {
@@ -45,17 +55,66 @@ describe("parseRelease", () => {
           browser_download_url: "https://example.com/apk",
           size: 1234,
         },
+        {
+          name: "Dietinator-Android.apk.md5",
+          browser_download_url: "https://example.com/apk.md5",
+          size: 70,
+        },
         { name: "other.txt", browser_download_url: "https://example.com/other" },
       ],
     })
     expect(release.tag).toBe("v1.1.0")
-    expect(release.assets).toHaveLength(2)
+    expect(release.assets).toHaveLength(3)
     expect(getApkAsset(release)?.downloadUrl).toBe("https://example.com/apk")
+    expect(getApkChecksumAsset(release)?.downloadUrl).toBe("https://example.com/apk.md5")
   })
 
   it("tolerates malformed payloads", () => {
     expect(parseRelease(null).tag).toBe("")
     expect(parseRelease({}).assets).toEqual([])
+    expect(getApkChecksumAsset(parseRelease({}))).toBeNull()
+  })
+})
+
+describe("parseMd5Checksum", () => {
+  const digest = "d41d8cd98f00b204e9800998ecf8427e"
+
+  it("reads a bare digest and md5sum output", () => {
+    expect(parseMd5Checksum(digest)).toBe(digest)
+    expect(parseMd5Checksum(`${digest}  Dietinator-Android.apk`)).toBe(digest)
+    expect(parseMd5Checksum(`  ${digest.toUpperCase()}\n`)).toBe(digest)
+  })
+
+  it("rejects malformed checksums", () => {
+    expect(parseMd5Checksum("not a checksum")).toBeNull()
+    expect(parseMd5Checksum("d41d8cd98f00b204e9800998ecf8427")).toBeNull()
+    expect(parseMd5Checksum("")).toBeNull()
+  })
+})
+
+describe("fetchApkChecksum", () => {
+  afterEach(() => {
+    jest.restoreAllMocks()
+  })
+
+  it("downloads and parses the checksum asset", async () => {
+    globalThis.fetch = jest.fn().mockResolvedValue(
+      responseOf({
+        text: async () => "d41d8cd98f00b204e9800998ecf8427e  Dietinator-Android.apk",
+      }),
+    ) as unknown as typeof fetch
+    await expect(
+      fetchApkChecksum({ name: "x.md5", downloadUrl: "https://example.com/x.md5", sizeBytes: 0 }),
+    ).resolves.toBe("d41d8cd98f00b204e9800998ecf8427e")
+  })
+
+  it("returns null when the asset is unavailable", async () => {
+    globalThis.fetch = jest
+      .fn()
+      .mockResolvedValue(responseOf({ ok: false, status: 404 })) as unknown as typeof fetch
+    await expect(
+      fetchApkChecksum({ name: "x.md5", downloadUrl: "https://example.com/x.md5", sizeBytes: 0 }),
+    ).resolves.toBeNull()
   })
 })
 
@@ -98,6 +157,7 @@ describe("fetchLatestReleaseViaRedirect", () => {
     expect(release?.assets[0].downloadUrl).toBe(
       "https://github.com/kadato/Dietinator/releases/latest/download/Dietinator-Android.apk",
     )
+    expect(release?.assets[1].name).toBe("Dietinator-Android.apk.md5")
   })
 
   it("returns null when the redirect does not resolve to a tag", async () => {

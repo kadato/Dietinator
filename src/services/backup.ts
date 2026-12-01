@@ -179,8 +179,8 @@ export async function restoreBackup(payload: unknown): Promise<RestoreResult> {
       await db.runAsync(
         `INSERT OR REPLACE INTO diary_entries (
           id, date, meal_type, food_id, food_name, amount, unit,
-          kcal, protein, carbs, fat, created_at, yazio_synced, yazio_item_id
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          kcal, protein, carbs, fat, note, created_at, yazio_synced, yazio_item_id
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         String(row.id),
         String(row.date),
         String(row.meal_type),
@@ -192,6 +192,7 @@ export async function restoreBackup(payload: unknown): Promise<RestoreResult> {
         Number(row.protein ?? 0),
         Number(row.carbs ?? 0),
         Number(row.fat ?? 0),
+        typeof row.note === "string" && row.note.trim() ? row.note.trim() : null,
         String(row.created_at ?? new Date().toISOString()),
         row.yazio_synced ? 1 : 0,
         row.yazio_item_id ? String(row.yazio_item_id) : null,
@@ -246,8 +247,8 @@ export async function restoreBackup(payload: unknown): Promise<RestoreResult> {
       await db.runAsync(
         `INSERT OR REPLACE INTO meal_items (
           meal_id, position, product_id, name, producer, amount, base_unit,
-          nutrients_json, serving_json
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          nutrients_json, serving_json, servings_json
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         String(row.meal_id),
         Number(row.position ?? 0),
         String(row.product_id),
@@ -257,16 +258,18 @@ export async function restoreBackup(payload: unknown): Promise<RestoreResult> {
         String(row.base_unit ?? "g"),
         String(row.nutrients_json ?? "{}"),
         String(row.serving_json ?? "{}"),
+        row.servings_json ? String(row.servings_json) : null,
       )
     }
 
     if (payload.water_log && Array.isArray(payload.water_log)) {
       for (const row of payload.water_log) {
         await db.runAsync(
-          `INSERT OR REPLACE INTO water_log (id, date, amount_ml, created_at) VALUES (?, ?, ?, ?)`,
+          `INSERT OR REPLACE INTO water_log (id, date, amount_ml, source, created_at) VALUES (?, ?, ?, ?, ?)`,
           String(row.id),
           String(row.date),
           Number(row.amount_ml ?? 0),
+          row.source === "yazio" ? "yazio" : "local",
           String(row.created_at ?? new Date().toISOString()),
         )
       }

@@ -34,6 +34,7 @@ type DiaryRow = {
   protein: number
   carbs: number
   fat: number
+  note: string | null
 }
 
 function rowToDiaryRow(entry: DiaryEntry): DiaryRow {
@@ -47,6 +48,7 @@ function rowToDiaryRow(entry: DiaryEntry): DiaryRow {
     protein: Math.round(entry.protein * 10) / 10,
     carbs: Math.round(entry.carbs * 10) / 10,
     fat: Math.round(entry.fat * 10) / 10,
+    note: entry.note,
   }
 }
 
@@ -116,6 +118,7 @@ async function logFoodTool(args: Record<string, unknown>): Promise<unknown> {
   if (kcal <= 0) {
     return { success: false, error: "Provide a positive kcal value." }
   }
+  const note = typeof args.note === "string" ? args.note.trim() : ""
 
   const entry: DiaryEntry = {
     id: generateId(),
@@ -129,6 +132,7 @@ async function logFoodTool(args: Record<string, unknown>): Promise<unknown> {
     protein: toPositiveNumber(args.protein, 0),
     carbs: toPositiveNumber(args.carbs, 0),
     fat: toPositiveNumber(args.fat, 0),
+    note: note || null,
     created_at: new Date().toISOString(),
     yazio_synced: 0,
     yazio_item_id: null,
@@ -151,7 +155,13 @@ async function updateFoodEntryTool(args: Record<string, unknown>): Promise<unkno
     return { success: false, error: `No diary entry with id '${id}'.` }
   }
   const mealType = isMealType(args.meal_type) ? args.meal_type : current.meal_type
-  const updated = await updateDiaryEntryService({ id, amount, mealType })
+  const note = typeof args.note === "string" ? args.note : undefined
+  const updated = await updateDiaryEntryService({
+    id,
+    amount,
+    mealType,
+    ...(note !== undefined ? { note } : {}),
+  })
   if (!updated) {
     return { success: false, error: `No diary entry with id '${id}'.` }
   }
@@ -220,6 +230,7 @@ async function getWaterTool(args: Record<string, unknown>): Promise<unknown> {
     entries: entries.map((e) => ({
       id: e.id,
       amount_ml: e.amount_ml,
+      source: e.source,
       created_at: e.created_at,
     })),
   }
@@ -245,6 +256,16 @@ async function deleteWaterEntryTool(args: Record<string, unknown>): Promise<unkn
   const id = typeof args.entry_id === "string" ? args.entry_id : ""
   if (!id) {
     return { success: false, error: "Provide the entry_id to delete." }
+  }
+  const entry = await waterDb.getWaterEntryById(id)
+  if (!entry) {
+    return { success: false, error: "No water entry with that id." }
+  }
+  if (entry.source === "yazio") {
+    return {
+      success: false,
+      error: "Imported YAZIO water is replaced on each import and cannot be deleted here.",
+    }
   }
   await waterDb.deleteWaterEntry(id)
   return { success: true, deleted: { id } }
@@ -840,6 +861,7 @@ export function createDiaryTools(): AiToolDefinition[] {
           protein: numberSchema("Protein in grams for one serving."),
           carbs: numberSchema("Carbs in grams for one serving."),
           fat: numberSchema("Fat in grams for one serving."),
+          note: stringSchema("Optional free-text note for the entry."),
         },
         required: ["name", "kcal"],
       },
@@ -856,6 +878,7 @@ export function createDiaryTools(): AiToolDefinition[] {
           entry_id: stringSchema("The id of the diary entry to update."),
           amount: numberSchema("New amount in the entry's unit (grams for most foods)."),
           meal_type: stringSchema("Optional new meal slot: breakfast, lunch, dinner, snack."),
+          note: stringSchema("Optional new note. Send an empty string to clear it."),
         },
         required: ["entry_id", "amount"],
       },

@@ -4,6 +4,7 @@ import {
   APK_FILE_NAME,
   FLAG_GRANT_READ_URI_PERMISSION,
   INSTALL_PACKAGE_ACTION,
+  assertApkChecksum,
   downloadUpdateApk,
   installApk,
   supportsInAppInstall,
@@ -86,5 +87,26 @@ describe("installApk", () => {
   it("throws when the file cannot be shared as a content URI", async () => {
     await expect(installApk({ contentUri: null } as never)).rejects.toThrow(/not shareable/)
     expect(mockStartActivityAsync).not.toHaveBeenCalled()
+  })
+})
+
+describe("assertApkChecksum", () => {
+  const digest = "d41d8cd98f00b204e9800998ecf8427e"
+
+  it("accepts a matching digest regardless of case or padding", () => {
+    expect(() => assertApkChecksum({ md5: digest.toUpperCase() }, digest)).not.toThrow()
+    expect(() => assertApkChecksum({ md5: digest }, `  ${digest.toUpperCase()}  `)).not.toThrow()
+  })
+
+  it("rejects a mismatched digest", () => {
+    expect(() => assertApkChecksum({ md5: "0".repeat(32) }, digest)).toThrow(/integrity check/)
+  })
+
+  it("rejects a missing file digest", () => {
+    expect(() => assertApkChecksum({ md5: null }, digest)).toThrow(/Could not read/)
+  })
+
+  it("rejects a release without a usable checksum", () => {
+    expect(() => assertApkChecksum({ md5: digest }, "nope")).toThrow(/no usable checksum/)
   })
 })

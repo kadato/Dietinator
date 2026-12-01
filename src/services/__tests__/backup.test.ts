@@ -125,6 +125,65 @@ describe("restoreBackup", () => {
     expect(settingsInsert).toBeDefined()
   })
 
+  it("restores meal item serving presets", async () => {
+    const payload = validPayload()
+    const servingsJson = '[{"serving":"each","amount":1,"serving_quantity":1}]'
+    payload.meals = [
+      {
+        id: "m1",
+        name: "Breakfast",
+        created_at: "2026-08-08T10:00:00.000Z",
+        updated_at: "2026-08-08T10:00:00.000Z",
+      },
+    ]
+    payload.meal_items = [
+      {
+        meal_id: "m1",
+        position: 0,
+        product_id: "p1",
+        name: "Banana",
+        amount: 100,
+        base_unit: "g",
+        nutrients_json: "{}",
+        serving_json: "{}",
+        servings_json: servingsJson,
+      },
+    ]
+    await restoreBackup(payload)
+    const itemInsert = runAsync.mock.calls.find(([sql]) =>
+      (sql as string).includes("INSERT OR REPLACE INTO meal_items"),
+    )
+    expect(itemInsert).toBeDefined()
+    expect(itemInsert?.[10]).toBe(servingsJson)
+  })
+
+  it("restores water rows with their source", async () => {
+    const payload = validPayload()
+    payload.water_log = [
+      {
+        id: "w1",
+        date: "2026-08-08",
+        amount_ml: 1200,
+        source: "yazio",
+        created_at: "2026-08-08T10:00:00.000Z",
+      },
+      {
+        id: "w2",
+        date: "2026-08-08",
+        amount_ml: 250,
+        source: "local",
+        created_at: "2026-08-08T11:00:00.000Z",
+      },
+    ]
+    await restoreBackup(payload)
+    const waterInserts = runAsync.mock.calls.filter(([sql]) =>
+      (sql as string).includes("INSERT OR REPLACE INTO water_log"),
+    )
+    expect(waterInserts).toHaveLength(2)
+    expect(waterInserts[0][4]).toBe("yazio")
+    expect(waterInserts[1][4]).toBe("local")
+  })
+
   it("rejects rows with missing ids before touching the database", async () => {
     const payload = validPayload()
     payload.diary_entries = [{ date: "2026-08-08" }]

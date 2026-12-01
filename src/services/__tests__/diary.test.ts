@@ -2,7 +2,14 @@ import type { DiaryEntry, SearchFoodResult } from "@/types"
 
 import * as diaryDb from "@/db/diary"
 import * as foodCacheDb from "@/db/food-cache"
-import { deleteFoodEntry, logFood, logManualEntry, quickLogFood, updateDiaryEntry } from "../diary"
+import {
+  copyEntriesToDate,
+  deleteFoodEntry,
+  logFood,
+  logManualEntry,
+  quickLogFood,
+  updateDiaryEntry,
+} from "../diary"
 import { getFoodRemote } from "../yazio/foods"
 import { removeEntryFromYazio, syncEntryToYazio } from "../yazio/sync"
 
@@ -67,6 +74,7 @@ const entry = (overrides: Partial<DiaryEntry> = {}): DiaryEntry => ({
   protein: 1.7,
   carbs: 34.5,
   fat: 0.5,
+  note: null,
   created_at: "2026-08-08T12:00:00.000Z",
   yazio_synced: 0,
   yazio_item_id: null,
@@ -126,6 +134,7 @@ describe("logManualEntry", () => {
       name: "  Apple pie  ",
       kcal: 320,
       protein: 4,
+      note: "  Birthday slice  ",
     })
     expect(created.food_name).toBe("Apple pie")
     expect(created.food_id).toBeNull()
@@ -133,6 +142,7 @@ describe("logManualEntry", () => {
     expect(created.kcal).toBe(320)
     expect(created.protein).toBe(4)
     expect(created.carbs).toBe(0)
+    expect(created.note).toBe("Birthday slice")
   })
 })
 
@@ -176,6 +186,42 @@ describe("updateDiaryEntry", () => {
     })
   })
 
+  it("moves an entry to another date without touching the rest", async () => {
+    const current = entry({ food_id: null, amount: 1, kcal: 200 })
+    mockGetEntryById.mockResolvedValue(current)
+    await updateDiaryEntry({
+      id: current.id,
+      amount: 1,
+      mealType: current.meal_type,
+      date: "2026-08-12",
+    })
+    expect(diaryDb.updateDiaryEntryDetails).toHaveBeenCalledWith(
+      current.id,
+      expect.objectContaining({ date: "2026-08-12" }),
+    )
+  })
+
+  it("saves a trimmed note and clears it with an empty string", async () => {
+    const current = entry({ food_id: null, amount: 1 })
+    mockGetEntryById.mockResolvedValue(current)
+    await updateDiaryEntry({
+      id: current.id,
+      amount: 1,
+      mealType: "lunch",
+      note: "  Post-run  ",
+    })
+    expect(diaryDb.updateDiaryEntryDetails).toHaveBeenCalledWith(
+      current.id,
+      expect.objectContaining({ note: "Post-run" }),
+    )
+
+    await updateDiaryEntry({ id: current.id, amount: 1, mealType: "lunch", note: "" })
+    expect(diaryDb.updateDiaryEntryDetails).toHaveBeenLastCalledWith(
+      current.id,
+      expect.objectContaining({ note: null }),
+    )
+  })
+
   it("falls back to the cache then the remote when scaling product entries", async () => {
     const current = entry({ amount: 100, kcal: 89 })
     mockGetEntryById.mockResolvedValue(current)
@@ -185,6 +231,28 @@ describe("updateDiaryEntry", () => {
     )
     await updateDiaryEntry({ id: current.id, amount: 100, mealType: "lunch" })
     expect(diaryDb.updateDiaryEntryDetails).toHaveBeenCalled()
+  })
+})
+
+describe("copyEntriesToDate", () => {
+  beforeEach(() => jest.clearAllMocks())
+
+  it("copies every entry from the source day to the target day", async () => {
+    ;(diaryDb.getDiaryEntriesForDate as jest.Mock).mockResolvedValue([
+      entry({ note: "Leftovers" }),
+      entry({ id: "entry-2", food_name: "Apple" }),
+    ])
+    const count = await copyEntriesToDate("2026-08-08", "2026-08-09")
+    expect(count).toBe(2)
+    const [rows] = (diaryDb.bulkAddDiaryEntries as jest.Mock).mock.calls[0]
+    expect(rows).toHaveLength(2)
+    expect(rows.every((row: { date: string }) => row.date === "2026-08-09")).toBe(true)
+    expect(rows[0].note).toBe("Leftovers")
+  })
+
+  it("does nothing when source and target are the same day", async () => {
+    await expect(copyEntriesToDate("2026-08-08", "2026-08-08")).resolves.toBe(0)
+    expect(diaryDb.getDiaryEntriesForDate).not.toHaveBeenCalled()
   })
 })
 

@@ -84,6 +84,7 @@ const entry = (overrides: Partial<DiaryEntry> = {}): DiaryEntry => ({
   protein: 4,
   carbs: 45,
   fat: 0.5,
+  note: null,
   created_at: "2026-08-08T12:00:00.000Z",
   yazio_synced: 0,
   yazio_item_id: null,

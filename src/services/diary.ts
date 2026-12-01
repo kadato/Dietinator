@@ -91,8 +91,9 @@ export async function logFood(params: {
   mealType: MealType
   food: SearchFoodResult
   amount: number
+  note?: string
 }): Promise<DiaryEntry> {
-  const { date, mealType, food, amount } = params
+  const { date, mealType, food, amount, note } = params
   const scaled = nutrientsForAmount(food.nutrients, food.serving, amount, food.base_unit)
 
   const entry = await diaryDb.addDiaryEntry({
@@ -111,6 +112,7 @@ export async function logFood(params: {
     protein: scaled.protein,
     carbs: scaled.carbs,
     fat: scaled.fat,
+    note: note?.trim() || null,
     created_at: new Date().toISOString(),
   })
 
@@ -174,6 +176,7 @@ export async function logManualEntry(params: {
   protein?: number
   carbs?: number
   fat?: number
+  note?: string
 }): Promise<DiaryEntry> {
   const entry = await diaryDb.addDiaryEntry({
     id: generateId(),
@@ -187,6 +190,7 @@ export async function logManualEntry(params: {
     protein: params.protein ?? 0,
     carbs: params.carbs ?? 0,
     fat: params.fat ?? 0,
+    note: params.note?.trim() || null,
     created_at: new Date().toISOString(),
   })
   pushSnapshot().catch(() => undefined)
@@ -197,8 +201,12 @@ export async function updateDiaryEntry(params: {
   id: string
   amount: number
   mealType: MealType
+  /** Move the entry to another day. Omit to keep the current date. */
+  date?: string
+  /** Replace the note. Omit to keep it, send an empty string to clear it. */
+  note?: string
 }): Promise<DiaryEntry | null> {
-  const { id, amount, mealType } = params
+  const { id, amount, mealType, date, note } = params
   const current = await diaryDb.getDiaryEntryById(id)
   if (!current) return null
   if (amount <= 0 || !Number.isFinite(amount)) return current
@@ -224,6 +232,8 @@ export async function updateDiaryEntry(params: {
     amount,
     unit,
     meal_type: mealType,
+    ...(date ? { date } : {}),
+    ...(note !== undefined ? { note: note.trim() || null } : {}),
     food_name: current.food_name,
     nutrients,
   })
@@ -283,12 +293,19 @@ export async function deleteFoodEntry(id: string): Promise<void> {
   pushSnapshot().catch(() => undefined)
 }
 
-/** Re-insert a deleted entry with its original id (undo). Local-only restore. */
+/** Re-insert a deleted entry with its original id and re-push it when it was synced. */
 export async function restoreFoodEntry(entry: DiaryEntry): Promise<void> {
   if (entry.yazio_item_id) {
     await diaryDb.removeDeletedYazioItemId(entry.yazio_item_id)
   }
-  await diaryDb.addDiaryEntry(entry)
+  // Deleting the entry also removed it from YAZIO (best effort). Re-adding the
+  // row with the old synced flag would leave the local and remote copies out
+  // of step and skip any retry, so restore it as pending and push again.
+  const restored: DiaryEntry = { ...entry, yazio_synced: 0 }
+  await diaryDb.addDiaryEntry(restored)
+  if (restored.food_id && restored.yazio_item_id) {
+    syncEntryToYazio(restored).catch(() => undefined)
+  }
   pushSnapshot().catch(() => undefined)
 }
 
@@ -319,6 +336,7 @@ export async function copyDiaryEntries(entries: DiaryEntry[], targetDate: string
       protein: entry.protein,
       carbs: entry.carbs,
       fat: entry.fat,
+      note: entry.note ?? null,
       created_at: new Date().toISOString(),
     })),
   )

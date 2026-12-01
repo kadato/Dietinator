@@ -22,9 +22,13 @@ jest.mock("@/db/settings", () => ({
 }))
 
 jest.mock("@/db/water", () => ({
-  addWaterEntry: jest
-    .fn()
-    .mockResolvedValue({ id: "w1", date: "2026-08-08", amount_ml: 500, created_at: "" }),
+  addWaterEntry: jest.fn().mockResolvedValue({
+    id: "w1",
+    date: "2026-08-08",
+    amount_ml: 500,
+    source: "local",
+    created_at: "",
+  }),
   deleteWaterEntry: jest.fn().mockResolvedValue(undefined),
 }))
 
@@ -78,6 +82,7 @@ const existingEntry = (overrides: Partial<DiaryEntry> = {}): DiaryEntry => ({
   protein: 10,
   carbs: 40,
   fat: 5,
+  note: null,
   created_at: "2026-08-08T12:00:00.000Z",
   yazio_synced: 0,
   yazio_item_id: null,

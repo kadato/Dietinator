@@ -26,6 +26,9 @@ jest.mock("@/db/settings", () => ({
 jest.mock("@/db/water", () => ({
   getWaterEntriesForDate: jest.fn().mockResolvedValue([]),
   getWaterTotalForDate: jest.fn().mockResolvedValue(0),
+  getWaterEntryById: jest
+    .fn()
+    .mockResolvedValue({ id: "w1", date: "2026-08-08", amount_ml: 500, source: "local" }),
   addWaterEntry: jest.fn(),
   deleteWaterEntry: jest.fn().mockResolvedValue(undefined),
 }))
@@ -146,6 +149,7 @@ const entry = (overrides: Partial<DiaryEntry> = {}): DiaryEntry => ({
   protein: 4,
   carbs: 45,
   fat: 0.5,
+  note: null,
   created_at: "2026-08-08T12:00:00.000Z",
   yazio_synced: 0,
   yazio_item_id: null,
@@ -249,6 +253,22 @@ describe("log_food", () => {
     )
   })
 
+  it("logs a manual entry with a trimmed note", async () => {
+    const result = (await byName("log_food").execute({
+      name: "Oatmeal",
+      kcal: 300,
+      note: "  Breakfast  ",
+    })) as Record<string, unknown>
+
+    expect(result.success).toBe(true)
+    expect(mockAddEntry).toHaveBeenCalledWith(
+      expect.objectContaining({
+        food_name: "Oatmeal",
+        note: "Breakfast",
+      }),
+    )
+  })
+
   it("rejects missing names and non-positive kcal", async () => {
     const noName = (await byName("log_food").execute({ kcal: 100 })) as { success: boolean }
     const noKcal = (await byName("log_food").execute({ name: "X", kcal: 0 })) as {
@@ -289,7 +309,13 @@ describe("water tools", () => {
 
   it("get_water returns logs, totals, and goal progress", async () => {
     const mockWater: WaterEntry[] = [
-      { id: "w1", date: "2026-08-08", amount_ml: 500, created_at: "2026-08-08T09:00:00Z" },
+      {
+        id: "w1",
+        date: "2026-08-08",
+        amount_ml: 500,
+        source: "local",
+        created_at: "2026-08-08T09:00:00Z",
+      },
     ]
     ;(waterDb.getWaterEntriesForDate as jest.Mock).mockResolvedValue(mockWater)
     ;(waterDb.getWaterTotalForDate as jest.Mock).mockResolvedValue(500)
@@ -303,6 +329,7 @@ describe("water tools", () => {
     expect(result.total_ml).toBe(500)
     expect(result.goal_ml).toBe(2500)
     expect(result.progress_percent).toBe(20)
+    expect((result.entries as { source: string }[])[0].source).toBe("local")
   })
 
   it("log_water adds water entry and validates input", async () => {
@@ -310,6 +337,7 @@ describe("water tools", () => {
       id: "w2",
       date: "2026-08-08",
       amount_ml: 250,
+      source: "local",
       created_at: "2026-08-08T10:00:00Z",
     })
     ;(waterDb.getWaterTotalForDate as jest.Mock).mockResolvedValue(250)
@@ -326,13 +354,29 @@ describe("water tools", () => {
     expect(bad.success).toBe(false)
   })
 
-  it("delete_water_entry removes entry", async () => {
+  it("delete_water_entry removes a local entry", async () => {
     const result = (await byName("delete_water_entry").execute({ entry_id: "w1" })) as Record<
       string,
       unknown
     >
     expect(result.success).toBe(true)
     expect(waterDb.deleteWaterEntry).toHaveBeenCalledWith("w1")
+  })
+
+  it("delete_water_entry refuses an imported YAZIO total", async () => {
+    ;(waterDb.getWaterEntryById as jest.Mock).mockResolvedValue({
+      id: "w9",
+      date: "2026-08-08",
+      amount_ml: 1200,
+      source: "yazio",
+      created_at: "2026-08-08T10:00:00Z",
+    })
+    const result = (await byName("delete_water_entry").execute({ entry_id: "w9" })) as Record<
+      string,
+      unknown
+    >
+    expect(result.success).toBe(false)
+    expect(waterDb.deleteWaterEntry).not.toHaveBeenCalled()
   })
 })
 
@@ -538,6 +582,18 @@ describe("update_food_entry", () => {
     })) as Record<string, unknown>
     expect(result.success).toBe(true)
     expect(mockUpdateEntry).toHaveBeenCalledWith({ id: "e1", amount: 200, mealType: "dinner" })
+  })
+
+  it("passes a note update through to the diary service", async () => {
+    mockGetEntry.mockResolvedValue(entry({ meal_type: "lunch" }))
+    mockUpdateEntry.mockResolvedValue(entry({ amount: 200, note: "Post-run" }))
+    await byName("update_food_entry").execute({ entry_id: "e1", amount: 200, note: "Post-run" })
+    expect(mockUpdateEntry).toHaveBeenCalledWith({
+      id: "e1",
+      amount: 200,
+      mealType: "lunch",
+      note: "Post-run",
+    })
   })
 })
 
