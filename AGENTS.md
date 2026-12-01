@@ -61,6 +61,12 @@ scripts/                # expo-cli wrapper, polyfills
 2. When `yazio_sync_enabled` is on, `syncEntryToYazio` and `syncPendingEntries` in `src/services/yazio/sync.ts` push the row best-effort.
 3. The app caches food metadata in `food_cache` for search and barcode. The service boundary parses JSON columns `nutrients_json` and `serving_json`.
 
+### Future-dated entries
+
+A row dated after today is a planned meal, not a logged one. The diary header, the date pickers and `app/add-food.tsx` accept future days.
+
+Every query that summarizes history stops at today with `toDateKey()`. Keep that bound. A planned row never counts as intake, a streak day, latest weight, the recents list, or a week-over-week figure. Backups and exports still include planned rows.
+
 ### YAZIO client lifecycle
 
 - Singleton in `src/services/yazio/client.ts` with `initYazioClient`, `getYazioClient`, `loginWithCredentials`, and `logoutYazio`.

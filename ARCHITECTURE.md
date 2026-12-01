@@ -108,6 +108,6 @@ To change the schema, update `migrate` in `src/db/database.ts` only with additiv
 
 - To cut a release, run `pnpm run release` with `major`, `minor`, or `patch`. The script bumps `app.json`
   with version and deterministic versionCode, commits, and tags `vX.Y.Z`.
-- Tag push triggers `.github/workflows/release.yml` with typecheck, lint, coverage and an APK build, then a GitHub release with a changelog from conventional commits.
-- The Android app checks GitHub releases on start and offers an in-app update with the changelog.
+- Tag push triggers `.github/workflows/release.yml` with typecheck, lint, coverage and an APK build, then a GitHub release with a changelog from conventional commits. The release publishes the APK with `.sha256` and `.md5` checksum assets.
+- The Android app checks GitHub releases on start and offers an in-app update with the changelog. It verifies the published checksum before opening the installer. Android enforces the signing key on install.
 - Web deploys live at [dietinator.pages.dev](https://dietinator.pages.dev). Cloudflare Pages builds `dist` from `main`. The YAZIO proxy lives in `functions/api/yazio/[[path]].js`.
