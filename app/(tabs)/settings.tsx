@@ -1642,7 +1642,7 @@ export default function SettingsScreen() {
                           ) : (
                             <Text
                               size="xs"
-                              numberOfLines={1}
+                              numberOfLines={2}
                               className="mt-1"
                               style={{ color: colors.textMuted }}
                             >
@@ -1712,7 +1712,7 @@ export default function SettingsScreen() {
                           ) : (
                             <Text
                               size="xs"
-                              numberOfLines={1}
+                              numberOfLines={2}
                               className="mt-0.5"
                               style={{ color: colors.textMuted }}
                             >
