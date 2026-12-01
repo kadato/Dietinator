@@ -184,6 +184,16 @@ pnpm run test:e2e:dev # Playwright against a running `pnpm run dev:web` (fast lo
 
 **Dev Container.** `.devcontainer/devcontainer.json` has Node 22 and runs `pnpm install` on create. It exposes ports 8081, 8082, and 19000 and later.
 
+## Visual review
+
+Every UI change gets a visual check, not only a typecheck.
+
+- When the working model cannot see images, delegate the review to the `image-reader` subagent with `model: "opencode-go/muse-spark-1.3-contributor"`. Muse is covered by the OpenCode Go plan. Do not use the `opencode/muse-*` models, which bill to Model credits and fail without a balance.
+- Capture first, then review. On web: `pnpm run build:web` and `pnpm run serve:web`, then Playwright at 320x720 and 390x844. On device: `adb exec-out screencap -p`.
+- Ask Muse for clipped text with a trailing ellipsis, horizontal overflow, overlapping or off-screen controls, cramped spacing, and touch targets that look under 44 dp. Give it the screenshot paths and the expected screen.
+- `tesseract <shot> stdout --psm 6` quickly lists literal `...` endings when Muse is unavailable.
+- Fix what the review finds, rebuild, and re-review the fixed screenshots.
+
 ## Database quick reference
 
 - **`diary_entries`.** Logged meals with `yazio_synced` and `yazio_item_id` for sync state.
