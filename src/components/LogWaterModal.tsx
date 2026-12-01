@@ -18,7 +18,6 @@ import { Fab } from "@/components/Fab"
 import { FabCluster } from "@/components/FabCluster"
 import { createModalShellStyles, MODAL_FAB_SPACE } from "@/components/modal-shell"
 import { useApp } from "@/context/AppContext"
-import { useToast } from "@/context/ToastContext"
 import { useThemedStyles } from "@/hooks/useThemedStyles"
 import { useTheme } from "@/hooks/useTheme"
 import { useLayout } from "@/hooks/useLayout"
@@ -28,6 +27,8 @@ import { addWaterEntry, deleteWaterEntry, getWaterEntriesForDate } from "@/db/wa
 import type { WaterEntry } from "@/types"
 import { formatDisplayDate, toDateKey } from "@/utils/date"
 import { formatWaterAmount } from "@/utils/units"
+import { formatTimeHM } from "@/utils/format"
+import { getErrorMessage } from "@/utils/error-message"
 import { spacing, fonts, type ColorPalette, borders, radii } from "@/theme"
 import { useEscapeToClose } from "@/hooks/useEscapeToClose"
 import { Box } from "@ui/box"
@@ -45,7 +46,6 @@ const QUICK_AMOUNTS = [250, 330, 500, 1000]
 export function LogWaterModal({ visible, initialDateKey, onClose, onSaved }: Props) {
   useEscapeToClose(visible, onClose)
   const { settings } = useApp()
-  const { showError, showUndo } = useToast()
   const styles = useThemedStyles(createStyles)
   const { colors } = useTheme()
   const shell = createModalShellStyles(colors)
@@ -61,6 +61,8 @@ export function LogWaterModal({ visible, initialDateKey, onClose, onSaved }: Pro
   const [pickerOpen, setPickerOpen] = useState(false)
   const [entries, setEntries] = useState<WaterEntry[]>([])
   const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [lastRemoved, setLastRemoved] = useState<WaterEntry | null>(null)
 
   const totalMl = entries.reduce((sum, entry) => sum + entry.amount_ml, 0)
   const goalMl = settings.water_goal_ml > 0 ? settings.water_goal_ml : 0
@@ -72,6 +74,8 @@ export function LogWaterModal({ visible, initialDateKey, onClose, onSaved }: Pro
     setOpenSync({ visible, key: initialDateKey ?? toDateKey() })
     setDateKey(initialDateKey ?? toDateKey())
     setCustomMl("")
+    setError(null)
+    setLastRemoved(null)
   }
 
   useEffect(() => {
@@ -96,9 +100,11 @@ export function LogWaterModal({ visible, initialDateKey, onClose, onSaved }: Pro
       const items = await getWaterEntriesForDate(dateKey)
       setEntries(items)
       setCustomMl("")
+      setError(null)
+      setLastRemoved(null)
       onSaved?.()
     } catch (error) {
-      showError(error, "Could not log water.")
+      setError(getErrorMessage(error, "Could not log water."))
     } finally {
       setSaving(false)
     }
@@ -108,16 +114,28 @@ export function LogWaterModal({ visible, initialDateKey, onClose, onSaved }: Pro
     try {
       await deleteWaterEntry(entry.id)
       setEntries((prev) => prev.filter((item) => item.id !== entry.id))
+      setError(null)
+      setLastRemoved(entry)
       onSaved?.()
-      showUndo("Pour removed.", () => {
-        addWaterEntry({ date: entry.date, amountMl: entry.amount_ml })
-          .then(() => getWaterEntriesForDate(entry.date))
-          .then(setEntries)
-          .catch(() => undefined)
-        onSaved?.()
-      })
     } catch (error) {
-      showError(error, "Could not remove water.")
+      setError(getErrorMessage(error, "Could not remove water."))
+    }
+  }
+
+  const handleUndoRemove = async () => {
+    const entry = lastRemoved
+    if (!entry) return
+    // Clear first so a double tap cannot restore the pour twice.
+    setLastRemoved(null)
+    try {
+      await addWaterEntry({ date: entry.date, amountMl: entry.amount_ml })
+      const items = await getWaterEntriesForDate(entry.date)
+      setEntries(items)
+      setError(null)
+      onSaved?.()
+    } catch (error) {
+      setError(getErrorMessage(error, "Could not restore water."))
+      setLastRemoved(entry)
     }
   }
 
@@ -232,52 +250,48 @@ export function LogWaterModal({ visible, initialDateKey, onClose, onSaved }: Pro
 
           <Text style={styles.label}>Quick add</Text>
           <Box className="mb-3 flex-row flex-wrap gap-2">
-            {QUICK_AMOUNTS.map((amount) => {
-              const isImperial = settings.units === "imperial"
-              const label = isImperial
-                ? `+${formatWaterAmount(amount, settings.units)}`
-                : `+${amount}ml`
-              const a11y = isImperial ? formatWaterAmount(amount, settings.units) : `${amount}ml`
-              return (
-                <Pressable
-                  key={amount}
-                  onPress={() => handleAdd(amount)}
-                  disabled={saving}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Add ${a11y} of water`}
-                  className="min-w-[76px] flex-1 items-center rounded-none border px-3 py-2.5 active:opacity-80"
+            {QUICK_AMOUNTS.map((amount) => (
+              <Pressable
+                key={amount}
+                onPress={() => handleAdd(amount)}
+                disabled={saving}
+                accessibilityRole="button"
+                accessibilityLabel={`Add ${formatWaterAmount(amount, settings.units)} of water`}
+                className="min-w-[76px] flex-1 items-center rounded-none border px-3 py-2.5 active:opacity-80"
+                style={{
+                  borderWidth: borders.width,
+                  borderColor: accent,
+                  borderRadius: radii.none,
+                  backgroundColor: accent,
+                  elevation: 0,
+                }}
+              >
+                <Text
+                  size="sm"
+                  bold
+                  className="font-tabular"
                   style={{
-                    borderWidth: borders.width,
-                    borderColor: accent,
-                    borderRadius: radii.none,
-                    backgroundColor: accent,
-                    elevation: 0,
+                    color: colors.onPrimary,
+                    fontFamily: fonts.mono,
+                    fontVariant: ["tabular-nums"],
+                    textTransform: "uppercase",
+                    letterSpacing: 0.4,
                   }}
                 >
-                  <Text
-                    size="sm"
-                    bold
-                    className="font-tabular"
-                    style={{
-                      color: colors.onPrimary,
-                      fontFamily: fonts.mono,
-                      fontVariant: ["tabular-nums"],
-                      textTransform: "uppercase",
-                      letterSpacing: 0.4,
-                    }}
-                  >
-                    {label}
-                  </Text>
-                </Pressable>
-              )
-            })}
+                  +{formatWaterAmount(amount, settings.units)}
+                </Text>
+              </Pressable>
+            ))}
           </Box>
 
           <Text style={styles.label}>Custom amount</Text>
           <Box className="flex-row items-center gap-2">
             <NumberStepper
               value={customMl}
-              onChangeText={setCustomMl}
+              onChangeText={(text) => {
+                setCustomMl(text)
+                setError(null)
+              }}
               onSubmit={() => void handleAdd(Number(customMl) || 0)}
               step={50}
               accessibilityLabel="Water amount in ml"
@@ -286,6 +300,60 @@ export function LogWaterModal({ visible, initialDateKey, onClose, onSaved }: Pro
               style={{ flex: 1 }}
             />
           </Box>
+
+          {error ? (
+            <Box
+              className="mt-2 flex-row items-center gap-1.5"
+              accessibilityLiveRegion="polite"
+              accessibilityRole="alert"
+            >
+              <Feather name="alert-circle" size={13} color={colors.danger} />
+              <Text size="xs" style={{ flex: 1, color: colors.danger, fontFamily: fonts.mono }}>
+                {error}
+              </Text>
+            </Box>
+          ) : null}
+
+          {lastRemoved ? (
+            <Box
+              className="mt-2 flex-row items-center justify-between gap-2 rounded-none border px-3 py-2"
+              style={{
+                borderWidth: borders.width,
+                borderColor: colors.border,
+                borderRadius: radii.none,
+                backgroundColor: colors.surface,
+                elevation: 0,
+              }}
+              accessibilityLiveRegion="polite"
+            >
+              <Text
+                size="xs"
+                className="min-w-0 flex-1"
+                style={{ color: colors.textMuted, fontFamily: fonts.mono }}
+              >
+                Removed {formatWaterAmount(lastRemoved.amount_ml, settings.units)}.
+              </Text>
+              <Pressable
+                onPress={() => void handleUndoRemove()}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel="Undo removing water"
+              >
+                <Text
+                  size="xs"
+                  bold
+                  style={{
+                    color: accent,
+                    fontFamily: fonts.mono,
+                    textTransform: "uppercase",
+                    letterSpacing: 0.4,
+                  }}
+                >
+                  Undo
+                </Text>
+              </Pressable>
+            </Box>
+          ) : null}
 
           {entries.length === 0 ? (
             <Box className="flex-1 items-center justify-center gap-2 py-10">
@@ -317,49 +385,85 @@ export function LogWaterModal({ visible, initialDateKey, onClose, onSaved }: Pro
             </Box>
           ) : (
             <Box className="mt-4">
-              {entries.map((entry) => (
-                <Box
-                  key={entry.id}
-                  className="mb-1.5 flex-row items-center rounded-none border px-3 py-2.5"
-                  style={{
-                    borderWidth: borders.width,
-                    borderColor: colors.border,
-                    borderRadius: radii.none,
-                    backgroundColor: colors.surface,
-                    elevation: 0,
-                  }}
-                >
-                  <Feather name="droplet" size={14} color={accent} />
-                  <Text
-                    size="sm"
-                    bold
-                    className="font-tabular ml-2 flex-1"
+              {entries.map((entry) => {
+                const imported = entry.source === "yazio"
+                return (
+                  <Box
+                    key={entry.id}
+                    className="mb-1.5 flex-row items-center rounded-none border px-3 py-2.5"
                     style={{
-                      fontFamily: fonts.mono,
-                      fontVariant: ["tabular-nums"],
-                      color: colors.text,
-                    }}
-                  >
-                    {formatWaterAmount(entry.amount_ml, settings.units)}
-                  </Text>
-                  <Pressable
-                    onPress={() => handleDelete(entry)}
-                    hitSlop={8}
-                    className="h-8 w-8 items-center justify-center rounded-none border"
-                    style={{
-                      backgroundColor: `${colors.danger}14`,
                       borderWidth: borders.width,
                       borderColor: colors.border,
                       borderRadius: radii.none,
+                      backgroundColor: colors.surface,
                       elevation: 0,
                     }}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Delete ${formatWaterAmount(entry.amount_ml, settings.units)} pour`}
                   >
-                    <Feather name="trash-2" size={14} color={colors.danger} />
-                  </Pressable>
-                </Box>
-              ))}
+                    <Feather
+                      name={imported ? "cloud" : "droplet"}
+                      size={14}
+                      color={imported ? colors.textMuted : accent}
+                    />
+                    <Box className="ml-2 min-w-0 flex-1">
+                      <Text
+                        size="sm"
+                        bold
+                        className="font-tabular"
+                        style={{
+                          fontFamily: fonts.mono,
+                          fontVariant: ["tabular-nums"],
+                          color: colors.text,
+                        }}
+                      >
+                        {formatWaterAmount(entry.amount_ml, settings.units)}
+                      </Text>
+                      <Text
+                        size="2xs"
+                        className="font-tabular mt-0.5"
+                        style={{
+                          fontFamily: fonts.mono,
+                          fontVariant: ["tabular-nums"],
+                          color: colors.textMuted,
+                          letterSpacing: 0.3,
+                        }}
+                      >
+                        {imported ? "Imported from YAZIO" : formatTimeHM(entry.created_at)}
+                      </Text>
+                    </Box>
+                    {imported ? (
+                      <Text
+                        size="2xs"
+                        bold
+                        style={{
+                          fontFamily: fonts.mono,
+                          textTransform: "uppercase",
+                          letterSpacing: 0.4,
+                          color: colors.textMuted,
+                        }}
+                      >
+                        YAZIO
+                      </Text>
+                    ) : (
+                      <Pressable
+                        onPress={() => handleDelete(entry)}
+                        hitSlop={8}
+                        className="h-8 w-8 items-center justify-center rounded-none border"
+                        style={{
+                          backgroundColor: `${colors.danger}14`,
+                          borderWidth: borders.width,
+                          borderColor: colors.border,
+                          borderRadius: radii.none,
+                          elevation: 0,
+                        }}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Delete ${formatWaterAmount(entry.amount_ml, settings.units)} pour at ${formatTimeHM(entry.created_at)}`}
+                      >
+                        <Feather name="trash-2" size={14} color={colors.danger} />
+                      </Pressable>
+                    )}
+                  </Box>
+                )
+              })}
             </Box>
           )}
         </ScrollView>
@@ -368,7 +472,11 @@ export function LogWaterModal({ visible, initialDateKey, onClose, onSaved }: Pro
       <DatePickerModal
         visible={pickerOpen}
         dateKey={dateKey}
-        onSelect={setDateKey}
+        onSelect={(key) => {
+          setDateKey(key)
+          setError(null)
+          setLastRemoved(null)
+        }}
         onClose={() => setPickerOpen(false)}
       />
     </>

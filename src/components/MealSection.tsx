@@ -20,7 +20,6 @@ type Props = {
   onAdd: (mealType: MealType) => void
   onEdit: (entryId: string) => void
   onDelete: (id: string) => void
-  onUpdateAmount?: (id: string, amount: number) => Promise<void>
 }
 
 export const MealSection = memo(function MealSection({
@@ -31,7 +30,6 @@ export const MealSection = memo(function MealSection({
   onAdd,
   onEdit,
   onDelete,
-  onUpdateAmount,
 }: Props) {
   const { colors } = useTheme()
   // Collapsed by default on all devices so the diary is scannable.
@@ -182,20 +180,7 @@ export const MealSection = memo(function MealSection({
               }}
             />
           </View>
-          <Box className="flex-row items-center justify-between">
-            <Text
-              size="2xs"
-              className="font-mono uppercase tracking-wider"
-              style={{
-                display: "none",
-                color: colors.textMuted,
-                fontSize: 11,
-                letterSpacing: 0.04,
-                fontFamily: fonts.mono,
-              }}
-            >
-              Goal {Math.round(goal)} kcal
-            </Text>
+          <Box className="flex-row items-center justify-end">
             <View
               className="rounded-none border px-2.5 py-1.5"
               style={{
@@ -228,23 +213,7 @@ export const MealSection = memo(function MealSection({
         </Box>
       ) : null}
 
-      {entries.length === 0 && false ? (
-        <Box className="flex-row items-center gap-1 px-3 pb-2.5 pt-0">
-          <Feather name="plus" size={11} color={colors.textMuted} />
-          <Text
-            size="2xs"
-            className="flex-1 font-mono uppercase tracking-wider"
-            style={{
-              color: colors.textMuted,
-              fontFamily: fonts.mono,
-              fontSize: 11,
-              letterSpacing: 0.04,
-            }}
-          >
-            Tap + to log
-          </Text>
-        </Box>
-      ) : !expanded && entries.length > 0 ? (
+      {!expanded && entries.length > 0 ? (
         <Pressable
           onPress={() => setExpanded(true)}
           className="cursor-pointer gap-1 px-3 pb-2.5 pt-0"
@@ -302,21 +271,7 @@ export const MealSection = memo(function MealSection({
             >
               +{entries.length - 2} more
             </Text>
-          ) : (
-            <Text
-              size="2xs"
-              className="font-mono uppercase tracking-wider"
-              style={{
-                display: "none",
-                color: colors.textMuted,
-                fontFamily: fonts.mono,
-                fontSize: 10,
-                letterSpacing: 0.04,
-              }}
-            >
-              Tap to expand
-            </Text>
-          )}
+          ) : null}
         </Pressable>
       ) : null}
 
@@ -329,7 +284,6 @@ export const MealSection = memo(function MealSection({
               accentColor={accent}
               onEdit={handleEdit}
               onDelete={handleDelete}
-              onUpdateAmount={onUpdateAmount}
             />
           ))}
         </Box>

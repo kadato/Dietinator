@@ -20,6 +20,19 @@ type Props = {
   onSwipeRight?: () => void
 }
 
+/** Swipe recognizer for the ring. Exported so the gesture config is testable. */
+export function createSwipeGesture(onSwipeLeft?: () => void, onSwipeRight?: () => void) {
+  return Gesture.Pan()
+    .runOnJS(true)
+    .activeOffsetX([-24, 24])
+    .failOffsetY([-12, 12])
+    .onEnd((event) => {
+      const direction = getSwipeDirection(event.translationX, event.translationY)
+      if (direction === "left") onSwipeLeft?.()
+      else if (direction === "right") onSwipeRight?.()
+    })
+}
+
 export function CalorieRing({
   consumed,
   goal,
@@ -33,15 +46,7 @@ export function CalorieRing({
   const { colors } = useTheme()
   const styles = useThemedStyles(createStyles)
 
-  const swipePan = Gesture.Pan()
-    .runOnJS(true)
-    .activeOffsetX([-24, 24])
-    .failOffsetY([-12, 12])
-    .onEnd((event) => {
-      const direction = getSwipeDirection(event.translationX, event.translationY)
-      if (direction === "left") onSwipeLeft?.()
-      else if (direction === "right") onSwipeRight?.()
-    })
+  const swipePan = createSwipeGesture(onSwipeLeft, onSwipeRight)
 
   const remaining = Math.max(goal - consumed, 0)
   const over = goal > 0 && consumed > goal ? consumed - goal : 0
@@ -171,50 +176,6 @@ export function CalorieRing({
           </View>
         </View>
       </GestureDetector>
-
-      <View style={styles.statsRow}>
-        <View
-          style={[
-            styles.statPill,
-            { backgroundColor: chipTint(colors.primary, 0.14), borderColor: colors.primary },
-          ]}
-        >
-          <Text style={styles.statValue}>{formatThousands(Math.round(consumed))}</Text>
-          <Text style={styles.statLabel}>EATEN</Text>
-        </View>
-        <Text style={styles.separator}>·</Text>
-        <View
-          style={[
-            styles.statPill,
-            {
-              backgroundColor: chipTint(colors.success ?? colors.primary, 0.14),
-              borderColor: colors.success ?? colors.primary,
-            },
-          ]}
-        >
-          <Text style={styles.statValue}>{formatThousands(Math.round(goal))}</Text>
-          <Text style={styles.statLabel}>GOAL</Text>
-        </View>
-      </View>
-
-      <View style={styles.legendRow}>
-        <View style={styles.legendItem}>
-          <View style={[styles.legendDot, { backgroundColor: colors.breakfast }]} />
-          <Text style={styles.legendLabel}>PROT</Text>
-        </View>
-        <View style={styles.legendItem}>
-          <View style={[styles.legendDot, { backgroundColor: colors.lunch }]} />
-          <Text style={styles.legendLabel}>CARB</Text>
-        </View>
-        <View style={styles.legendItem}>
-          <View style={[styles.legendDot, { backgroundColor: colors.dinner }]} />
-          <Text style={styles.legendLabel}>FAT</Text>
-        </View>
-        <View style={styles.legendItem}>
-          <View style={[styles.legendDot, { backgroundColor: colors.snack }]} />
-          <Text style={styles.legendLabel}>SNCK</Text>
-        </View>
-      </View>
     </View>
   )
 }
@@ -241,20 +202,6 @@ const createStyles = (colors: ColorPalette) =>
       top: 0,
       left: 0,
     },
-    gaugeTrack: {
-      position: "absolute",
-      top: 0,
-      left: 0,
-      right: 0,
-      bottom: 0,
-      borderRadius: radii.none,
-      boxShadow: "none",
-      elevation: 0,
-    },
-    gaugeStrip: {
-      position: "absolute",
-      overflow: "hidden",
-    },
     ringCenter: {
       position: "absolute",
       alignItems: "center",
@@ -271,17 +218,6 @@ const createStyles = (colors: ColorPalette) =>
       textTransform: "uppercase",
       textAlign: "center",
     },
-    consumedLabel: {
-      fontSize: 13,
-      color: colors.text,
-      marginTop: 2,
-      fontWeight: "800",
-      fontFamily: fonts.mono,
-      fontVariant: ["tabular-nums"],
-      textTransform: "uppercase",
-      letterSpacing: 0.8,
-      textAlign: "center",
-    },
     goalLine: {
       fontSize: 12,
       color: colors.textMuted,
@@ -292,101 +228,5 @@ const createStyles = (colors: ColorPalette) =>
       textTransform: "uppercase",
       letterSpacing: 0.4,
       textAlign: "center",
-    },
-    remainingValue: {
-      fontSize: 26,
-      fontWeight: "800",
-      color: colors.text,
-      letterSpacing: 0.4,
-      fontFamily: fonts.mono,
-      fontVariant: ["tabular-nums"],
-      textTransform: "uppercase",
-      textAlign: "center",
-    },
-    remainingLabel: {
-      fontSize: 11,
-      color: colors.textMuted,
-      marginTop: 2,
-      fontWeight: "700",
-      fontFamily: fonts.mono,
-      fontVariant: ["tabular-nums"],
-      textTransform: "uppercase",
-      letterSpacing: 0.4,
-    },
-    statsRow: {
-      display: "none",
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "center",
-      gap: spacing.md,
-      marginTop: spacing.md,
-      borderRadius: radii.none,
-    },
-    statPill: {
-      flexDirection: "row",
-      alignItems: "baseline",
-      gap: 6,
-      borderWidth: 1,
-      paddingHorizontal: 10,
-      paddingVertical: 5,
-    },
-    legendRow: {
-      display: "none",
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "center",
-      gap: 8,
-      marginTop: 10,
-      flexWrap: "wrap",
-      paddingHorizontal: 8,
-    },
-    legendItem: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 4,
-    },
-    legendDot: {
-      width: 10,
-      height: 10,
-      borderWidth: 1,
-      borderColor: "rgba(0,0,0,0.25)",
-    },
-    legendLabel: {
-      fontSize: 10,
-      fontWeight: "700",
-      fontFamily: fonts.mono,
-      color: colors.textMuted,
-      letterSpacing: 0.6,
-    },
-    statValue: {
-      fontSize: 16,
-      fontWeight: "800",
-      color: colors.text,
-      fontFamily: fonts.mono,
-      fontVariant: ["tabular-nums"],
-      textTransform: "uppercase",
-      letterSpacing: 0.5,
-    },
-    statLabel: {
-      fontSize: 12,
-      color: colors.textMuted,
-      fontWeight: "700",
-      fontFamily: fonts.mono,
-      fontVariant: ["tabular-nums"],
-      textTransform: "uppercase",
-      letterSpacing: 0.8,
-    },
-    separator: {
-      fontSize: 18,
-      fontWeight: "700",
-      color: colors.textMuted,
-      fontFamily: fonts.mono,
-    },
-    dot: {
-      width: 4,
-      height: 4,
-      borderRadius: radii.none,
-      backgroundColor: colors.border,
-      borderWidth: 0,
     },
   })

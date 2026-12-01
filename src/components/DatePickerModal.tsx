@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { useTheme } from "@/hooks/useTheme"
 import { useLayout } from "@/hooks/useLayout"
 import { useThemedStyles } from "@/hooks/useThemedStyles"
-import { parseDateKey, toDateKey } from "@/utils/date"
+import { formatDisplayDate, parseDateKey, toDateKey } from "@/utils/date"
 import { spacing, fonts, type ColorPalette, borders, radii } from "@/theme"
 import { useEscapeToClose } from "@/hooks/useEscapeToClose"
 import { Fab } from "@/components/Fab"
@@ -43,6 +43,16 @@ export function DatePickerModal({ visible, dateKey, onSelect, onClose }: Props) 
   const todayPress = usePressedState()
   const selected = parseDateKey(dateKey)
   const [view, setView] = useState({ year: selected.getFullYear(), month: selected.getMonth() })
+  const [wasVisible, setWasVisible] = useState(visible)
+  // The picker stays mounted between opens. Jump back to the selected month
+  // on every open instead of leaving the user on the month they browsed last.
+  if (visible !== wasVisible) {
+    setWasVisible(visible)
+    if (visible) {
+      const next = parseDateKey(dateKey)
+      setView({ year: next.getFullYear(), month: next.getMonth() })
+    }
+  }
   const todayKey = toDateKey()
 
   const cells = useMemo(() => monthGrid(view.year, view.month), [view])
@@ -172,7 +182,7 @@ export function DatePickerModal({ visible, dateKey, onSelect, onClose }: Props) 
                     style={cellStyle ? { ...styles.cell, ...cellStyle } : styles.cell}
                     onPress={() => pick(day)}
                     accessibilityRole="button"
-                    accessibilityLabel={key}
+                    accessibilityLabel={formatDisplayDate(key)}
                     accessibilityState={{ selected: isSelected }}
                   >
                     <Text

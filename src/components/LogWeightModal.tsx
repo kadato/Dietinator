@@ -7,6 +7,7 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
+  TextInput,
   View,
 } from "react-native"
 import { Feather } from "@expo/vector-icons"
@@ -18,7 +19,6 @@ import { Fab } from "@/components/Fab"
 import { FabCluster } from "@/components/FabCluster"
 import { createModalShellStyles, MODAL_FAB_SPACE } from "@/components/modal-shell"
 import { useApp } from "@/context/AppContext"
-import { useToast } from "@/context/ToastContext"
 import { useThemedStyles } from "@/hooks/useThemedStyles"
 import { useTheme } from "@/hooks/useTheme"
 import { useLayout } from "@/hooks/useLayout"
@@ -26,6 +26,7 @@ import { useKeyboardHeight } from "@/hooks/useKeyboardVisible"
 import { usePressedState } from "@/hooks/usePressedState"
 import { formatDisplayDate, toDateKey } from "@/utils/date"
 import { getWeightEntryForDate, saveWeightEntry } from "@/db/weight"
+import { getErrorMessage } from "@/utils/error-message"
 import { isImperial, parseWeightInput } from "@/utils/units"
 import { spacing, fonts, type ColorPalette, borders, radii } from "@/theme"
 import { useEscapeToClose } from "@/hooks/useEscapeToClose"
@@ -49,7 +50,6 @@ function weightToDisplay(kg: number, units: string): string {
 export function LogWeightModal({ visible, initialDateKey, onClose, onSaved }: Props) {
   useEscapeToClose(visible, onClose)
   const { settings } = useApp()
-  const { showError, showWarning } = useToast()
   const styles = useThemedStyles(createStyles)
   const { colors } = useTheme()
   const shell = createModalShellStyles(colors)
@@ -59,23 +59,29 @@ export function LogWeightModal({ visible, initialDateKey, onClose, onSaved }: Pr
   const datePress = usePressedState()
   const [dateKey, setDateKey] = useState(initialDateKey ?? toDateKey())
   const [weightText, setWeightText] = useState("")
+  const [note, setNote] = useState("")
   const [pickerOpen, setPickerOpen] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
   // The stored weight loads asynchronously. Once the user types, that late
   // result must not overwrite the first digit they entered.
   const weightTouched = useRef(false)
+  const noteTouched = useRef(false)
 
   const [openSync, setOpenSync] = useState({ visible: false, key: initialDateKey ?? toDateKey() })
   if (visible !== openSync.visible) {
     setOpenSync({ visible, key: initialDateKey ?? toDateKey() })
     setDateKey(initialDateKey ?? toDateKey())
     setWeightText("")
+    setNote("")
+    setError(null)
   }
 
   // Every open or date change starts a fresh load. Typing before that load
   // resolves must win over the stored value.
   useEffect(() => {
     weightTouched.current = false
+    noteTouched.current = false
   }, [dateKey, visible])
 
   useEffect(() => {
@@ -84,11 +90,16 @@ export function LogWeightModal({ visible, initialDateKey, onClose, onSaved }: Pr
     void (async () => {
       try {
         const existing = await getWeightEntryForDate(dateKey)
-        if (!cancelled && !weightTouched.current) {
+        if (cancelled) return
+        if (!weightTouched.current) {
           setWeightText(existing ? weightToDisplay(existing.weight_kg, settings.units) : "")
+        }
+        if (!noteTouched.current) {
+          setNote(existing?.note ?? "")
         }
       } catch {
         if (!cancelled && !weightTouched.current) setWeightText("")
+        if (!cancelled && !noteTouched.current) setNote("")
       }
     })()
     return () => {
@@ -100,19 +111,17 @@ export function LogWeightModal({ visible, initialDateKey, onClose, onSaved }: Pr
     if (saving) return
     const weightKg = parseWeightInput(weightText, settings.units)
     if (weightKg === null) {
-      showWarning(
-        `Enter a valid weight in ${isImperial(settings.units) ? "pounds" : "kilograms"}.`,
-        "Missing weight",
-      )
+      setError(`Enter a valid weight in ${isImperial(settings.units) ? "pounds" : "kilograms"}.`)
       return
     }
+    setError(null)
     setSaving(true)
     try {
-      await saveWeightEntry({ date: dateKey, weightKg })
+      await saveWeightEntry({ date: dateKey, weightKg, note })
       onClose()
       onSaved?.()
     } catch (error) {
-      showError(error, "Could not save weight.")
+      setError(getErrorMessage(error, "Could not save weight."))
     } finally {
       setSaving(false)
     }
@@ -197,6 +206,7 @@ export function LogWeightModal({ visible, initialDateKey, onClose, onSaved }: Pr
               onChangeText={(text) => {
                 weightTouched.current = true
                 setWeightText(text)
+                setError(null)
               }}
               onSubmit={() => void handleSave()}
               step={isImperial(settings.units) ? 0.5 : 0.1}
@@ -207,6 +217,34 @@ export function LogWeightModal({ visible, initialDateKey, onClose, onSaved }: Pr
               style={{ flex: 1 }}
             />
           </Box>
+
+          <Text style={styles.label}>Note (optional)</Text>
+          <TextInput
+            value={note}
+            onChangeText={(text) => {
+              noteTouched.current = true
+              setNote(text)
+              setError(null)
+            }}
+            placeholder="Morning fasted, post-workout"
+            placeholderTextColor={colors.textMuted}
+            maxLength={120}
+            accessibilityLabel="Note (optional)"
+            style={styles.noteInput}
+          />
+
+          {error ? (
+            <Box
+              className="mt-2 flex-row items-center gap-1.5"
+              accessibilityLiveRegion="polite"
+              accessibilityRole="alert"
+            >
+              <Feather name="alert-circle" size={13} color={colors.danger} />
+              <Text size="xs" style={{ flex: 1, color: colors.danger, fontFamily: fonts.mono }}>
+                {error}
+              </Text>
+            </Box>
+          ) : null}
 
           {bmi !== null ? (
             <Box
@@ -262,7 +300,9 @@ export function LogWeightModal({ visible, initialDateKey, onClose, onSaved }: Pr
         dateKey={dateKey}
         onSelect={(key) => {
           setWeightText("")
+          setNote("")
           setDateKey(key)
+          setError(null)
         }}
         onClose={() => setPickerOpen(false)}
       />
@@ -340,6 +380,19 @@ const createStyles = (colors: ColorPalette) =>
       padding: spacing.md,
       borderWidth: borders.width,
       borderColor: colors.border,
+      elevation: 0,
+    },
+    noteInput: {
+      minHeight: 44,
+      backgroundColor: colors.surface,
+      borderRadius: radii.none,
+      borderWidth: borders.width,
+      borderColor: colors.border,
+      paddingHorizontal: spacing.md,
+      paddingVertical: 10,
+      color: colors.text,
+      fontFamily: fonts.mono,
+      fontSize: 14,
       elevation: 0,
     },
     pressed: {

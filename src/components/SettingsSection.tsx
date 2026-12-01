@@ -21,7 +21,7 @@ export function SettingsSection({ title, children }: Props) {
       >
         {title}
       </Text>
-      <Card variant="elevated" className="overflow-hidden rounded-2xl p-0">
+      <Card variant="elevated" className="overflow-hidden rounded-none p-0">
         {children}
       </Card>
     </Box>

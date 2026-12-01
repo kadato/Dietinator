@@ -304,7 +304,7 @@ export function CopyFromDateModal({
                     style={cellStyle ? { ...styles.cell, ...cellStyle } : styles.cell}
                     onPress={() => setSelected(key)}
                     accessibilityRole="button"
-                    accessibilityLabel={key}
+                    accessibilityLabel={formatDisplayDate(key)}
                     accessibilityState={{ selected: isSelected }}
                   >
                     <Text
@@ -427,7 +427,7 @@ export function CopyFromDateModal({
                               {mealSelectedKcal > 0 ? `${Math.round(mealSelectedKcal)} kcal` : ""}
                             </Text>
                           </Pressable>
-                          {list.slice(0, 6).map((e) => {
+                          {list.map((e) => {
                             const checked = selectedIds.has(e.id)
                             return (
                               <Pressable
@@ -464,9 +464,6 @@ export function CopyFromDateModal({
                               </Pressable>
                             )
                           })}
-                          {list.length > 6 ? (
-                            <Text style={styles.moreText}>+{list.length - 6} more</Text>
-                          ) : null}
                         </View>
                       )
                     })}
@@ -707,12 +704,6 @@ const createStyles = (colors: ColorPalette) =>
       fontFamily: fonts.mono,
       fontVariant: ["tabular-nums"],
     },
-    previewMetaSmall: {
-      fontSize: 11,
-      color: colors.textMuted,
-      fontFamily: fonts.mono,
-      fontVariant: ["tabular-nums"],
-    },
     selectAllRow: {
       flexDirection: "row",
       alignItems: "center",
@@ -826,37 +817,9 @@ const createStyles = (colors: ColorPalette) =>
       fontFamily: fonts.mono,
       fontVariant: ["tabular-nums"],
     },
-    moreText: {
-      fontSize: 11,
-      color: colors.textMuted,
-      fontFamily: fonts.mono,
-      textTransform: "uppercase",
-      letterSpacing: 0.04,
-      paddingLeft: 26,
-    },
     actions: {
       flexDirection: "row",
       gap: 8,
       marginTop: spacing.md,
-    },
-    legend: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 6,
-      marginTop: spacing.sm,
-      justifyContent: "center",
-    },
-    legendText: {
-      fontSize: 10,
-      color: colors.textMuted,
-      fontFamily: fonts.mono,
-      textTransform: "uppercase",
-      letterSpacing: 0.04,
-      marginRight: 8,
-    },
-    legendBox: {
-      width: 12,
-      height: 12,
-      borderWidth: borders.widthThin,
     },
   })

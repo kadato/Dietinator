@@ -361,49 +361,6 @@ const createStyles = (colors: ColorPalette) =>
       borderTopWidth: borders.width,
       borderTopColor: overlays.highlight,
     },
-    macroGrid: {
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "space-between",
-    },
-    macroCol: {
-      flex: 1,
-      alignItems: "flex-start",
-    },
-    macroLabelRow: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 4,
-      marginBottom: 2,
-    },
-    macroDot: {
-      width: 6,
-      height: 6,
-      borderRadius: radii.none,
-      backgroundColor: colors.border,
-    },
-    macroLabel: {
-      fontSize: 11,
-      color: colors.textMuted,
-      fontWeight: "700",
-      fontFamily: fonts.mono,
-      fontVariant: ["tabular-nums"],
-      textTransform: "uppercase",
-      letterSpacing: 0.4,
-    },
-    macroVal: {
-      fontSize: 14,
-      fontWeight: "700",
-      color: colors.text,
-      fontFamily: fonts.mono,
-      fontVariant: ["tabular-nums"],
-    },
-    macroPct: {
-      fontSize: 11,
-      fontWeight: "500",
-      color: colors.textMuted,
-      fontFamily: fonts.mono,
-    },
     microSection: {
       marginTop: 8,
       borderTopWidth: borders.width,
@@ -419,11 +376,6 @@ const createStyles = (colors: ColorPalette) =>
       borderColor: "transparent",
       borderRadius: radii.none,
       paddingHorizontal: 4,
-    },
-    expandTogglePressed: {
-      opacity: 0.7,
-      backgroundColor: colors.surfaceAlt,
-      borderColor: colors.border,
     },
     expandToggleText: {
       fontSize: 11,

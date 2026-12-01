@@ -13,13 +13,20 @@ import { useApp } from "@/context/AppContext"
 import { useToast } from "@/context/ToastContext"
 import { UpdateDialog } from "@/components/UpdateDialog"
 import {
+  fetchApkChecksum,
   fetchLatestRelease,
   getApkAsset,
+  getApkChecksumAsset,
   getCurrentVersion,
   isNewerThan,
   type GitHubRelease,
 } from "@/services/updates"
-import { installApk, downloadUpdateApk, supportsInAppInstall } from "@/services/install-update"
+import {
+  assertApkChecksum,
+  installApk,
+  downloadUpdateApk,
+  supportsInAppInstall,
+} from "@/services/install-update"
 
 type UpdateContextValue = {
   checking: boolean
@@ -116,6 +123,16 @@ export function UpdateProvider({ children }: { children: React.ReactNode }) {
       showWarning("This release has no Android APK attached.", "Download")
       return
     }
+    const checksumAsset = getApkChecksumAsset(release)
+    if (!checksumAsset?.downloadUrl) {
+      showError(
+        new Error(
+          "This release does not publish a checksum, so it was not installed. Download it from GitHub instead.",
+        ),
+        "Update",
+      )
+      return
+    }
 
     // Outside Android we cannot install the APK in-app, so open the browser.
     if (!supportsInAppInstall()) {
@@ -126,6 +143,9 @@ export function UpdateProvider({ children }: { children: React.ReactNode }) {
 
     setDownloading(true)
     setDownloadProgress(null)
+    // Fetch the published digest while the APK downloads. A failure is
+    // handled below, after the file is available to clean up.
+    const checksumPromise = fetchApkChecksum(checksumAsset).catch(() => null)
     let file: File
     try {
       file = await downloadUpdateApk(asset.downloadUrl, (progress) => {
@@ -139,10 +159,29 @@ export function UpdateProvider({ children }: { children: React.ReactNode }) {
       setDownloadProgress(null)
       return
     }
+
+    const checksum = await checksumPromise
+    try {
+      if (!checksum) {
+        throw new Error("Could not load the release checksum. The update was not installed.")
+      }
+      assertApkChecksum(file, checksum)
+    } catch (error) {
+      try {
+        file.delete()
+      } catch {
+        // Cache cleanup is best-effort. The digest already failed.
+      }
+      showError(error, "Could not verify the update.")
+      setDownloading(false)
+      setDownloadProgress(null)
+      return
+    }
+
     setDownloading(false)
     setDownloadProgress(null)
     setDialogOpen(false)
-    showInfo("Update downloaded. Confirm the install to finish.", "Update")
+    showInfo("Update verified. Confirm the install to finish.", "Update")
     installApk(file).catch((error) => showError(error, "Could not open the installer."))
   }, [release, showError, showInfo, showWarning])
 

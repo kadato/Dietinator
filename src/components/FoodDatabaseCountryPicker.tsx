@@ -171,9 +171,6 @@ const createStyles = (colors: ColorPalette) =>
       boxShadow: "none",
       elevation: 0,
     },
-    pressed: {
-      opacity: 0.7,
-    },
     closeIcon: { color: colors.text },
     hint: {
       fontSize: 11,

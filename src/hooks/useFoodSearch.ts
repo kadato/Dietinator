@@ -49,6 +49,7 @@ export function useFoodSearch<T = SearchFoodResult>(
   const [isPending, startTransition] = useTransition()
   const [nonce, setNonce] = useState(0)
   const requestRef = useRef(0)
+  const handledNonceRef = useRef(0)
 
   const refresh = useCallback(() => setNonce((n) => n + 1), [])
 
@@ -70,6 +71,10 @@ export function useFoodSearch<T = SearchFoodResult>(
     const requestId = ++requestRef.current
     let cancelled = false
     const trimmed = debounced.trim()
+    // `refresh()` bumps the nonce. Bypass the in-memory remote cache for that
+    // run so focus and retry actually refetch instead of replaying old rows.
+    const forceRemote = nonce !== handledNonceRef.current
+    handledNonceRef.current = nonce
 
     if (!trimmed) {
       if (!emptyQuery) return
@@ -101,7 +106,7 @@ export function useFoodSearch<T = SearchFoodResult>(
         // query is specific enough to be worth a remote round trip.
         if (trimmed.length < MIN_REMOTE_QUERY_LENGTH) return
         const cacheKey = trimmed.toLowerCase()
-        const previousRemote = getCachedRemote(cacheKey)
+        const previousRemote = forceRemote ? undefined : getCachedRemote(cacheKey)
         if (previousRemote) {
           if (requestId !== requestRef.current || cancelled) return
           startTransition(() => setFoods(mergeFoodResults(cached, previousRemote, trimmed) as T[]))

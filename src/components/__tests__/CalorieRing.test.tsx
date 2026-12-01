@@ -1,52 +1,24 @@
-import React from "react"
-import { render } from "@testing-library/react-native"
-import { CalorieRing } from "@/components/CalorieRing"
-import { useTheme } from "@/hooks/useTheme"
+import { createSwipeGesture } from "@/components/CalorieRing"
 
-jest.mock("@/hooks/useTheme", () => ({
-  useTheme: jest.fn(),
-}))
+jest.mock("@/hooks/useTheme", () => ({ useTheme: jest.fn() }))
 
-const mockUseTheme = useTheme as jest.MockedFunction<typeof useTheme>
+type TestGesture = {
+  config: { runOnJS: boolean }
+  handlers: {
+    onEnd: (event: { translationX: number; translationY: number }) => void
+  }
+}
+
+function gestureFor(onSwipeLeft: () => void, onSwipeRight: () => void): TestGesture {
+  return createSwipeGesture(onSwipeLeft, onSwipeRight) as unknown as TestGesture
+}
 
 describe("CalorieRing swipe gesture", () => {
-  beforeEach(() => {
-    mockUseTheme.mockReturnValue({
-      colors: {
-        primary: "#10b981",
-        breakfast: "#3b82f6",
-        lunch: "#f59e0b",
-        dinner: "#ef4444",
-        snack: "#8b5cf6",
-        text: "#ffffff",
-        textMuted: "#9ca3af",
-        border: "#374151",
-        danger: "#ef4444",
-        success: "#10b981",
-      } as any,
-      colorScheme: "dark",
-      isDark: true,
-    })
-  })
-
-  it("configures gesture with runOnJS(true) and triggers navigation on swipe", async () => {
+  it("configures the gesture with runOnJS(true) and triggers navigation on swipe", () => {
     const onSwipeLeft = jest.fn()
     const onSwipeRight = jest.fn()
+    const gesture = gestureFor(onSwipeLeft, onSwipeRight)
 
-    const screen = await render(
-      <CalorieRing
-        consumed={1500}
-        goal={2000}
-        onSwipeLeft={onSwipeLeft}
-        onSwipeRight={onSwipeRight}
-      />,
-    )
-
-    const ringWrap = screen.getByHintText("Swipes left or right to change the selected day")
-    const detectorElement = ringWrap.parent?.props.children[0]
-    const gesture = detectorElement?.props?.gesture
-
-    expect(gesture).toBeDefined()
     expect(gesture.config.runOnJS).toBe(true)
 
     // Trigger onEnd with left swipe (dx = -50, dy = 0)
@@ -59,22 +31,10 @@ describe("CalorieRing swipe gesture", () => {
     expect(onSwipeRight).toHaveBeenCalledTimes(1)
   })
 
-  it("does not trigger swipe callbacks on small or vertical gestures", async () => {
+  it("does not trigger swipe callbacks on small or vertical gestures", () => {
     const onSwipeLeft = jest.fn()
     const onSwipeRight = jest.fn()
-
-    const screen = await render(
-      <CalorieRing
-        consumed={1500}
-        goal={2000}
-        onSwipeLeft={onSwipeLeft}
-        onSwipeRight={onSwipeRight}
-      />,
-    )
-
-    const ringWrap = screen.getByHintText("Swipes left or right to change the selected day")
-    const detectorElement = ringWrap.parent?.props.children[0]
-    const gesture = detectorElement?.props?.gesture
+    const gesture = gestureFor(onSwipeLeft, onSwipeRight)
 
     // Small swipe below threshold
     gesture.handlers.onEnd({ translationX: -10, translationY: 0 })

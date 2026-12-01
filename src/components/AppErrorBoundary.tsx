@@ -128,9 +128,6 @@ const createStyles = (colors: ColorPalette) =>
       boxShadow: "none",
       elevation: 0,
     },
-    buttonPressed: {
-      opacity: 0.85,
-    },
     buttonText: {
       color: colors.onPrimary,
       fontSize: 14,

@@ -231,14 +231,6 @@ export function TrendChart({
       accessibilityRole="image"
       style={{ width: "100%", height }}
     >
-      {onPointPress ? (
-        <Pressable
-          style={StyleSheet.absoluteFill}
-          onPress={handlePress}
-          accessibilityRole="button"
-          accessibilityLabel="Inspect chart point"
-        />
-      ) : null}
       {width > 0 && chartData.length > 0 && geometry ? (
         <Svg width={width} height={height}>
           {geometry.gridValues.map((value) => {
@@ -359,6 +351,18 @@ export function TrendChart({
           <Text style={styles.emptyText}>No data for this range.</Text>
         </View>
       )}
+      {/* Rendered after the SVG: react-native-svg's root returns itself from
+          hitTest, so a Pressable painted underneath never received taps on iOS.
+          The transparent layer sits on top now and takes the touch. */}
+      {onPointPress ? (
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          onPress={handlePress}
+          accessible={false}
+          accessibilityRole="button"
+          accessibilityLabel="Inspect chart point"
+        />
+      ) : null}
     </View>
   )
 }

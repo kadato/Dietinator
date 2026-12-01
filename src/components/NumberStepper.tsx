@@ -119,9 +119,12 @@ export function NumberStepper({
         onChangeText("")
         return
       }
-      onChangeText(parsed < min ? String(min) : sanitized)
+      // Do not clamp here. Clamping on every keystroke turns the first digit
+      // of "2000" into the minimum (500), so typing a goal is impossible.
+      // The step buttons enforce `min`. Forms validate the final value.
+      onChangeText(sanitized)
     },
-    [min, onChangeText],
+    [onChangeText],
   )
 
   const repeatTimer = useRef<ReturnType<typeof setInterval> | null>(null)

@@ -17,7 +17,6 @@ type Props = {
   accentColor: string
   onEdit: (entryId: string) => void
   onDelete: (entryId: string) => void
-  onUpdateAmount?: (entryId: string, amount: number) => Promise<void>
 }
 
 export const DiaryEntryRow = memo(function DiaryEntryRow({
@@ -36,10 +35,11 @@ export const DiaryEntryRow = memo(function DiaryEntryRow({
     <View style={styles.row}>
       <View
         style={styles.main}
-        accessibilityRole="button"
+        accessible
         // Accessible name: the exact visible row text (2.5.3 label-in-name),
         // then the macro breakdown as data for assistive tech summaries.
-        accessibilityLabel={`${entry.food_name} ${amountLabel.trim()} ${Math.round(entry.kcal)} kcal, ${formatNumber(entry.protein)}g ${formatNumber(entry.carbs)}g ${formatNumber(entry.fat)}g`}
+        // Static element: the edit and delete keys below are the actions.
+        accessibilityLabel={`${entry.food_name} ${amountLabel.trim()} ${Math.round(entry.kcal)} kcal, ${formatNumber(entry.protein)}g ${formatNumber(entry.carbs)}g ${formatNumber(entry.fat)}g${entry.note ? `. Note: ${entry.note}` : ""}`}
       >
         <View
           style={[styles.iconWrap, { backgroundColor: accentColor, borderColor: colors.border }]}
@@ -53,6 +53,11 @@ export const DiaryEntryRow = memo(function DiaryEntryRow({
         <View style={styles.info}>
           <Text style={styles.name}>{entry.food_name}</Text>
           <Text style={styles.amountLabel}>{amountLabel.trim()}</Text>
+          {entry.note ? (
+            <Text style={styles.note} numberOfLines={2}>
+              {entry.note}
+            </Text>
+          ) : null}
         </View>
         <View style={styles.kcalBlock}>
           <Text style={[styles.kcalValue, { color: accentColor }]}>{Math.round(entry.kcal)}</Text>
@@ -147,14 +152,6 @@ const createStyles = (colors: ColorPalette) =>
       fontFamily: fonts.mono,
       letterSpacing: 0,
     },
-    macroRow: {
-      flexDirection: "row",
-      alignItems: "center",
-      flexWrap: "wrap",
-      columnGap: 4,
-      rowGap: 4,
-      marginTop: 2,
-    },
     amountLabel: {
       fontSize: 13,
       color: colors.textMuted,
@@ -162,36 +159,12 @@ const createStyles = (colors: ColorPalette) =>
       fontVariant: ["tabular-nums"],
       letterSpacing: 0.2,
     },
-    macroDot: {
+    note: {
       fontSize: 12,
+      lineHeight: 16,
       color: colors.textMuted,
       fontFamily: fonts.mono,
-    },
-    miniChip: {
-      paddingHorizontal: 6,
-      paddingVertical: 4,
-      borderRadius: radii.none,
-      borderWidth: borders.width,
-      borderColor: colors.border,
-      minHeight: 28,
-      alignItems: "center",
-      justifyContent: "center",
-    },
-    miniChipText: {
-      fontSize: 12,
-      fontWeight: "700",
-      fontFamily: fonts.mono,
-      fontVariant: ["tabular-nums"],
-      textTransform: "uppercase",
-      letterSpacing: 0.4,
-    },
-    macroPill: {
-      fontSize: 12,
-      color: colors.textMuted,
-      fontFamily: fonts.mono,
-      fontVariant: ["tabular-nums"],
-      textTransform: "uppercase",
-      letterSpacing: 0.4,
+      fontStyle: "italic",
     },
     kcalBlock: {
       alignItems: "flex-end",

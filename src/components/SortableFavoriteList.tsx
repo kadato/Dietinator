@@ -159,8 +159,7 @@ function SortableItem({
           <View
             style={styles.dragHandle}
             hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-            accessibilityRole="button"
-            accessibilityLabel={`Drag handle for ${item.name}`}
+            accessible={false}
           >
             <Feather name="menu" size={18} color={colors.textMuted} />
           </View>

@@ -91,6 +91,11 @@ export function Fab({
       : hovered
         ? styles.pressedStill
         : styles.idle
+  const interactionStyle = disabled
+    ? styles.disabled
+    : pressed || hovered
+      ? pressedStyle
+      : styles.idle
   const shape =
     size === "sm"
       ? label
@@ -121,7 +126,7 @@ export function Fab({
           borderWidth: borders.width,
           borderColor: tone === "surface" ? colors.border : bg,
         },
-        pressed ? pressedStyle : styles.idle,
+        interactionStyle,
       ]}
     >
       <FabGlyph IconComponent={IconComponent} icon={icon} size={iconSize} color={fg} />

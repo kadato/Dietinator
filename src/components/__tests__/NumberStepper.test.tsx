@@ -109,4 +109,24 @@ describe("NumberStepper", () => {
     expect(onChangeText).toHaveBeenLastCalledWith("7")
     expect(input.props.selection).toBeUndefined()
   })
+
+  it("does not clamp typed text to min", async () => {
+    const onChangeText = jest.fn()
+    const screen = await render(
+      <NumberStepper
+        value="0"
+        min={500}
+        step={50}
+        onChangeText={onChangeText}
+        accessibilityLabel="Calories"
+      />,
+    )
+
+    const input = screen.getByLabelText("Calories")
+    await act(async () => {
+      fireEvent.changeText(input, "2")
+    })
+    // Typing the first digit of 2000 must not be replaced by the minimum.
+    expect(onChangeText).toHaveBeenLastCalledWith("2")
+  })
 })

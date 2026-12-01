@@ -489,15 +489,6 @@ const createStyles = (colors: ColorPalette) =>
       textTransform: "uppercase",
       letterSpacing: 0.4,
     },
-    cardSubtitle: {
-      fontSize: 11,
-      color: colors.textMuted,
-      marginTop: 2,
-      fontFamily: fonts.mono,
-      fontVariant: ["tabular-nums"],
-      textTransform: "uppercase",
-      letterSpacing: 0.4,
-    },
     calorieHero: {
       backgroundColor: `${colors.primary}14`,
       borderRadius: radii.none,
@@ -540,14 +531,6 @@ const createStyles = (colors: ColorPalette) =>
       fontFamily: fonts.mono,
       fontVariant: ["tabular-nums"],
       textTransform: "uppercase",
-    },
-    heroSub: {
-      fontSize: 12,
-      fontWeight: "600",
-      color: colors.textMuted,
-      fontFamily: fonts.mono,
-      fontVariant: ["tabular-nums"],
-      marginTop: 2,
     },
     calorieBadge: {
       paddingHorizontal: 10,
@@ -604,12 +587,6 @@ const createStyles = (colors: ColorPalette) =>
       flexDirection: "row",
       alignItems: "center",
       gap: 5,
-    },
-    dot: {
-      width: 6,
-      height: 6,
-      borderRadius: radii.none,
-      borderWidth: borders.widthThin,
     },
     iconBox: {
       width: 24,
@@ -703,9 +680,6 @@ const createStyles = (colors: ColorPalette) =>
       alignItems: "center",
       paddingVertical: spacing.xs,
       borderRadius: radii.none,
-    },
-    accordionPressed: {
-      opacity: 0.7,
     },
     accordionLeft: {
       flexDirection: "row",

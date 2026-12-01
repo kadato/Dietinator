@@ -17,8 +17,6 @@ import { Text } from "@ui/text"
 type Props = {
   food: SearchFoodResult
   onPress: () => void
-  onToggleFavorite?: () => void
-  isFavorite?: boolean
   subtitle?: string
   amount?: number
   /** Instant-add without the dialog. Adds a "+" button on the row. */
@@ -27,8 +25,6 @@ type Props = {
   quickAdding?: boolean
   /** Accent for the icon and quick-add; defaults to the theme primary. */
   accentColor?: string
-  /** Show the kcal amount inline on the right (log-meal row style). */
-  showKcal?: boolean
   /**
    * `icon` (default): outline add-circle button. `pill`: filled round button
    * with the accent color, the log-meal quick-log affordance.
@@ -45,14 +41,11 @@ type Props = {
 export const FoodListItem = memo(function FoodListItem({
   food,
   onPress,
-  onToggleFavorite,
-  isFavorite,
   subtitle,
   amount,
   onQuickAdd,
   quickAdding,
   accentColor,
-  showKcal,
   quickAddVariant = "icon",
   isReordering = false,
   onMoveUp,
@@ -109,9 +102,7 @@ export const FoodListItem = memo(function FoodListItem({
   const prefix = food.producer?.trim() ? `${food.producer.trim()}, ` : ""
 
   // Accessible name: the exact visible row text (2.5.3 label-in-name), then
-  // the calorie figure as data. When showKcal renders "{kcal} kcal" on the
-  // right it is already part of the visible text, so it joins with a space;
-  // otherwise it is appended after a comma as extra context.
+  // the calorie figure as data after a comma.
   const macroText = `${formatNumber(nutrients.protein)}g ${formatNumber(nutrients.carbs)}g ${formatNumber(nutrients.fat)}g`
   const kcalText = `${Math.round(nutrients.kcal)} kcal`
   const rowText = subtitle
@@ -131,7 +122,7 @@ export const FoodListItem = memo(function FoodListItem({
         className="min-w-0 flex-1 flex-row items-center active:opacity-80"
         onPress={onPress}
         accessibilityRole="button"
-        accessibilityLabel={showKcal ? `${rowText} ${kcalText}` : `${rowText}, ${kcalText}`}
+        accessibilityLabel={`${rowText}, ${kcalText}`}
       >
         <Box
           className="mr-3 h-10 w-10 shrink-0 items-center justify-center rounded-none"
@@ -220,21 +211,6 @@ export const FoodListItem = memo(function FoodListItem({
             </View>
           )}
         </Box>
-        {showKcal ? (
-          <Text
-            size="sm"
-            className="ml-2 shrink-0 text-sm font-semibold"
-            style={{
-              color: colors.textMuted,
-              fontFamily: fonts.mono,
-              fontVariant: ["tabular-nums"],
-              textTransform: "uppercase",
-              letterSpacing: 0.4,
-            }}
-          >
-            {Math.round(nutrients.kcal)} kcal
-          </Text>
-        ) : null}
       </Pressable>
       {isReordering ? (
         <Box className="ml-2 flex-row items-center gap-1.5">
@@ -372,26 +348,6 @@ export const FoodListItem = memo(function FoodListItem({
             )}
           </Pressable>
         )
-      ) : null}
-      {!isReordering && onToggleFavorite ? (
-        <Pressable
-          onPress={onToggleFavorite}
-          hitSlop={12}
-          className="p-1 pl-2"
-          style={{
-            borderWidth: borders.width,
-            borderColor: "transparent",
-            borderRadius: radii.none,
-            backgroundColor: "transparent",
-            boxShadow: "none",
-            elevation: 0,
-          }}
-          accessibilityRole="button"
-          accessibilityLabel={isFavorite ? "Remove from favorites" : "Add to favorites"}
-          accessibilityState={{ selected: Boolean(isFavorite) }}
-        >
-          <Feather name="star" size={22} color={isFavorite ? colors.warning : colors.textMuted} />
-        </Pressable>
       ) : !isReordering && !onQuickAdd ? (
         <Feather name="chevron-right" size={18} color={colors.textMuted} />
       ) : null}

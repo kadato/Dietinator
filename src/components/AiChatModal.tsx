@@ -14,6 +14,7 @@ import { useTheme } from "@/hooks/useTheme"
 import { useLayout } from "@/hooks/useLayout"
 import { usePressedState } from "@/hooks/usePressedState"
 import { withAlpha } from "@/utils/color"
+import { confirmAction } from "@/utils/confirm"
 import { AI_PRESETS, presetPrompt, type AiPreset } from "@/services/ai/presets"
 import type { PendingConfirmation } from "@/services/ai/assistant"
 import { Box } from "@ui/box"
@@ -78,12 +79,23 @@ function AiChatModalContent() {
 
   const runPreset = useCallback(
     (preset: AiPreset) => {
-      if (busy) return
+      if (busy || !configured) return
       setDraft("")
       void send(presetPrompt(preset))
     },
-    [busy, send],
+    [busy, configured, send],
   )
+
+  const handleClearHistory = useCallback(() => {
+    confirmAction({
+      title: "Clear conversation?",
+      message: "This will remove all messages in the AI chat history.",
+      confirmLabel: "Clear",
+      onConfirm: () => {
+        void clear()
+      },
+    })
+  }, [clear])
 
   const emptyState = (
     <Box className="items-center px-5 pb-24 pt-8">
@@ -133,8 +145,10 @@ function AiChatModalContent() {
             <Pressable
               key={preset.id}
               onPress={() => runPreset(preset)}
+              disabled={!configured}
               accessibilityRole="button"
               accessibilityLabel={`Preset: ${preset.title}`}
+              accessibilityState={{ disabled: !configured }}
               className="rounded-none border p-3 active:opacity-80"
               style={{
                 borderWidth: borders.width,
@@ -143,6 +157,7 @@ function AiChatModalContent() {
                 backgroundColor: colors.surface,
                 boxShadow: "none",
                 elevation: 0,
+                opacity: configured ? 1 : 0.55,
                 // Web calc() widths never resolve on native and overflow
                 // 320px phones. One column when compact, two otherwise.
                 flexGrow: 1,
@@ -404,7 +419,7 @@ function AiChatModalContent() {
           </Box>
           <Box className="ml-2 flex-row items-center gap-1">
             <Pressable
-              onPress={() => void clear()}
+              onPress={handleClearHistory}
               hitSlop={8}
               onPressIn={headerPress.onPressIn}
               onPressOut={headerPress.onPressOut}

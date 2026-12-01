@@ -7,7 +7,16 @@ import React, {
   useRef,
   useState,
 } from "react"
-import { Animated, PanResponder, Platform, Pressable, StyleSheet, Text, View } from "react-native"
+import {
+  AccessibilityInfo,
+  Animated,
+  PanResponder,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native"
 import type { TextStyle } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { Feather } from "@expo/vector-icons"
@@ -275,6 +284,10 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   const showToast = useCallback((options: ToastOptions) => {
     toastIdRef.current += 1
     setToast({ ...options, id: toastIdRef.current })
+    // The toast is visual-only otherwise. Announce the same text so VoiceOver
+    // and TalkBack users get the success, warning or error.
+    const announcement = [options.title, options.message].filter(Boolean).join(". ")
+    if (announcement) AccessibilityInfo.announceForAccessibility(announcement)
   }, [])
 
   const showSuccess = useCallback(
@@ -306,11 +319,13 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     undoIdRef.current += 1
     setToast({ id: undoIdRef.current, type: "success", message })
     setUndo({ id: undoIdRef.current, message, onUndo })
+    AccessibilityInfo.announceForAccessibility(`${message} Undo available.`)
   }, [])
 
   const showUndoFab = useCallback((message: string, onUndo: () => void) => {
     undoIdRef.current += 1
     setUndo({ id: undoIdRef.current, message, onUndo })
+    AccessibilityInfo.announceForAccessibility(`${message} Undo available.`)
   }, [])
 
   const value = useMemo(

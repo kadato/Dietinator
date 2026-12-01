@@ -266,10 +266,4 @@ const createStyles = (colors: ColorPalette) =>
       textTransform: "uppercase",
       letterSpacing: 0.04,
     },
-    optionId: {
-      fontSize: 10,
-      color: colors.textMuted,
-      fontFamily: fonts.mono,
-      letterSpacing: 0.03,
-    },
   })
