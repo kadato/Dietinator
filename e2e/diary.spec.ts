@@ -37,11 +37,21 @@ test.describe("diary flows (offline, local-first)", () => {
     await page.getByLabel("Food name").fill("Homemade soup")
     await page.getByRole("textbox", { name: "Calories" }).fill("250")
     await page.getByLabel("Protein (g)").fill("12")
+    await page.getByLabel("Entry note").fill("Birthday lunch")
     await page.getByRole("button", { name: /Add.*to diary/ }).click()
 
-    // Expand the lunch card to reveal the new entry.
+    // Expand the lunch card to reveal the new entry and its note.
     await page.getByRole("button", { name: /Lunch\s*\d/i }).click()
     await expect(page.getByText("Homemade soup", { exact: true })).toBeVisible()
+    await expect(page.getByText("Birthday lunch", { exact: true })).toBeVisible()
+
+    // Edit the note through the entry editor.
+    await page.getByRole("button", { name: "Edit Homemade soup" }).click()
+    const noteField = page.getByLabel("Entry note")
+    await expect(noteField).toHaveValue("Birthday lunch")
+    await noteField.fill("Changed my mind")
+    await page.getByRole("button", { name: /Update entry/ }).click()
+    await expect(page.getByText("Changed my mind", { exact: true })).toBeVisible()
   })
 
   test("delete asks for confirmation and removes the entry", async ({ page }) => {
@@ -77,7 +87,7 @@ test.describe("diary flows (offline, local-first)", () => {
     await expect(row).toHaveCount(0, { timeout: 15_000 })
   })
 
-  test("date navigation: next day works and the calendar jumps back to today", async ({ page }) => {
+  test("date navigation: next day works and returns to today", async ({ page }) => {
     await bootAuthenticated(page)
     const dateHeader = page.getByRole("button", { name: "Open calendar" })
     await expect(dateHeader.getByText(/^Today/)).toBeVisible()
@@ -85,7 +95,15 @@ test.describe("diary flows (offline, local-first)", () => {
     await page.getByRole("button", { name: "Next day" }).click()
     await expect(dateHeader.getByText(/^Today/)).toBeHidden()
 
-    // Open the calendar and jump back.
+    // The header offers a direct way back once the day moves.
+    const backToToday = page.getByRole("button", { name: "Back to today" })
+    await expect(backToToday).toBeVisible()
+    await backToToday.click()
+    await expect(dateHeader.getByText(/^Today/)).toBeVisible()
+    await expect(backToToday).toBeHidden()
+
+    // The calendar still jumps back too.
+    await page.getByRole("button", { name: "Next day" }).click()
     await page.getByRole("button", { name: "Open calendar" }).click()
     const todayButton = page.getByRole("button", { name: "Go to today" })
     await expect(todayButton).toBeVisible()
@@ -93,6 +111,26 @@ test.describe("diary flows (offline, local-first)", () => {
     await expect(
       page.getByRole("button", { name: "Open calendar" }).getByText(/^Today/),
     ).toBeVisible()
+  })
+
+  test("empty diary copies yesterday in one tap", async ({ page }) => {
+    await bootAuthenticated(page)
+
+    await openCreateOptions(page, "Snacks")
+    await page.getByRole("button", { name: "Quick Add" }).click()
+    await page.getByRole("textbox", { name: "Calories" }).fill("320")
+    await page.getByRole("button", { name: /Add.*to diary/ }).click()
+    await expect(page.getByRole("button", { name: /Snacks\s*320/i })).toBeVisible({
+      timeout: 15_000,
+    })
+
+    // Tomorrow is empty, so the empty state offers a one-tap copy of today.
+    await page.getByRole("button", { name: "Next day" }).click()
+    await page.getByRole("button", { name: "Copy yesterday's entries" }).click()
+    await expect(page.getByRole("button", { name: /Snacks\s*320/i })).toBeVisible({
+      timeout: 15_000,
+    })
+    await expect(page.getByRole("button", { name: "Copy yesterday's entries" })).toBeHidden()
   })
 
   test("meals and calories can be recorded for tomorrow, not today", async ({ page }) => {

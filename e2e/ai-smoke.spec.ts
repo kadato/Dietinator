@@ -1,23 +1,22 @@
 import { expect, test, bootAuthenticated } from "./helpers"
 
 test.describe("AI assistant + FABs (offline)", () => {
-  test("AI nav tab appears when enabled in Settings", async ({ page }) => {
+  test("AI nav tab is always visible and unlocks after setup", async ({ page }) => {
     await bootAuthenticated(page)
 
-    // The AI tab is hidden until the assistant is enabled in Settings.
-    await expect(page.getByRole("tab", { name: "AI" })).toBeHidden()
+    // The AI tab is visible before setup, and the screen explains how to set it up.
+    const aiTab = page.getByRole("tab", { name: "AI" })
+    await expect(aiTab).toBeVisible()
+    await aiTab.click()
+    await expect(page.getByText("Dietinator AI", { exact: true })).toBeVisible()
+    await expect(page.getByText("AI Assistant needs setup")).toBeVisible()
 
-    await page.getByRole("tab", { name: /Settings/ }).click()
-    await page.getByRole("button", { name: "AI and Account" }).click()
+    // Setup jumps straight to the AI section in Settings. Enable the assistant there.
+    await page.getByRole("button", { name: "Open AI settings" }).click()
     await page.getByRole("switch", { name: "Enable AI assistant" }).click()
 
-    // Now the AI tab is visible in navigation.
-    await expect(page.getByRole("tab", { name: "AI" })).toBeVisible()
-
+    // Back on the AI tab the chat is ready with suggestion chips.
     await page.getByRole("tab", { name: "AI" }).click()
-    await expect(page.getByText("Dietinator AI", { exact: true })).toBeVisible()
-
-    // Assistant is enabled → the chat is ready with suggestion chips.
     await expect(page.getByText("How can I help you eat well?")).toBeVisible()
     await expect(page.getByRole("button", { name: "Preset: Daily review" })).toBeVisible()
 

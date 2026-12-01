@@ -107,7 +107,7 @@ test.describe("ui rework geometry checks", () => {
     await page.setViewportSize({ width: 1280, height: 800 })
     await bootAuthenticated(page)
 
-    // Enable the assistant so the AI tab appears with a live composer.
+    // Enable the assistant so the AI screen shows a live composer.
     await openSettingsSection(page, "AI and Account settings")
     await page.getByRole("switch", { name: "Enable AI assistant" }).click()
     await page.getByRole("tab", { name: "AI" }).click()
