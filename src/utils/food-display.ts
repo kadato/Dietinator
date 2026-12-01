@@ -1,4 +1,4 @@
-import type { FoodServing, SearchFoodResult } from "@/types"
+import type { FoodNutrients, FoodServing, SearchFoodResult } from "@/types"
 import {
   isPerGramNutrients,
   nutrientsForAmount,
@@ -54,6 +54,54 @@ export function withBaseServingOption(servings: FoodServing[], baseUnit: string)
     serving_quantity: 100,
   }
   return [...servings, base]
+}
+
+/** Stable key for a serving option, used for chip selection and dedupe. */
+export function servingOptionKey(serving: FoodServing): string {
+  return `${serving.serving}-${serving.amount}`
+}
+
+/**
+ * Servings to offer for a food: every known preset, the 100 g/ml baseline,
+ * and the current serving when it is a legacy snapshot that is not in the
+ * list. Duplicates with the same name and amount are dropped.
+ */
+export function servingOptionsFor(
+  servings: FoodServing[] | undefined,
+  baseUnit: string,
+  current: FoodServing,
+): FoodServing[] {
+  const options = withBaseServingOption(servings?.length ? [...servings] : [], baseUnit)
+  const seen = new Set<string>()
+  const unique = options.filter((option) => {
+    const key = servingOptionKey(option)
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+  if (!seen.has(servingOptionKey(current))) unique.unshift(current)
+  return unique
+}
+
+/**
+ * Pick one serving option while keeping the stored nutrient reference intact.
+ * `serving_quantity` always stays the amount of base units the stored
+ * nutrients refer to, so a later amount change still scales from the same
+ * base values. Picking "2 each" on a per-piece product must double, not
+ * match, the base energy.
+ */
+export function resolveServingOption(
+  nutrients: FoodNutrients,
+  current: Pick<FoodServing, "amount" | "serving_quantity"> & { serving?: string },
+  baseUnit: string,
+  option: FoodServing,
+): FoodServing {
+  const ref = resolveNutrientsRefAmount(nutrients, current, baseUnit || "g")
+  return {
+    serving: option.serving,
+    amount: option.amount,
+    serving_quantity: ref,
+  }
 }
 
 export function formatServingOption(serving: FoodServing, baseUnit: string): string {

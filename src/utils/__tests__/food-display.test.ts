@@ -6,6 +6,9 @@ import {
   formatServingLabel,
   formatServingOption,
   formatUsageAmountLine,
+  resolveServingOption,
+  servingOptionKey,
+  servingOptionsFor,
   withBaseServingOption,
 } from "../food-display"
 import type { FoodServing } from "@/types"
@@ -218,5 +221,51 @@ describe("withBaseServingOption", () => {
   it("ignores countable base units", () => {
     const countable = [serving({ serving: "each", amount: 1, serving_quantity: 1 })]
     expect(withBaseServingOption(countable, "stück")).toBe(countable)
+  })
+})
+
+describe("servingOptionsFor", () => {
+  it("adds the baseline and drops duplicate name and amount pairs", () => {
+    const current = serving({ serving: "whole.regular", amount: 150, serving_quantity: 100 })
+    const options = servingOptionsFor(
+      [current, { ...current }, serving({ serving: "each", amount: 60, serving_quantity: 100 })],
+      "g",
+      current,
+    )
+    expect(options.map(servingOptionKey)).toEqual(["whole.regular-150", "each-60", "100 g-100"])
+  })
+
+  it("keeps a legacy current serving that is not in the list", () => {
+    const current = serving({ serving: "1 medium", amount: 118, serving_quantity: 100 })
+    const options = servingOptionsFor([], "g", current)
+    expect(options.map(servingOptionKey)).toEqual(["1 medium-118", "100 g-100"])
+  })
+})
+
+describe("resolveServingOption", () => {
+  const nutrients = { kcal: 200, protein: 10, carbs: 20, fat: 5 }
+
+  it("keeps the nutrient reference when a named portion is picked", () => {
+    const resolved = resolveServingOption(
+      nutrients,
+      serving({ serving: "100 g", amount: 100, serving_quantity: 100 }),
+      "g",
+      serving({ serving: "whole.regular", amount: 150, serving_quantity: 150 }),
+    )
+    expect(resolved).toEqual({
+      serving: "whole.regular",
+      amount: 150,
+      serving_quantity: 100,
+    })
+  })
+
+  it("keeps a per-piece reference for countable units", () => {
+    const resolved = resolveServingOption(
+      { kcal: 70, protein: 6, carbs: 0, fat: 5 },
+      serving({ serving: "each", amount: 1, serving_quantity: 1 }),
+      "stück",
+      serving({ serving: "each", amount: 1, serving_quantity: 1 }),
+    )
+    expect(resolved.serving_quantity).toBe(1)
   })
 })
