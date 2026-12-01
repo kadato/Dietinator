@@ -275,15 +275,13 @@ export default function TodayScreen() {
   // count when the queue changes instead of polling it.
   useEffect(() => subscribeToSyncQueue(() => void refreshPendingSync()), [refreshPendingSync])
 
+  // `keyboardVisible` only feeds the web arrow-key guard below. Subscribing on
+  // native re-rendered the whole diary on every keyboard toggle for a state
+  // nothing there reads.
   useEffect(() => {
-    const showSub = Keyboard.addListener(
-      Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow",
-      () => setKeyboardVisible(true),
-    )
-    const hideSub = Keyboard.addListener(
-      Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide",
-      () => setKeyboardVisible(false),
-    )
+    if (Platform.OS !== "web") return
+    const showSub = Keyboard.addListener("keyboardDidShow", () => setKeyboardVisible(true))
+    const hideSub = Keyboard.addListener("keyboardDidHide", () => setKeyboardVisible(false))
     return () => {
       showSub.remove()
       hideSub.remove()
