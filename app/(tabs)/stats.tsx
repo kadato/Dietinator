@@ -135,7 +135,7 @@ function ComparisonTile({ icon, label, value, detail, accent }: ComparisonTilePr
       >
         {value}
       </Text>
-      <Text size="2xs" numberOfLines={1} className="font-mono" style={{ color: colors.textMuted }}>
+      <Text size="2xs" numberOfLines={2} className="font-mono" style={{ color: colors.textMuted }}>
         {detail}
       </Text>
     </Box>
@@ -808,7 +808,7 @@ export default function StatsScreen() {
                     </Text>
                     <Text
                       size="xs"
-                      numberOfLines={1}
+                      numberOfLines={2}
                       className="font-tabular"
                       style={{ color: colors.textMuted }}
                     >
@@ -934,7 +934,7 @@ export default function StatsScreen() {
                       <Text
                         size="xs"
                         bold
-                        numberOfLines={1}
+                        numberOfLines={2}
                         className="flex-1"
                         style={{ color: colors.text }}
                       >
@@ -996,7 +996,7 @@ export default function StatsScreen() {
                     <Feather name="clock" size={12} color={colors.textMuted} />
                     <Text
                       size="2xs"
-                      numberOfLines={1}
+                      numberOfLines={2}
                       className="flex-1 font-mono"
                       style={{ color: colors.textMuted }}
                     >
@@ -1073,7 +1073,7 @@ export default function StatsScreen() {
                 ) : null}
 
                 {weightChartData.length > 0 ? (
-                  <Box className="mt-3 flex-row gap-2">
+                  <Box className="mt-3 flex-row flex-wrap gap-2">
                     <Button
                       size="sm"
                       className="min-w-[140px] flex-1"
@@ -1087,7 +1087,7 @@ export default function StatsScreen() {
                         size="sm"
                         variant="outline"
                         action="secondary"
-                        className="w-20"
+                        className="shrink-0"
                         onPress={onDeleteLatest}
                         accessibilityLabel="Delete latest weight"
                       >
@@ -1118,7 +1118,7 @@ export default function StatsScreen() {
                       </Text>
                       <Text
                         size="xs"
-                        numberOfLines={1}
+                        numberOfLines={2}
                         className="font-tabular"
                         style={{ color: colors.textMuted }}
                       >
@@ -1198,7 +1198,7 @@ export default function StatsScreen() {
                       {avgMacros ? (
                         <Text
                           size="xs"
-                          numberOfLines={1}
+                          numberOfLines={2}
                           className="font-tabular"
                           style={{ color: colors.textMuted }}
                         >
@@ -1369,7 +1369,7 @@ export default function StatsScreen() {
                     </Text>
                     <Text
                       size="xs"
-                      numberOfLines={1}
+                      numberOfLines={2}
                       className="font-tabular"
                       style={{ color: colors.textMuted }}
                     >
