@@ -129,4 +129,100 @@ describe("NumberStepper", () => {
     // Typing the first digit of 2000 must not be replaced by the minimum.
     expect(onChangeText).toHaveBeenLastCalledWith("2")
   })
+
+  it("validates numeric input without clearing on leading or duplicate dots", async () => {
+    const onChangeText = jest.fn()
+    const screen = await render(
+      <NumberStepper value="1.5" onChangeText={onChangeText} accessibilityLabel="Amount" />,
+    )
+    const input = screen.getByLabelText("Amount")
+
+    await act(async () => {
+      fireEvent.changeText(input, "1.5.")
+    })
+    expect(onChangeText).not.toHaveBeenCalled()
+
+    await act(async () => {
+      fireEvent.changeText(input, "12a")
+    })
+    expect(onChangeText).not.toHaveBeenCalled()
+
+    await act(async () => {
+      fireEvent.changeText(input, ".")
+    })
+    expect(onChangeText).toHaveBeenCalledWith(".")
+  })
+
+  it("allows clearing when restoreOnEmpty is false and restores when true", async () => {
+    const onClearable = jest.fn()
+    const s1 = await render(
+      <NumberStepper value="25" onChangeText={onClearable} accessibilityLabel="Protein" />,
+    )
+    const input1 = s1.getByLabelText("Protein")
+    await act(async () => {
+      fireEvent(input1, "focus")
+    })
+    await s1.rerender(
+      <NumberStepper value="" onChangeText={onClearable} accessibilityLabel="Protein" />,
+    )
+    await act(async () => {
+      fireEvent(input1, "blur")
+    })
+    expect(onClearable).not.toHaveBeenCalled()
+
+    const onRequired = jest.fn()
+    const s2 = await render(
+      <NumberStepper
+        value="25"
+        onChangeText={onRequired}
+        restoreOnEmpty
+        accessibilityLabel="Amount"
+      />,
+    )
+    const input2 = s2.getByLabelText("Amount")
+    await act(async () => {
+      fireEvent(input2, "focus")
+    })
+    await s2.rerender(
+      <NumberStepper
+        value=""
+        onChangeText={onRequired}
+        restoreOnEmpty
+        accessibilityLabel="Amount"
+      />,
+    )
+    await act(async () => {
+      fireEvent(input2, "blur")
+    })
+    expect(onRequired).toHaveBeenCalledWith("25")
+  })
+
+  it("includes the field accessibilityLabel in the plus and minus labels and stops repeat at min", async () => {
+    jest.useFakeTimers()
+    try {
+      const onChangeText = jest.fn()
+      const screen = await render(
+        <NumberStepper
+          value="2"
+          min={0}
+          step={1}
+          onChangeText={onChangeText}
+          accessibilityLabel="Calories"
+        />,
+      )
+      const minus = screen.getByLabelText("Decrease Calories")
+      expect(screen.getByLabelText("Increase Calories")).toBeTruthy()
+
+      await act(async () => {
+        fireEvent(minus, "longPress")
+      })
+      await act(async () => {
+        jest.advanceTimersByTime(500)
+      })
+      expect(onChangeText).toHaveBeenCalledTimes(2)
+      expect(onChangeText.mock.calls.map((c) => c[0])).toEqual(["1", "0"])
+    } finally {
+      jest.useRealTimers()
+    }
+  })
 })

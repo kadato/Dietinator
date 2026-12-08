@@ -23,7 +23,6 @@ import {
   useNavigation,
   useRouter,
 } from "expo-router"
-import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { Feather, MaterialCommunityIcons } from "@expo/vector-icons"
 import { useApp } from "@/context/AppContext"
 import { useToast } from "@/context/ToastContext"
@@ -50,8 +49,6 @@ import {
 import { fetchAvailableModels, testProviderConnection } from "@/services/ai/openai-client"
 import type { AiProviderId, AiProviderSettings, AppSettings } from "@/types"
 import { PageContainer } from "@/components/PageContainer"
-import { Fab } from "@/components/Fab"
-import { FabCluster } from "@/components/FabCluster"
 import { SettingsSection } from "@/components/SettingsSection"
 import { NumberStepper } from "@/components/NumberStepper"
 import { FoodDatabaseCountryPicker } from "@/components/FoodDatabaseCountryPicker"
@@ -59,7 +56,6 @@ import { ThemePicker } from "@/components/ThemePicker"
 import { SegmentedControl } from "@/components/SegmentedControl"
 import { getTheme } from "@/theme/themes"
 import { useLayout } from "@/hooks/useLayout"
-import { useKeyboardVisible } from "@/hooks/useKeyboardVisible"
 import {
   getFoodDatabaseCountryLabel,
   resolveFoodDatabaseCountry,
@@ -212,6 +208,7 @@ function GoalInput({
   error,
   accent,
   mci,
+  restoreOnEmpty = false,
 }: {
   /** Feather glyph name, or an MCI name when `mci` is set. */
   icon: IconName | (string & {})
@@ -229,6 +226,7 @@ function GoalInput({
   accent?: string
   /** Render the glyph from MaterialCommunityIcons instead of Feather. */
   mci?: boolean
+  restoreOnEmpty?: boolean
 }) {
   const { colors } = useTheme()
   const tint = accent ?? colors.primary
@@ -264,6 +262,7 @@ function GoalInput({
         decimals={decimals}
         min={min}
         unit={unit}
+        restoreOnEmpty={restoreOnEmpty}
         style={{ flex: 1 }}
         accessibilityLabel={`${label} in ${unit}`}
       />
@@ -302,7 +301,7 @@ function MacroGoalSubtitle({
     },
   ]
   return (
-    <View className="mt-0.5 flex-row items-center gap-3">
+    <View className="mt-0.5 flex-row flex-wrap items-center gap-x-3 gap-y-1">
       {items.map((item) => (
         <View key={item.icon} className="flex-row items-center gap-1">
           <Feather name={item.icon} size={11} color={item.color} />
@@ -320,36 +319,45 @@ const SETTINGS_SECTIONS = [
     id: "goals",
     label: "Goals and Nutrition",
     icon: "flag" as const,
-    getSubtitle: (s: AppSettings) =>
-      `${Math.round(s.calorie_goal)} kcal · ${Math.round(s.protein_goal)}g P · ${Math.round(s.carbs_goal)}g C · ${Math.round(s.fat_goal)}g F`,
+    getSubtitleParts: (s: AppSettings) => [
+      `${Math.round(s.calorie_goal)} kcal`,
+      `${Math.round(s.protein_goal)}g P`,
+      `${Math.round(s.carbs_goal)}g C`,
+      `${Math.round(s.fat_goal)}g F`,
+    ],
   },
   {
     id: "device",
     label: "Device and Preferences",
     icon: "sliders" as const,
-    getSubtitle: (s: AppSettings, country: string) => {
+    getSubtitleParts: (s: AppSettings, country: string) => {
       const pref = s.theme_preference ?? "system"
       const label = pref === "system" ? "System" : (getTheme(pref)?.label ?? pref)
-      return `Database: ${getFoodDatabaseCountryLabel(country)} · ${s.units === "imperial" ? "Imperial" : "Metric"} · Theme: ${label}`
+      return [
+        `Database: ${getFoodDatabaseCountryLabel(country)}`,
+        s.units === "imperial" ? "Imperial" : "Metric",
+        `Theme: ${label}`,
+      ]
     },
   },
   {
     id: "data",
     label: "Data and Sync",
     icon: "folder" as const,
-    getSubtitle: (s: AppSettings) =>
-      s.yazio_sync_enabled === 1
-        ? "Local and YAZIO sync · Export and backup"
-        : "Local only · Export and backup",
+    getSubtitleParts: (s: AppSettings) => [
+      s.yazio_sync_enabled === 1 ? "Local and YAZIO sync" : "Local only",
+      "Export and backup",
+    ],
   },
   {
     id: "account",
     label: "AI and Account",
     icon: "cpu" as const,
-    getSubtitle: (s: AppSettings) =>
-      s.ai_enabled === 1
-        ? `AI active (${s.ai_provider}) · Agent API · Sign out`
-        : `AI disabled · Agent API · Sign out`,
+    getSubtitleParts: (s: AppSettings) => [
+      s.ai_enabled === 1 ? `AI active (${s.ai_provider})` : "AI disabled",
+      "Agent API",
+      "Sign out",
+    ],
   },
 ] as const
 
@@ -379,7 +387,7 @@ function GoalsSettings({
   const [waterGoal, setWaterGoal] = useState(goalWaterText(settings.water_goal_ml, units))
   const [heightCm, setHeightCm] = useState(goalHeightText(settings.height_cm, units))
   const [targetWeight, setTargetWeight] = useState(goalWeightText(settings.target_weight_kg, units))
-  const [goalError, setGoalError] = useState<string | null>(null)
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
 
   const goalsKey = `${Math.round(settings.calorie_goal)}|${Math.round(settings.protein_goal)}|${Math.round(settings.carbs_goal)}|${Math.round(settings.fat_goal)}|${Math.round(settings.water_goal_ml)}|${settings.height_cm}|${settings.target_weight_kg}|${units}`
   const [syncedGoalsKey, setSyncedGoalsKey] = useState(goalsKey)
@@ -405,44 +413,47 @@ function GoalsSettings({
       height_cm: Math.round(heightToCm(Number(heightCm), units) * 10) / 10,
       target_weight_kg: Math.round(weightToKg(Number(targetWeight), units) * 10) / 10,
     }
-    if (
-      !values.calorie_goal ||
-      values.calorie_goal <= 0 ||
-      !values.protein_goal ||
-      values.protein_goal <= 0 ||
-      !values.carbs_goal ||
-      values.carbs_goal <= 0 ||
-      !values.fat_goal ||
-      values.fat_goal <= 0
-    ) {
-      setGoalError("Calories, protein, carbs and fat must be positive numbers.")
-      return
+    const nextErrors: Record<string, string> = {}
+    if (!values.calorie_goal || values.calorie_goal <= 0) {
+      nextErrors.calories = "Enter a positive number."
+    } else if (values.calorie_goal < 500) {
+      nextErrors.calories = "Minimum 500 kcal."
+    }
+    if (!values.protein_goal || values.protein_goal <= 0) {
+      nextErrors.protein = "Enter a positive number."
+    } else if (values.protein_goal < 10) {
+      nextErrors.protein = "Minimum 10 g."
+    }
+    if (!values.carbs_goal || values.carbs_goal <= 0) {
+      nextErrors.carbs = "Enter a positive number."
+    } else if (values.carbs_goal < 10) {
+      nextErrors.carbs = "Minimum 10 g."
+    }
+    if (!values.fat_goal || values.fat_goal <= 0) {
+      nextErrors.fat = "Enter a positive number."
+    } else if (values.fat_goal < 5) {
+      nextErrors.fat = "Minimum 5 g."
+    }
+    if (!Number.isFinite(values.water_goal_ml) || values.water_goal_ml < 0) {
+      nextErrors.water = "Enter 0 or more."
     }
     if (
-      values.calorie_goal < 500 ||
-      values.protein_goal < 10 ||
-      values.carbs_goal < 10 ||
-      values.fat_goal < 5
-    ) {
-      // The steppers stop at these minimums. Typed values must be checked on
-      // save because the input no longer clamps while the user is typing.
-      setGoalError("Minimums: 500 kcal, 10 g protein, 10 g carbs, 5 g fat.")
-      return
-    }
-    if (
-      values.water_goal_ml < 0 ||
+      !Number.isFinite(values.height_cm) ||
       values.height_cm < 0 ||
-      values.target_weight_kg < 0 ||
       (values.height_cm > 0 && values.height_cm < 60)
     ) {
-      setGoalError(
-        imperial
-          ? "Height must be at least 24 in; water and weight can be 0 to disable."
-          : "Height must be at least 60 cm; water and weight can be 0 to disable.",
-      )
+      nextErrors.height = imperial
+        ? "Enter at least 24 in, or 0 to disable."
+        : "Enter at least 60 cm, or 0 to disable."
+    }
+    if (!Number.isFinite(values.target_weight_kg) || values.target_weight_kg < 0) {
+      nextErrors.weight = "Enter 0 or more."
+    }
+    if (Object.keys(nextErrors).length > 0) {
+      setFieldErrors(nextErrors)
       return
     }
-    setGoalError(null)
+    setFieldErrors({})
     setSaving(true)
     try {
       await updateSettings(values)
@@ -489,19 +500,7 @@ function GoalsSettings({
     onDirtyChange?.(isDirty)
   }, [isDirty, onDirtyChange])
 
-  const fieldErrors: Record<string, string> = {}
-  if (goalError) {
-    if (goalError.includes("Calories, protein") || goalError.startsWith("Minimums:")) {
-      fieldErrors.calories = goalError
-      fieldErrors.protein = goalError
-      fieldErrors.carbs = goalError
-      fieldErrors.fat = goalError
-    } else if (goalError.includes("Height")) {
-      fieldErrors.height = goalError
-      fieldErrors.water = goalError
-      fieldErrors.weight = goalError
-    }
-  }
+  const hasFieldErrors = Object.keys(fieldErrors).length > 0
 
   return (
     <>
@@ -516,6 +515,7 @@ function GoalsSettings({
           step={50}
           min={500}
           unit="kcal"
+          restoreOnEmpty
           error={fieldErrors.calories}
         />
         <GoalInput
@@ -528,6 +528,7 @@ function GoalsSettings({
           step={5}
           min={10}
           unit="g"
+          restoreOnEmpty
           error={fieldErrors.protein}
         />
         <GoalInput
@@ -540,6 +541,7 @@ function GoalsSettings({
           step={5}
           min={10}
           unit="g"
+          restoreOnEmpty
           error={fieldErrors.carbs}
         />
         <GoalInput
@@ -552,6 +554,7 @@ function GoalsSettings({
           step={5}
           min={5}
           unit="g"
+          restoreOnEmpty
           last
           error={fieldErrors.fat}
         />
@@ -652,7 +655,7 @@ function GoalsSettings({
           last
           error={fieldErrors.weight}
         />
-        {isDirty || goalError ? (
+        {isDirty || hasFieldErrors ? (
           <View
             className="gap-2 border-t border-outline-100 p-4"
             style={{
@@ -661,9 +664,9 @@ function GoalsSettings({
               borderTopColor: colors.border,
             }}
           >
-            {goalError ? (
+            {hasFieldErrors ? (
               <Text size="sm" bold className="mb-1" style={{ color: colors.danger }}>
-                {goalError}
+                Fix the highlighted fields above.
               </Text>
             ) : null}
             <Button
@@ -1360,7 +1363,6 @@ export default function SettingsScreen() {
   const { settings, authenticated } = useApp()
   const { colors } = useTheme()
   const { isWide, isLarge } = useLayout()
-  const insets = useSafeAreaInsets()
   const scrollRef = useRef<ScrollView>(null)
   const [profileCountry, setProfileCountry] = useState<string | null>(null)
   const [activeSection, setActiveSection] = useState<SettingsSectionId | null>(null)
@@ -1379,35 +1381,23 @@ export default function SettingsScreen() {
   const navigation = useNavigation() as unknown as TabPressNavigation
   const searchParams = useLocalSearchParams<{ section?: string }>()
   const sectionParam = (routeParam(searchParams.section) ?? null) as SettingsSectionId | null
+  const validParam =
+    sectionParam && SETTINGS_SECTIONS.some((s) => s.id === sectionParam) ? sectionParam : null
   const effectiveSectionId =
-    isWide && activeSection === null ? SETTINGS_SECTIONS[0].id : activeSection
+    activeSection ?? validParam ?? (isWide ? SETTINGS_SECTIONS[0].id : null)
 
   useEffect(() => {
-    if (
-      sectionParam &&
-      SETTINGS_SECTIONS.some((s) => s.id === sectionParam) &&
-      sectionParam !== activeSection
-    ) {
+    if (validParam && validParam !== activeSection) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- deep link sync
-      setActiveSection(sectionParam)
+      setActiveSection(validParam)
       scrollRef.current?.scrollTo({ y: 0, animated: false })
-    } else if (!sectionParam && activeSection !== null) {
+    } else if (!validParam && activeSection !== null) {
       // Tab press clears the query param so we must clear the local drilldown state
       // too - otherwise the old section survives tab switches because the screen
-      // stays mounted. On wide the next effect will re-select the first tab.
+      // stays mounted.
       setActiveSection(null)
     }
-  }, [sectionParam, activeSection])
-
-  // On wide, default to the first tab instead of the hub cards
-  useEffect(() => {
-    if (isWide && activeSection === null && !sectionParam) {
-      const first = SETTINGS_SECTIONS[0].id
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- wide default
-      setActiveSection(first)
-      router.setParams({ section: first } as never)
-    }
-  }, [isWide, activeSection, sectionParam, router])
+  }, [validParam, activeSection])
 
   const openSection = useCallback(
     (id: SettingsSectionId) => {
@@ -1587,157 +1577,87 @@ export default function SettingsScreen() {
                 </Text>
               </Box>
 
-              {isWide ? (
-                <View
-                  style={
-                    {
-                      display: "grid",
-                      gridTemplateColumns: isLarge
-                        ? "repeat(3, minmax(0, 1fr))"
-                        : "repeat(2, minmax(0, 1fr))",
-                      gap: isLarge ? 20 : 16,
-                    } as never
-                  }
-                >
-                  {SETTINGS_SECTIONS.map((section) => {
-                    const isActive = effectiveSectionId === section.id
-                    return (
-                      <Pressable
-                        key={section.id}
-                        onPress={() => openSection(section.id)}
-                        accessibilityRole="button"
-                        hitSlop={12}
+              <Card
+                variant="elevated"
+                className="overflow-hidden rounded-none border p-0"
+                style={{
+                  borderWidth: borders.width,
+                  borderColor: colors.border,
+                  borderRadius: radii.none,
+                  boxShadow: "none",
+                  elevation: 0,
+                }}
+              >
+                {SETTINGS_SECTIONS.map((section, index) => {
+                  const isLast = index === SETTINGS_SECTIONS.length - 1
+                  return (
+                    <Pressable
+                      key={section.id}
+                      onPress={() => openSection(section.id)}
+                      className={`flex-row items-center gap-3.5 px-4 py-4 active:bg-background-100 ${
+                        !isLast ? "border-b border-outline-100" : ""
+                      }`}
+                      accessibilityRole="button"
+                      hitSlop={12}
+                    >
+                      <Box
+                        className="h-11 w-11 shrink-0 items-center justify-center rounded-none border bg-primary-500/10"
                         style={{
                           borderWidth: borders.width,
-                          borderColor: isActive ? colors.primary : colors.border,
-                          backgroundColor: isActive ? `${colors.primary}10` : colors.surface,
-                          padding: 16,
-                          gap: 12,
-                          minHeight: 120,
-                          flexDirection: "column",
-                          alignItems: "flex-start",
-                          justifyContent: "space-between",
+                          borderColor: colors.border,
+                          borderRadius: radii.none,
                         }}
                       >
-                        <Box
-                          className="h-11 w-11 shrink-0 items-center justify-center rounded-none border"
-                          style={{
-                            borderWidth: borders.width,
-                            borderColor: colors.border,
-                            backgroundColor: isActive ? colors.primary : `${colors.primary}12`,
-                          }}
-                        >
-                          <Feather
-                            name={section.icon}
-                            size={22}
-                            color={isActive ? colors.onPrimary : colors.primary}
-                          />
-                        </Box>
-                        <Box className="w-full min-w-0">
-                          <Text size="md" bold className="" style={{ color: colors.text }}>
-                            {section.label}
-                          </Text>
-                          {section.id === "goals" ? (
-                            <MacroGoalSubtitle settings={settings} colors={colors} />
-                          ) : (
-                            <Text
-                              size="xs"
-                              numberOfLines={2}
-                              className="mt-1"
-                              style={{ color: colors.textMuted }}
-                            >
-                              {section.getSubtitle(settings, effectiveCountry)}
-                            </Text>
-                          )}
-                        </Box>
-                        <Box className="flex-row items-center gap-1">
-                          <Text
-                            size="xs"
-                            bold
-                            style={{
-                              color: colors.primary,
-                              fontFamily: fonts.mono,
-                              textTransform: "uppercase",
-                              letterSpacing: 0.06,
-                            }}
-                          >
-                            Open
-                          </Text>
-                          <Feather name="arrow-right" size={12} color={colors.primary} />
-                        </Box>
-                      </Pressable>
-                    )
-                  })}
-                </View>
-              ) : (
-                <Card
-                  variant="elevated"
-                  className="overflow-hidden rounded-none border p-0"
-                  style={{
-                    borderWidth: borders.width,
-                    borderColor: colors.border,
-                    borderRadius: radii.none,
-                    boxShadow: "none",
-                    elevation: 0,
-                  }}
-                >
-                  {SETTINGS_SECTIONS.map((section, index) => {
-                    const isLast = index === SETTINGS_SECTIONS.length - 1
-                    return (
-                      <Pressable
-                        key={section.id}
-                        onPress={() => openSection(section.id)}
-                        className={`flex-row items-center gap-3.5 px-4 py-4 active:bg-background-100 ${
-                          !isLast ? "border-b border-outline-100" : ""
-                        }`}
-                        accessibilityRole="button"
-                        hitSlop={12}
-                      >
-                        <Box
-                          className="h-11 w-11 shrink-0 items-center justify-center rounded-none border bg-primary-500/10"
-                          style={{
-                            borderWidth: borders.width,
-                            borderColor: colors.border,
-                            borderRadius: radii.none,
-                          }}
-                        >
-                          <Feather name={section.icon} size={22} color={colors.primary} />
-                        </Box>
-                        <Box className="min-w-0 flex-1">
-                          <Text size="md" bold className="" style={{ color: colors.text }}>
-                            {section.label}
-                          </Text>
-                          {section.id === "goals" ? (
-                            <MacroGoalSubtitle settings={settings} colors={colors} />
-                          ) : (
-                            <Text
-                              size="xs"
-                              numberOfLines={2}
-                              className="mt-0.5"
-                              style={{ color: colors.textMuted }}
-                            >
-                              {section.getSubtitle(settings, effectiveCountry)}
-                            </Text>
-                          )}
-                        </Box>
-                        <Feather name="chevron-right" size={18} color={colors.textMuted} />
-                      </Pressable>
-                    )
-                  })}
-                </Card>
-              )}
+                        <Feather name={section.icon} size={22} color={colors.primary} />
+                      </Box>
+                      <Box className="min-w-0 flex-1">
+                        <Text size="md" bold className="" style={{ color: colors.text }}>
+                          {section.label}
+                        </Text>
+                        {section.id === "goals" ? (
+                          <MacroGoalSubtitle settings={settings} colors={colors} />
+                        ) : (
+                          <Box className="mt-0.5 flex-row flex-wrap items-baseline gap-x-3 gap-y-0.5">
+                            {section.getSubtitleParts(settings, effectiveCountry).map((part) => (
+                              <Text key={part} size="xs" style={{ color: colors.textMuted }}>
+                                {part}
+                              </Text>
+                            ))}
+                          </Box>
+                        )}
+                      </Box>
+                      <Feather name="chevron-right" size={18} color={colors.textMuted} />
+                    </Pressable>
+                  )
+                })}
+              </Card>
             </>
           ) : (
             /* ========================================================== */
             /* 2. SECTION DRILLDOWN VIEW                                  */
             /* ========================================================== */
             <>
-              {/* The bottom-left FAB and the system gesture handle back navigation.
-                  The title row keeps no back button. */}
-              <Box className="mb-2 flex-row items-center pt-1">
+              <Box className="mb-3 flex-row items-center gap-3 pt-1">
+                {!isWide ? (
+                  <Pressable
+                    onPress={backToHub}
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    accessibilityLabel="Back to all settings"
+                    className="h-11 w-11 shrink-0 items-center justify-center rounded-none border active:opacity-80"
+                    style={{
+                      borderWidth: borders.width,
+                      borderColor: colors.border,
+                      backgroundColor: colors.surface,
+                    }}
+                  >
+                    <Feather name="arrow-left" size={20} color={colors.text} />
+                  </Pressable>
+                ) : null}
                 <Text
                   size="2xl"
                   bold
+                  className="min-w-0 flex-1"
                   style={{
                     color: colors.textOnBackground,
                     fontFamily: fonts.mono,
@@ -1829,10 +1749,6 @@ export default function SettingsScreen() {
           )}
         </PageContainer>
       </ScrollView>
-
-      {effectiveSectionId !== null && !isWide ? (
-        <SettingsBackFab onPress={backToHub} bottomOffset={insets.bottom + 20} />
-      ) : null}
     </KeyboardAvoidingView>
   )
 }
@@ -1905,7 +1821,7 @@ const DeviceSettings = memo(function DeviceSettings({
             const pref = settings.theme_preference ?? "system"
             if (pref === "system") return "Follow your device setting"
             const def = getTheme(pref)
-            return def ? `${def.label} · ${def.group}` : pref
+            return def ? `${def.label} (${def.group})` : pref
           })()}
           last
           stackOnNarrow
@@ -2019,6 +1935,8 @@ const DataSettings = memo(function DataSettings() {
   const { showSuccess, showError, showWarning } = useToast()
   const { colors } = useTheme()
   const [pendingSync, setPendingSync] = useState<number | null>(null)
+  const [syncing, setSyncing] = useState(false)
+  const [importing, setImporting] = useState(false)
 
   const refreshPendingSync = useCallback(async () => {
     try {
@@ -2129,28 +2047,55 @@ const DataSettings = memo(function DataSettings() {
                 : colors.textMuted,
             }}
           />
-          <Text
-            size="xs"
-            bold
-            className="flex-1 uppercase tracking-widest"
-            style={{
-              fontFamily: fonts.mono,
-              letterSpacing: 0.08,
-              color: authenticated
+          {authenticated && settings.yazio_sync_enabled === 1 && pendingSync && pendingSync > 0 ? (
+            <Box className="flex-1 flex-row flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+              <Text
+                size="xs"
+                bold
+                className="uppercase tracking-widest"
+                style={{
+                  fontFamily: fonts.mono,
+                  letterSpacing: 0.08,
+                  color: colors.primary,
+                }}
+              >
+                Sync on
+              </Text>
+              <Text
+                size="xs"
+                bold
+                className="uppercase tracking-widest"
+                style={{
+                  fontFamily: fonts.mono,
+                  letterSpacing: 0.08,
+                  color: colors.warning,
+                }}
+              >
+                {`${pendingSync} waiting`}
+              </Text>
+            </Box>
+          ) : (
+            <Text
+              size="xs"
+              bold
+              className="flex-1 uppercase tracking-widest"
+              style={{
+                fontFamily: fonts.mono,
+                letterSpacing: 0.08,
+                color: authenticated
+                  ? settings.yazio_sync_enabled === 1
+                    ? colors.primary
+                    : colors.warning
+                  : colors.textMuted,
+              }}
+            >
+              {authenticated
                 ? settings.yazio_sync_enabled === 1
-                  ? colors.primary
-                  : colors.warning
-                : colors.textMuted,
-            }}
-          >
-            {authenticated
-              ? settings.yazio_sync_enabled === 1
-                ? pendingSync && pendingSync > 0
-                  ? `Sync on · ${pendingSync} waiting`
-                  : "Sync on"
-                : "Sync paused"
-              : "Sync off"}
-          </Text>
+                  ? "Sync on"
+                  : "Sync paused"
+                : "Sync off"}
+            </Text>
+          )}
         </View>
 
         <SettingsRow
@@ -2175,10 +2120,12 @@ const DataSettings = memo(function DataSettings() {
         <View className="gap-2.5 p-4">
           <Pressable
             onPress={async () => {
+              if (syncing) return
               if (settings.yazio_sync_enabled !== 1) {
                 showWarning("Turn on Automatic Cloud Sync first.", "Sync is off")
                 return
               }
+              setSyncing(true)
               try {
                 const count = await syncPendingEntries()
                 await refreshPendingSync()
@@ -2192,19 +2139,28 @@ const DataSettings = memo(function DataSettings() {
                 )
               } catch (error) {
                 showError(error, "Could not sync entries to YAZIO.")
+              } finally {
+                setSyncing(false)
               }
             }}
+            disabled={syncing}
+            accessibilityState={{ disabled: syncing }}
             className="flex-row items-center justify-center gap-2 rounded-none border px-4 py-3 active:opacity-80"
             style={{
               backgroundColor: `${colors.primary}18`,
               borderColor: colors.primary,
               borderWidth: borders.width,
               borderRadius: radii.none,
+              opacity: syncing ? 0.6 : 1,
             }}
             accessibilityRole="button"
             accessibilityLabel="Sync pending entries now"
           >
-            <Feather name="upload-cloud" size={16} color={colors.primary} />
+            {syncing ? (
+              <ActivityIndicator size="small" color={colors.primary} />
+            ) : (
+              <Feather name="upload-cloud" size={16} color={colors.primary} />
+            )}
             <Text
               size="xs"
               bold
@@ -2215,12 +2171,14 @@ const DataSettings = memo(function DataSettings() {
                 letterSpacing: 0.08,
               }}
             >
-              Sync now
+              {syncing ? "Syncing..." : "Sync now"}
             </Text>
           </Pressable>
 
           <Pressable
             onPress={async () => {
+              if (importing) return
+              setImporting(true)
               try {
                 const { imported, skipped, failed, error } = await importFromYazio(toDateKey())
                 await refreshSettings()
@@ -2249,19 +2207,28 @@ const DataSettings = memo(function DataSettings() {
                 }
               } catch (error) {
                 showError(error, "Could not import from YAZIO.")
+              } finally {
+                setImporting(false)
               }
             }}
+            disabled={importing}
+            accessibilityState={{ disabled: importing }}
             className="flex-row items-center justify-center gap-2 rounded-none border px-4 py-3 active:opacity-80"
             style={{
               backgroundColor: `${colors.lunch}18`,
               borderColor: colors.lunch,
               borderWidth: borders.width,
               borderRadius: radii.none,
+              opacity: importing ? 0.6 : 1,
             }}
             accessibilityRole="button"
             accessibilityLabel="Import today from YAZIO"
           >
-            <Feather name="download-cloud" size={16} color={colors.lunch} />
+            {importing ? (
+              <ActivityIndicator size="small" color={colors.lunch} />
+            ) : (
+              <Feather name="download-cloud" size={16} color={colors.lunch} />
+            )}
             <Text
               size="xs"
               bold
@@ -2272,7 +2239,7 @@ const DataSettings = memo(function DataSettings() {
                 letterSpacing: 0.08,
               }}
             >
-              Import today
+              {importing ? "Importing..." : "Import today"}
             </Text>
           </Pressable>
         </View>
@@ -2401,39 +2368,7 @@ const AccountSettings = memo(function AccountSettings({
           }}
         />
         {settings.ai_enabled === 1 ? (
-          <>
-            <AiSettingsForm settings={settings} onDirtyChange={onDirtyChange} />
-            <View className="border-t border-outline-100 p-4">
-              <Text size="xs" className="" style={{ color: colors.textMuted }}>
-                Config below.
-              </Text>
-              <Pressable
-                onPress={() => router.push("/(tabs)/ai")}
-                className="mt-3 flex-row items-center justify-center gap-2 rounded-none border px-4 py-3 active:opacity-80"
-                style={{
-                  backgroundColor: `${colors.primary}14`,
-                  borderColor: colors.primary,
-                  borderWidth: borders.width,
-                }}
-                accessibilityRole="button"
-                accessibilityLabel="Open AI chat"
-              >
-                <Feather name="message-square" size={16} color={colors.primary} />
-                <Text
-                  size="xs"
-                  bold
-                  style={{
-                    color: colors.primary,
-                    fontFamily: fonts.mono,
-                    textTransform: "uppercase",
-                    letterSpacing: 0.06,
-                  }}
-                >
-                  Open AI Chat
-                </Text>
-              </Pressable>
-            </View>
-          </>
+          <AiSettingsForm settings={settings} onDirtyChange={onDirtyChange} />
         ) : null}
       </SettingsSection>
 
@@ -2521,26 +2456,6 @@ const AccountSettings = memo(function AccountSettings({
     </>
   )
 })
-
-/** Back to the hub, hidden while the keyboard covers the bottom edge. */
-function SettingsBackFab({ onPress, bottomOffset }: { onPress: () => void; bottomOffset: number }) {
-  const isKeyboardVisible = useKeyboardVisible()
-  if (isKeyboardVisible) return null
-  return (
-    <FabCluster
-      bottomOffset={bottomOffset}
-      insetX={16}
-      left={
-        <Fab
-          icon="arrow-left"
-          tone="surface"
-          onPress={onPress}
-          accessibilityLabel="Back to all settings"
-        />
-      }
-    />
-  )
-}
 
 function getMcpOrigin(): string {
   if (typeof window !== "undefined" && window.location?.origin) {

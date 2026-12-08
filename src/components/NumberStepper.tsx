@@ -7,6 +7,7 @@ import {
   TextInput,
   View,
   type StyleProp,
+  type TextInput as RNTextInput,
   type ViewStyle,
 } from "react-native"
 import { Feather } from "@expo/vector-icons"
@@ -27,10 +28,13 @@ type NumberStepperProps = {
       plus and minus keys stay at the container edges. */
   unit?: string
   accessibilityLabel: string
+  /** Restore the pre-focus value when the field is blurred empty. Turn this on for required inputs. */
+  restoreOnEmpty?: boolean
   placeholder?: string
   onSubmit?: () => void
   onFocus?: () => void
   onBlur?: () => void
+  inputRef?: React.RefObject<RNTextInput | null>
   style?: StyleProp<ViewStyle>
 }
 
@@ -49,10 +53,12 @@ export function NumberStepper({
   inputWidth,
   unit,
   accessibilityLabel,
+  restoreOnEmpty = false,
   placeholder,
   onSubmit,
   onFocus,
   onBlur,
+  inputRef,
   style,
 }: NumberStepperProps) {
   const { colors } = useTheme()
@@ -88,44 +94,11 @@ export function NumberStepper({
   const handleBlur = useCallback(() => {
     setIsFocused(false)
     setSelection(undefined)
-    if (value === "" && ghost !== "") {
+    if (restoreOnEmpty && value === "" && ghost !== "") {
       onChangeText(ghost)
     }
     onBlur?.()
-  }, [ghost, onBlur, onChangeText, value])
-
-  const stepBy = useCallback(
-    (direction: 1 | -1) => {
-      setSelection(undefined)
-      const parsedCurrent = Number(valueRef.current !== "" ? valueRef.current : ghost)
-      const base = Number.isFinite(parsedCurrent) ? parsedCurrent : 0
-      const next = Math.max(min, base + direction * step)
-      onChangeText(formatStepValue(next, decimals))
-    },
-    [decimals, ghost, min, onChangeText, step],
-  )
-
-  const handleTextChange = useCallback(
-    (text: string) => {
-      setSelection(undefined)
-      const normalized = text.replace(",", ".")
-      const sanitized = normalized.replace(/[^\d.]/g, "")
-      if (sanitized === "" || sanitized === ".") {
-        onChangeText("")
-        return
-      }
-      const parsed = Number(sanitized)
-      if (!Number.isFinite(parsed)) {
-        onChangeText("")
-        return
-      }
-      // Do not clamp here. Clamping on every keystroke turns the first digit
-      // of "2000" into the minimum (500), so typing a goal is impossible.
-      // The step buttons enforce `min`. Forms validate the final value.
-      onChangeText(sanitized)
-    },
-    [onChangeText],
-  )
+  }, [ghost, onBlur, onChangeText, restoreOnEmpty, value])
 
   const repeatTimer = useRef<ReturnType<typeof setInterval> | null>(null)
   const stopRepeat = useCallback(() => {
@@ -134,17 +107,55 @@ export function NumberStepper({
       repeatTimer.current = null
     }
   }, [])
+
+  const stepBy = useCallback(
+    (direction: 1 | -1, fromRepeat = false) => {
+      setSelection(undefined)
+      const source = fromRepeat ? valueRef.current : value
+      const parsedCurrent = Number(source !== "" ? source : ghost)
+      const base = Number.isFinite(parsedCurrent) ? parsedCurrent : 0
+      const next = Math.max(min, base + direction * step)
+      const formatted = formatStepValue(next, decimals)
+      if (fromRepeat) {
+        valueRef.current = formatted
+      }
+      onChangeText(formatted)
+      if (direction === -1 && next <= min) {
+        stopRepeat()
+      }
+    },
+    [decimals, ghost, min, onChangeText, step, stopRepeat, value],
+  )
+
+  const handleTextChange = useCallback(
+    (text: string) => {
+      setSelection(undefined)
+      const normalized = text.replace(",", ".")
+      if (!/^\d*\.?\d*$/.test(normalized)) {
+        return
+      }
+      // Do not clamp here. Clamping on every keystroke turns the first digit
+      // of "2000" into the minimum (500), so typing a goal is impossible.
+      // The step buttons enforce `min`. Forms validate the final value.
+      valueRef.current = normalized
+      onChangeText(normalized)
+    },
+    [onChangeText],
+  )
+
   const startRepeat = useCallback(
     (direction: 1 | -1) => {
       stopRepeat()
-      repeatTimer.current = setInterval(() => stepBy(direction), 90)
+      valueRef.current = value
+      repeatTimer.current = setInterval(() => stepBy(direction, true), 90)
     },
-    [stepBy, stopRepeat],
+    [stepBy, stopRepeat, value],
   )
   useEffect(() => stopRepeat, [stopRepeat])
 
   const textField = (
     <TextInput
+      ref={inputRef}
       style={[
         unit ? styles.inputInner : styles.input,
         sm && (unit ? styles.inputInnerSm : styles.inputSm),
@@ -187,8 +198,7 @@ export function NumberStepper({
           minusPress.pressed && !minusDisabled && styles.btnPressed,
         ]}
         accessibilityRole="button"
-        accessibilityLabel="Decrease value"
-        accessibilityHint={`Decrease ${accessibilityLabel}`}
+        accessibilityLabel={`Decrease ${accessibilityLabel}`}
       >
         <Feather
           name="minus"
@@ -223,8 +233,7 @@ export function NumberStepper({
         hitSlop={sm ? 8 : 4}
         style={[styles.btn, sm && styles.btnSm, plusPress.pressed && styles.btnPressed]}
         accessibilityRole="button"
-        accessibilityLabel="Increase value"
-        accessibilityHint={`Increase ${accessibilityLabel}`}
+        accessibilityLabel={`Increase ${accessibilityLabel}`}
       >
         <Feather name="plus" size={sm ? 16 : 18} color={colors.text} />
       </Pressable>
