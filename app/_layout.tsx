@@ -32,6 +32,13 @@ applyFontPatch()
 
 void SplashScreen.preventAutoHideAsync().catch(() => undefined)
 
+let splashHidden = false
+function hideSplashOnce() {
+  if (splashHidden) return
+  splashHidden = true
+  void SplashScreen.hideAsync().catch(() => undefined)
+}
+
 // Module-level silencing: must run before first render so the initial
 // mount does not flash warnings. The deprecation is intentional (style
 // pointerEvents is dropped by css-interop on web, verified live). RN's
@@ -78,6 +85,17 @@ function RootNavigator() {
   const segments = useSegments()
   const router = useRouter()
   const fontsLoaded = useBundledTerminalFont()
+  // Web relies on font-display: swap and never blocks initial render on fonts.
+  const fontsReady = Platform.OS === "web" || fontsLoaded
+
+  const [forceShow, setForceShow] = useState(false)
+  useEffect(() => {
+    const t = setTimeout(() => setForceShow(true), 5500)
+    return () => clearTimeout(t)
+  }, [])
+
+  const readyToShow = ready || forceShow
+  const canRenderApp = readyToShow && (fontsReady || forceShow)
 
   // React Navigation paints the screen container with its own theme. Without
   // this, the light DefaultTheme (background #f2f2f2) flashes behind the app
@@ -134,48 +152,27 @@ function RootNavigator() {
   }, [ready, authenticated, segments, router])
 
   useEffect(() => {
-    if (ready && fontsLoaded) {
-      void SplashScreen.hideAsync().catch(() => undefined)
+    if (readyToShow) {
+      hideWebShell()
     }
-  }, [ready, fontsLoaded])
+  }, [readyToShow])
 
-  // Safety: if fonts never resolve (for example a bundled asset miss on a
-  // release APK after a storage clear), still hide the native splash after
-  // 4s. The JS loader continues to show the spinner but the OS splash
-  // never looks frozen.
   useEffect(() => {
-    const t = setTimeout(() => {
-      void SplashScreen.hideAsync().catch(() => undefined)
-    }, 4000)
-    return () => clearTimeout(t)
-  }, [])
+    if (canRenderApp) {
+      hideSplashOnce()
+      return
+    }
+    if (ready && !fontsReady) {
+      // On native, never keep the OS splash frozen past 1.2s waiting for fonts.
+      const t = setTimeout(hideSplashOnce, 1200)
+      return () => clearTimeout(t)
+    }
+  }, [canRenderApp, ready, fontsReady])
 
-  // Unconditional escape: even if JS is stuck, never leave the OS splash
-  // visible forever. After 6s force hide.
-  useEffect(() => {
-    const t = setTimeout(() => {
-      void SplashScreen.hideAsync().catch(() => undefined)
-    }, 6000)
-    return () => clearTimeout(t)
-  }, [])
-
-  // Also hide as soon as the app is ready even if fonts still load: the
-  // fallback system monospace is readable, a frozen logo is not.
-  useEffect(() => {
-    if (!ready) return
-    const t = setTimeout(() => {
-      if (!fontsLoaded) void SplashScreen.hideAsync().catch(() => undefined)
-    }, 1200)
-    return () => clearTimeout(t)
-  }, [ready, fontsLoaded])
-
-  const [forceShow, setForceShow] = useState(false)
-  useEffect(() => {
-    const t = setTimeout(() => setForceShow(true), 5500)
-    return () => clearTimeout(t)
-  }, [])
-
-  if (!forceShow && (!ready || !fontsLoaded)) {
+  if (!canRenderApp) {
+    // On web, #app-shell covers the viewport until readyToShow flips true, so
+    // rendering a JS spinner underneath would cause a shell-to-JS spinner flash.
+    if (Platform.OS === "web") return null
     return (
       <View style={styles.loading}>
         <LoadingSpinner size={32} />
@@ -217,22 +214,14 @@ function RootNavigator() {
 
 export default function RootLayout() {
   useEffect(() => {
-    // Once React has painted, swap the inlined pre-JS shell for the real app
-    // and register the service worker for offline + instant repeat loads.
-    hideWebShell()
+    // Register the service worker for offline support and instant repeat loads.
+    // RootNavigator calls hideWebShell() once `ready` becomes true.
     registerWebServiceWorker()
-  }, [])
-
-  // Top-level splash hide that runs even if AppProvider or RootNavigator
-  // crashes. Previous hides were inside RootNavigator which never mounted
-  // when the window.location bug crashed JS before navigation.
-  useEffect(() => {
-    const t1 = setTimeout(() => void SplashScreen.hideAsync().catch(() => undefined), 3500)
-    const t2 = setTimeout(() => void SplashScreen.hideAsync().catch(() => undefined), 6000)
-    return () => {
-      clearTimeout(t1)
-      clearTimeout(t2)
-    }
+    const t = setTimeout(() => {
+      hideSplashOnce()
+      hideWebShell()
+    }, 6000)
+    return () => clearTimeout(t)
   }, [])
 
   // Presenting a modal marks the screen behind it aria-hidden. If the button

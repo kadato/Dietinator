@@ -3,20 +3,23 @@ import { getDatabase } from "@/db/database"
 import { getSettings, updateSettings } from "@/db/settings"
 import type { AppSettings } from "@/types"
 import { getActiveAccountId, getCredentials, isLoggedIn } from "@/services/yazio/auth-storage"
-import { initYazioClient as setupClient } from "@/services/yazio/client"
+import { initYazioClient as setupClient, warmYazioProfile } from "@/services/yazio/client"
+import { backfillFoodSearchText } from "@/db/food-cache"
 import { healLeakedDemoDataIfNeeded, initializeActiveAccountFromAuth } from "@/services/account"
 import { ensureFreshDemoSession } from "@/services/demo"
 import { pushSnapshot } from "@/services/agent-bridge"
 
-type AppContextValue = {
+type AppCoreState = {
   ready: boolean
   dbHealthy: boolean
   bootError: string | null
   authenticated: boolean
   settings: AppSettings
-  yazioAvailable: boolean
   /** True when the signed-in session is the sample demo account. */
   isDemo: boolean
+}
+
+type AppActionsValue = {
   refreshAuth: () => Promise<void>
   refreshSettings: () => Promise<void>
   updateSettings: (partial: Partial<AppSettings>) => Promise<void>
@@ -24,94 +27,135 @@ type AppContextValue = {
   retryBoot: () => Promise<void>
 }
 
-const AppContext = createContext<AppContextValue | null>(null)
+type AppContextValue = AppCoreState & AppActionsValue
+
+const DEFAULT_SETTINGS: AppSettings = {
+  calorie_goal: 2000,
+  protein_goal: 150,
+  carbs_goal: 200,
+  fat_goal: 65,
+  units: "metric",
+  yazio_sync_enabled: 0,
+  food_database_country: "",
+  update_check_enabled: 1,
+  ai_enabled: 0,
+  ai_provider: "openai",
+  ai_base_url: "",
+  ai_model: "",
+  ai_system_prompt: "",
+  agent_bridge_rev: 0,
+  theme_preference: "system",
+  water_goal_ml: 2500,
+  height_cm: 0,
+  target_weight_kg: 0,
+}
+
+const AppCoreContext = createContext<AppCoreState | null>(null)
+const AppActionsContext = createContext<AppActionsValue | null>(null)
+const ThemePreferenceContext = createContext<AppSettings["theme_preference"]>("system")
+const YazioAvailabilityContext = createContext<boolean>(true)
+
+async function resolveAuthState(): Promise<{ authenticated: boolean; isDemo: boolean }> {
+  const loggedIn = await isLoggedIn()
+  let demo = false
+  if (loggedIn) {
+    try {
+      demo = (await getActiveAccountId()) === "demo"
+    } catch {
+      demo = false
+    }
+    await setupClient()
+    warmYazioProfile()
+  }
+  return { authenticated: loggedIn, isDemo: demo }
+}
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
-  const [ready, setReady] = useState(false)
-  const [dbHealthy, setDbHealthy] = useState(true)
-  const [bootError, setBootError] = useState<string | null>(null)
-  const [authenticated, setAuthenticated] = useState(false)
-  const [settings, setSettings] = useState<AppSettings>({
-    calorie_goal: 2000,
-    protein_goal: 150,
-    carbs_goal: 200,
-    fat_goal: 65,
-    units: "metric",
-    yazio_sync_enabled: 0,
-    food_database_country: "",
-    update_check_enabled: 1,
-    ai_enabled: 0,
-    ai_provider: "openai",
-    ai_base_url: "",
-    ai_model: "",
-    ai_system_prompt: "",
-    agent_bridge_rev: 0,
-    theme_preference: "system",
-    water_goal_ml: 2500,
-    height_cm: 0,
-    target_weight_kg: 0,
+  const [core, setCore] = useState<AppCoreState>({
+    ready: false,
+    dbHealthy: true,
+    bootError: null,
+    authenticated: false,
+    settings: DEFAULT_SETTINGS,
+    isDemo: false,
   })
   const [yazioAvailable, setYazioAvailable] = useState(true)
-  const [isDemo, setIsDemo] = useState(false)
 
   const refreshSettings = useCallback(async () => {
     const next = await getSettings()
-    setSettings(next)
+    setCore((prev) => ({ ...prev, settings: next }))
   }, [])
 
   const refreshAuth = useCallback(async () => {
-    const loggedIn = await isLoggedIn()
-    setAuthenticated(loggedIn)
-    try {
-      setIsDemo(loggedIn && (await getActiveAccountId()) === "demo")
-    } catch {
-      setIsDemo(false)
-    }
-    if (loggedIn) {
-      await setupClient()
-    }
+    const auth = await resolveAuthState()
+    setCore((prev) => ({ ...prev, authenticated: auth.authenticated, isDemo: auth.isDemo }))
   }, [])
 
-  const boot = useCallback(async () => {
-    setBootError(null)
+  const boot = useCallback(async (markReady = true) => {
+    let dbHealthy = true
+    let bootError: string | null = null
+    let settings = DEFAULT_SETTINGS
+    let authenticated = false
+    let isDemo = false
+
+    const appendError = (err: unknown, fallback?: string) => {
+      if (bootError !== null) return
+      if (err instanceof Error) bootError = err.message
+      else if (fallback) bootError = fallback
+    }
+
     try {
       await getDatabase()
-      setDbHealthy(true)
     } catch (error) {
-      setDbHealthy(false)
-      setBootError(error instanceof Error ? error.message : "Database failed to open.")
+      dbHealthy = false
+      appendError(error, "Database failed to open.")
     }
-    const results = await Promise.allSettled([refreshSettings(), refreshAuth()])
-    if (results.some((r) => r.status === "rejected")) {
-      const first = results.find((r) => r.status === "rejected")
-      if (first?.status === "rejected") {
-        const message = first.reason instanceof Error ? first.reason.message : "Boot step failed."
-        setBootError((prev) => prev ?? message)
-      }
+
+    const [settingsRes, authRes] = await Promise.allSettled([getSettings(), resolveAuthState()])
+    if (settingsRes.status === "fulfilled") {
+      settings = settingsRes.value
+    } else {
+      appendError(settingsRes.reason, "Boot step failed.")
     }
+    if (authRes.status === "fulfilled") {
+      authenticated = authRes.value.authenticated
+      isDemo = authRes.value.isDemo
+    } else {
+      appendError(authRes.reason, "Boot step failed.")
+    }
+
     try {
       await initializeActiveAccountFromAuth(getCredentials, isLoggedIn)
     } catch (error) {
-      setBootError((prev) => prev ?? (error instanceof Error ? error.message : null))
+      appendError(error)
     }
     try {
       await healLeakedDemoDataIfNeeded()
     } catch (error) {
-      setBootError((prev) => prev ?? (error instanceof Error ? error.message : null))
+      appendError(error)
     }
     try {
       if (await ensureFreshDemoSession()) {
-        await refreshSettings()
+        settings = await getSettings()
       }
     } catch (error) {
-      setBootError((prev) => prev ?? (error instanceof Error ? error.message : null))
+      appendError(error)
     }
-  }, [refreshAuth, refreshSettings])
+
+    // Batch all boot state into a single commit before flipping ready = true.
+    setCore({
+      ready: markReady,
+      dbHealthy,
+      bootError,
+      authenticated,
+      settings,
+      isDemo,
+    })
+  }, [])
 
   const retryBoot = useCallback(async () => {
-    setReady(false)
-    await boot()
-    setReady(true)
+    setCore((prev) => ({ ...prev, ready: false }))
+    await boot(true)
   }, [boot])
 
   useEffect(() => {
@@ -123,18 +167,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       // enough that a stuck splash never looks frozen. Health flags still
       // record which step failed so the UI can offer retry.
       timeout = setTimeout(() => {
-        if (!cancelled) setReady(true)
+        if (!cancelled) setCore((prev) => (prev.ready ? prev : { ...prev, ready: true }))
       }, 3500)
       try {
-        await boot()
+        await boot(true)
       } finally {
         if (timeout) clearTimeout(timeout)
-        if (!cancelled) setReady(true)
+        if (!cancelled) setCore((prev) => (prev.ready ? prev : { ...prev, ready: true }))
       }
+      // Run post-boot background warm-ups after SQLite and auth are ready so
+      // they never contend with first-paint queries.
+      void backfillFoodSearchText().catch(() => undefined)
+      // Publish the initial snapshot from the web-host agent bridge so the /mcp
+      // endpoint answers from the first session.
+      void pushSnapshot().catch(() => undefined)
     })()
-    // Web-host agent bridge: publish the initial snapshot so the /mcp endpoint
-    // answers from the very first session.
-    pushSnapshot().catch(() => undefined)
     return () => {
       cancelled = true
       if (timeout) clearTimeout(timeout)
@@ -149,41 +196,56 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [refreshSettings],
   )
 
-  const value = useMemo(
+  const actions = useMemo<AppActionsValue>(
     () => ({
-      ready,
-      dbHealthy,
-      bootError,
-      authenticated,
-      settings,
-      yazioAvailable,
-      isDemo,
       refreshAuth,
       refreshSettings,
       updateSettings: updateSettingsFn,
       setYazioAvailable,
       retryBoot,
     }),
-    [
-      ready,
-      dbHealthy,
-      bootError,
-      authenticated,
-      settings,
-      yazioAvailable,
-      isDemo,
-      refreshAuth,
-      refreshSettings,
-      updateSettingsFn,
-      retryBoot,
-    ],
+    [refreshAuth, refreshSettings, updateSettingsFn, retryBoot],
   )
 
-  return <AppContext.Provider value={value}>{children}</AppContext.Provider>
+  const themePreference = core.settings.theme_preference
+
+  return (
+    <AppActionsContext.Provider value={actions}>
+      <ThemePreferenceContext.Provider value={themePreference}>
+        <YazioAvailabilityContext.Provider value={yazioAvailable}>
+          <AppCoreContext.Provider value={core}>{children}</AppCoreContext.Provider>
+        </YazioAvailabilityContext.Provider>
+      </ThemePreferenceContext.Provider>
+    </AppActionsContext.Provider>
+  )
 }
 
-export function useApp() {
-  const ctx = useContext(AppContext)
-  if (!ctx) throw new Error("useApp must be used within AppProvider")
-  return ctx
+export function useThemePreference(): AppSettings["theme_preference"] {
+  return useContext(ThemePreferenceContext)
+}
+
+export function useYazioAvailability(): {
+  yazioAvailable: boolean
+  setYazioAvailable: (value: boolean) => void
+} {
+  const yazioAvailable = useContext(YazioAvailabilityContext)
+  const actions = useContext(AppActionsContext)
+  if (!actions) throw new Error("useYazioAvailability must be used within AppProvider")
+  return useMemo(
+    () => ({ yazioAvailable, setYazioAvailable: actions.setYazioAvailable }),
+    [yazioAvailable, actions],
+  )
+}
+
+export function useAppActions(): AppActionsValue {
+  const actions = useContext(AppActionsContext)
+  if (!actions) throw new Error("useAppActions must be used within AppProvider")
+  return actions
+}
+
+export function useApp(): AppContextValue {
+  const core = useContext(AppCoreContext)
+  const actions = useContext(AppActionsContext)
+  if (!core || !actions) throw new Error("useApp must be used within AppProvider")
+  return useMemo(() => ({ ...core, ...actions }), [core, actions])
 }

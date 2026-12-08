@@ -16,12 +16,6 @@ const FONT_SOURCE = require("../../assets/fonts/DepartureMono-Regular.otf")
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const FONT_SOURCE_WOFF2 = require("../../assets/fonts/DepartureMono-Regular.woff2")
 
-const FONT_FILES = (["400", "500", "600", "700", "800"] as const).map((weight) => ({
-  family: FAMILY_DEPARTURE,
-  weight,
-  src: FONT_SOURCE,
-}))
-
 let registered = false
 
 /** Starts the font load once per session; returns when faces are ready. */
@@ -43,16 +37,15 @@ export function useBundledTerminalFont(): boolean {
     } catch {
       assetUri = String(FONT_SOURCE)
     }
-    Promise.all(
-      FONT_FILES.map(async ({ family, weight }) => {
-        const face = new FontFace(family, `url(${assetUri})`, {
-          weight,
-          display: "swap",
-        })
-        await face.load()
+    const face = new FontFace(FAMILY_DEPARTURE, `url(${assetUri})`, {
+      weight: "100 900",
+      display: "swap",
+    })
+    face
+      .load()
+      .then(() => {
         document.fonts.add(face)
-      }),
-    )
+      })
       .catch(() => undefined)
       .finally(() => {
         if (!cancelled) setLoaded(true)

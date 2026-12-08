@@ -2,7 +2,7 @@ import React, { createContext, useEffect, useMemo } from "react"
 import { Platform, useColorScheme } from "react-native"
 import { getColors, getTheme, getCustomTheme, type ColorPalette } from "@/theme"
 import type { ThemeName } from "@/theme/themes"
-import { useApp } from "./AppContext"
+import { useThemePreference } from "./AppContext"
 import { cssVarsForTheme } from "@/theme/css"
 
 export type AppColorScheme = ThemeName
@@ -27,9 +27,9 @@ const ThemeContext = createContext<ThemeContextValue | null>(null)
  * The picker in Settings reads `listThemes()` so it appears automatically.
  */
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const { settings } = useApp()
+  const themePreference = useThemePreference()
   const systemScheme = useColorScheme()
-  const preference = settings.theme_preference ?? "system"
+  const preference = themePreference ?? "system"
 
   // Resolve "system" to the OS preference, otherwise use the explicit choice.
   const rawScheme: string =
@@ -59,6 +59,11 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   // inlined shell script stay coherent. Native gets colors via context only.
   useEffect(() => {
     if (Platform.OS !== "web" || typeof document === "undefined") return
+    try {
+      window.localStorage.setItem("calorie_tracker_theme_preference", preference)
+    } catch {
+      // Ignore storage quota and privacy errors in restricted webviews.
+    }
     const el = document.documentElement
     // Remove any previous theme-* class and the dark/light helpers
     const toRemove: string[] = []
@@ -110,7 +115,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       ]
       vars.forEach((k) => el.style.removeProperty(k))
     }
-  }, [themeDef, isDark, colorScheme])
+  }, [themeDef, isDark, colorScheme, preference])
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>
 }
