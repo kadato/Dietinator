@@ -16,11 +16,11 @@ import { Text } from "@ui/text"
 
 type Props = {
   food: SearchFoodResult
-  onPress: () => void
+  onPress: (food: SearchFoodResult) => void
   subtitle?: string
   amount?: number
   /** Instant-add without the dialog. Adds a "+" button on the row. */
-  onQuickAdd?: () => void
+  onQuickAdd?: (food: SearchFoodResult, amount?: number) => void
   /** True while this row's quick-add is in flight (shows a spinner). */
   quickAdding?: boolean
   /** Accent for the icon and quick-add; defaults to the theme primary. */
@@ -120,7 +120,7 @@ export const FoodListItem = memo(function FoodListItem({
     >
       <Pressable
         className="min-w-0 flex-1 flex-row items-center active:opacity-80"
-        onPress={onPress}
+        onPress={() => onPress(food)}
         accessibilityRole="button"
         accessibilityLabel={`${rowText}, ${kcalText}`}
       >
@@ -264,7 +264,7 @@ export const FoodListItem = memo(function FoodListItem({
       ) : onQuickAdd ? (
         quickAddVariant === "pill" ? (
           <Pressable
-            onPress={onQuickAdd}
+            onPress={() => onQuickAdd(food, amount)}
             disabled={quickAdding}
             hitSlop={6}
             className="ml-2 flex-row items-center justify-center rounded-none px-2.5 py-1.5 active:opacity-85"
@@ -326,7 +326,7 @@ export const FoodListItem = memo(function FoodListItem({
           </Pressable>
         ) : (
           <Pressable
-            onPress={onQuickAdd}
+            onPress={() => onQuickAdd(food, amount)}
             disabled={quickAdding}
             hitSlop={12}
             className="p-1 pl-2"

@@ -211,6 +211,7 @@ export function LogWeightModal({ visible, initialDateKey, onClose, onSaved }: Pr
               onSubmit={() => void handleSave()}
               step={isImperial(settings.units) ? 0.5 : 0.1}
               decimals={1}
+              restoreOnEmpty
               accessibilityLabel="Weight"
               placeholder={isImperial(settings.units) ? "165.4" : "75.2"}
               unit={isImperial(settings.units) ? "lb" : "kg"}

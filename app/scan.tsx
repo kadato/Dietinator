@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react"
+import { useState, useEffect, useCallback, useRef } from "react"
 import {
   AccessibilityInfo,
   Animated,
@@ -292,7 +292,12 @@ export default function ScanScreen() {
     }
   }, [permission, requestPermission])
 
+  const scanningRef = useRef(false)
+  const lookupTokenRef = useRef(0)
+
   const resetForNextScan = () => {
+    lookupTokenRef.current += 1
+    scanningRef.current = false
     setResults([])
     setScanned(false)
     setLastBarcode("")
@@ -309,11 +314,17 @@ export default function ScanScreen() {
   // gate resets.
   useFocusEffect(
     useCallback(() => {
+      scanningRef.current = false
       setScanned(false)
+      return () => {
+        lookupTokenRef.current += 1
+      }
     }, []),
   )
 
   const lookupBarcode = async (barcode: string) => {
+    const token = ++lookupTokenRef.current
+    scanningRef.current = true
     setLoading(true)
     setLastBarcode(barcode)
     setNotFound(false)
@@ -322,6 +333,7 @@ export default function ScanScreen() {
     AccessibilityInfo.announceForAccessibility(`Looking up barcode ${barcode}`)
     try {
       const { match, results: remote } = await lookupFoodByBarcode(barcode)
+      if (token !== lookupTokenRef.current) return
       if (match) {
         openFood(match)
         return
@@ -330,6 +342,7 @@ export default function ScanScreen() {
       if (remote.length === 0) {
         AccessibilityInfo.announceForAccessibility(`No match for barcode ${barcode}`)
         setNotFound(true)
+        scanningRef.current = false
         setScanned(false)
       } else if (remote.length === 1) {
         openFood(remote[0])
@@ -338,11 +351,13 @@ export default function ScanScreen() {
         setResults(remote)
       }
     } catch (error) {
+      if (token !== lookupTokenRef.current) return
       setYazioAvailable(false)
       showError(error, "Could not reach YAZIO. Try again later.", "Lookup failed")
+      scanningRef.current = false
       setScanned(false)
     } finally {
-      setLoading(false)
+      if (token === lookupTokenRef.current) setLoading(false)
     }
   }
 
@@ -709,8 +724,10 @@ export default function ScanScreen() {
             scanned || loading
               ? undefined
               : ({ data }) => {
+                  if (scanningRef.current) return
+                  scanningRef.current = true
                   setScanned(true)
-                  lookupBarcode(data)
+                  void lookupBarcode(data)
                 }
           }
         />

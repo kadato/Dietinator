@@ -1,5 +1,12 @@
 import { useCallback, useMemo, useRef, useState } from "react"
-import { KeyboardAvoidingView, Platform, Pressable, TextInput, View } from "react-native"
+import {
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  TextInput,
+  View,
+} from "react-native"
 import { useFocusEffect, useRouter } from "expo-router"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { Feather } from "@expo/vector-icons"
@@ -35,7 +42,7 @@ function summaryOf(pending: PendingConfirmation[]): string {
         return item.toolName
     }
   })
-  return parts.join(" · ")
+  return parts.join("\n")
 }
 
 export default function AiScreen() {
@@ -143,10 +150,10 @@ export default function AiScreen() {
             <Pressable
               key={preset.id}
               onPress={() => runPreset(preset)}
-              disabled={!configured}
+              disabled={!configured || busy}
               accessibilityRole="button"
               accessibilityLabel={`Preset: ${preset.title}`}
-              accessibilityState={{ disabled: !configured }}
+              accessibilityState={{ disabled: !configured || busy }}
               className="rounded-none border p-3 active:opacity-80"
               style={{
                 borderWidth: borders.width,
@@ -155,7 +162,7 @@ export default function AiScreen() {
                 backgroundColor: colors.surface,
                 boxShadow: "none",
                 elevation: 0,
-                opacity: configured ? 1 : 0.55,
+                opacity: configured && !busy ? 1 : 0.55,
                 // Web calc() widths never resolve on native and overflow
                 // 320px phones. One column when compact, two otherwise.
                 flexGrow: 1,
@@ -378,11 +385,13 @@ export default function AiScreen() {
             <Box className="ml-2 flex-row items-center gap-1">
               <Pressable
                 onPress={handleClearHistory}
+                disabled={messages.length === 0 || busy}
                 hitSlop={8}
                 onPressIn={headerPress.onPressIn}
                 onPressOut={headerPress.onPressOut}
                 accessibilityRole="button"
                 accessibilityLabel="Clear chat history"
+                accessibilityState={{ disabled: messages.length === 0 || busy }}
                 className="h-10 w-10 items-center justify-center rounded-none border"
                 style={[
                   {
@@ -390,8 +399,8 @@ export default function AiScreen() {
                     borderWidth: borders.width,
                     borderColor: colors.border,
                     borderRadius: radii.none,
+                    opacity: messages.length === 0 || busy ? 0.45 : headerPress.pressed ? 0.7 : 1,
                   },
-                  ...(headerPress.pressed ? [{ opacity: 0.7 }] : []),
                 ]}
               >
                 <Feather name="trash-2" size={18} color={colors.onPrimary} />
@@ -412,13 +421,15 @@ export default function AiScreen() {
               alignItems: "flex-start",
             }}
           >
-            <View
+            <ScrollView
+              showsVerticalScrollIndicator={false}
               style={{
                 width: isLarge ? 340 : 300,
+                flexGrow: 0,
                 flexShrink: 0,
-                gap: 12,
                 alignSelf: "stretch",
               }}
+              contentContainerStyle={{ gap: 12 }}
             >
               <Box
                 className="rounded-none border p-4"
@@ -466,13 +477,16 @@ export default function AiScreen() {
                     <Pressable
                       key={preset.id}
                       onPress={() => runPreset(preset)}
+                      disabled={!configured || busy}
                       accessibilityRole="button"
                       accessibilityLabel={`Preset: ${preset.title}`}
+                      accessibilityState={{ disabled: !configured || busy }}
                       className="rounded-none border p-3 active:opacity-80"
                       style={{
                         borderWidth: borders.width,
                         borderColor: colors.border,
                         backgroundColor: colors.surface,
+                        opacity: configured && !busy ? 1 : 0.55,
                       }}
                     >
                       <Box className="flex-row items-center gap-2">
@@ -535,7 +549,7 @@ export default function AiScreen() {
                   {[
                     ["Enter", "Send"],
                     ["Esc", "Stop"],
-                    ["?", "Help"],
+                    ["/ or ⌘K", "Focus"],
                   ].map(([k, v]) => (
                     <Box key={k} className="flex-row items-center justify-between">
                       <Box
@@ -566,7 +580,7 @@ export default function AiScreen() {
                   ))}
                 </Box>
               </Box>
-            </View>
+            </ScrollView>
 
             <View
               style={{

@@ -12,10 +12,12 @@ export interface KeyboardState {
  * Hook to track software keyboard height and visibility across iOS, Android, and Web.
  * Smoothly animates on iOS and handles Android and Web visualViewport accurately.
  */
-export function useKeyboardHeight(): KeyboardState {
+export function useKeyboardHeight(options?: { enabled?: boolean }): KeyboardState {
+  const enabled = options?.enabled ?? true
   const [keyboardHeight, setKeyboardHeight] = useState(0)
 
   useEffect(() => {
+    if (!enabled) return
     const showEvent = Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow"
     const hideEvent = Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide"
 
@@ -39,10 +41,16 @@ export function useKeyboardHeight(): KeyboardState {
       showSub.remove()
       hideSub.remove()
     }
-  }, [])
+  }, [enabled])
 
   useEffect(() => {
-    if (Platform.OS !== "web" || typeof window === "undefined" || !window.visualViewport) return
+    if (
+      !enabled ||
+      Platform.OS !== "web" ||
+      typeof window === "undefined" ||
+      !window.visualViewport
+    )
+      return
     const vv = window.visualViewport
     const update = () => {
       const offset = Math.max(0, Math.round(window.innerHeight - vv.height))
@@ -54,9 +62,12 @@ export function useKeyboardHeight(): KeyboardState {
       vv.removeEventListener("resize", update)
       vv.removeEventListener("scroll", update)
     }
-  }, [])
+  }, [enabled])
 
-  return { keyboardHeight, isKeyboardVisible: keyboardHeight > 0 }
+  return {
+    keyboardHeight: enabled ? keyboardHeight : 0,
+    isKeyboardVisible: enabled && keyboardHeight > 0,
+  }
 }
 
 export function useKeyboardVisible(): boolean {

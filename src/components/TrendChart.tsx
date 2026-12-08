@@ -1,9 +1,11 @@
-import { useMemo, useState } from "react"
+import { memo, useCallback, useMemo, useState } from "react"
 import {
+  Platform,
   Pressable,
   StyleSheet,
   Text,
   View,
+  type AccessibilityActionEvent,
   type LayoutChangeEvent,
   type GestureResponderEvent,
 } from "react-native"
@@ -40,7 +42,7 @@ const DAY_MS = 86400000
 
 function niceDecimals(span: number): number {
   if (span >= 100) return 0
-  if (span >= 4) return 1
+  if (span >= 1) return 1
   return 2
 }
 
@@ -61,7 +63,7 @@ function dayIndex(dateKey: string, startKey: string): number {
  * The bar variant shades bars over the goal in the danger color, so a glance
  * shows which days went over budget.
  */
-export function TrendChart({
+export const TrendChart = memo(function TrendChart({
   data,
   color,
   goalValue,
@@ -77,10 +79,11 @@ export function TrendChart({
   const { colors } = useTheme()
   const styles = useThemedStyles(createStyles)
   const [width, setWidth] = useState(0)
+  const [inspectedIndex, setInspectedIndex] = useState<number | null>(null)
 
-  const onLayout = (event: LayoutChangeEvent) => {
+  const onLayout = useCallback((event: LayoutChangeEvent) => {
     setWidth(event.nativeEvent.layout.width)
-  }
+  }, [])
 
   // One Rect per day turns a 1Y view into ~365 SVG nodes. Past 180 days,
   // collapse bar mode to weekly worst-day buckets: the over-budget signal
@@ -136,7 +139,8 @@ export function TrendChart({
     const innerH = height - PAD.top - PAD.bottom
     const totalDays = Math.max(dayIndex(rangeEnd, rangeStart) + 1, 1)
 
-    const yFor = (value: number) => PAD.top + innerH * (1 - (value - min) / (max - min))
+    const span = max - min || 1
+    const yFor = (value: number) => PAD.top + innerH * (1 - (value - min) / span)
 
     // Date-scaled x positions, clamped to the plot area.
     const tFor = (dateKey: string) => {
@@ -207,31 +211,90 @@ export function TrendChart({
 
   const goalY = geometry && goalValue !== undefined ? geometry.yFor(goalValue) : null
 
-  const handlePress = (event: GestureResponderEvent) => {
-    if (!geometry || chartData.length === 0) return
-    const native = event.nativeEvent as { locationX?: number; offsetX?: number }
-    const x = native.locationX ?? native.offsetX ?? 0
-    let best = 0
-    let bestDistance = Infinity
-    for (let index = 0; index < chartData.length; index += 1) {
-      const distance = Math.abs(geometry.xFor(chartData[index].date) - x)
-      if (distance < bestDistance) {
-        bestDistance = distance
-        best = index
+  const selectIndex = useCallback(
+    (index: number) => {
+      if (chartData.length === 0) return
+      const clamped = Math.max(0, Math.min(chartData.length - 1, index))
+      setInspectedIndex(clamped)
+      onPointPress?.(chartData[clamped])
+    },
+    [chartData, onPointPress],
+  )
+
+  const handlePress = useCallback(
+    (event: GestureResponderEvent) => {
+      if (!geometry || chartData.length === 0) return
+      const native = event.nativeEvent as { locationX?: number; offsetX?: number }
+      const x = native.locationX ?? native.offsetX ?? 0
+      let best = 0
+      let bestDistance = Infinity
+      for (let index = 0; index < chartData.length; index += 1) {
+        const distance = Math.abs(geometry.xFor(chartData[index].date) - x)
+        if (distance < bestDistance) {
+          bestDistance = distance
+          best = index
+        }
       }
-    }
-    onPointPress?.(chartData[best])
-  }
+      selectIndex(best)
+    },
+    [chartData, geometry, selectIndex],
+  )
+
+  const handleAccessibilityAction = useCallback(
+    (event: AccessibilityActionEvent) => {
+      if (chartData.length === 0) return
+      const current = inspectedIndex ?? chartData.length - 1
+      if (event.nativeEvent.actionName === "increment") {
+        selectIndex(current + 1)
+      } else if (event.nativeEvent.actionName === "decrement") {
+        selectIndex(current - 1)
+      }
+    },
+    [chartData.length, inspectedIndex, selectIndex],
+  )
+
+  const handleWebKeyDown = useCallback(
+    (event: { key?: string; preventDefault?: () => void }) => {
+      if (chartData.length === 0) return
+      const current = inspectedIndex ?? chartData.length - 1
+      if (event.key === "ArrowLeft") {
+        event.preventDefault?.()
+        selectIndex(current - 1)
+      } else if (event.key === "ArrowRight") {
+        event.preventDefault?.()
+        selectIndex(current + 1)
+      } else if (event.key === "Home") {
+        event.preventDefault?.()
+        selectIndex(0)
+      } else if (event.key === "End") {
+        event.preventDefault?.()
+        selectIndex(chartData.length - 1)
+      }
+    },
+    [chartData.length, inspectedIndex, selectIndex],
+  )
+
+  const activePoint =
+    inspectedIndex !== null && inspectedIndex >= 0 && inspectedIndex < chartData.length
+      ? chartData[inspectedIndex]
+      : null
+  const inspectorLabel = activePoint
+    ? `${accessibilityLabel}. Selected ${formatDate(activePoint.date)}: ${formatValue(activePoint.value)}`
+    : accessibilityLabel
 
   return (
     <View
       onLayout={onLayout}
-      accessible
-      accessibilityLabel={accessibilityLabel}
-      accessibilityRole="image"
+      accessible={!onPointPress}
+      accessibilityLabel={onPointPress ? undefined : accessibilityLabel}
+      accessibilityRole={onPointPress ? undefined : "image"}
       style={{ width: "100%", height }}
     >
-      {width > 0 && chartData.length > 0 && geometry ? (
+      {chartData.length === 0 ? (
+        <View style={styles.empty}>
+          <Text style={styles.emptyText}>No data for this range.</Text>
+        </View>
+      ) : width > 0 && geometry ? (
         <Svg width={width} height={height}>
           {geometry.gridValues.map((value) => {
             const y = geometry.yFor(value)
@@ -249,19 +312,23 @@ export function TrendChart({
             )
           })}
 
-          {geometry.labelValues.map((value) => (
-            <SvgText
-              key={`label-${value}`}
-              x={geometry.left - 6}
-              y={geometry.yFor(value) + 3.5}
-              fontSize={10.5}
-              fontFamily={fonts.mono}
-              fill={colors.textMuted}
-              textAnchor="end"
-            >
-              {formatValue(value)}
-            </SvgText>
-          ))}
+          {geometry.labelValues.map((value) => {
+            const y = geometry.yFor(value)
+            if (goalY !== null && Math.abs(y - goalY) < 14) return null
+            return (
+              <SvgText
+                key={`label-${value}`}
+                x={geometry.left - 6}
+                y={y + 3.5}
+                fontSize={10.5}
+                fontFamily={fonts.mono}
+                fill={colors.textMuted}
+                textAnchor="end"
+              >
+                {formatValue(value)}
+              </SvgText>
+            )
+          })}
 
           {geometry.tickDates.map((dateKey, index) => (
             <SvgText
@@ -347,25 +414,31 @@ export function TrendChart({
           )}
         </Svg>
       ) : (
-        <View style={styles.empty}>
-          <Text style={styles.emptyText}>No data for this range.</Text>
-        </View>
+        <View style={{ width: "100%", height }} />
       )}
       {/* Rendered after the SVG: react-native-svg's root returns itself from
           hitTest, so a Pressable painted underneath never received taps on iOS.
           The transparent layer sits on top now and takes the touch. */}
-      {onPointPress ? (
+      {onPointPress && chartData.length > 0 ? (
         <Pressable
           style={StyleSheet.absoluteFill}
           onPress={handlePress}
-          accessible={false}
-          accessibilityRole="button"
-          accessibilityLabel="Inspect chart point"
+          accessible={true}
+          focusable={true}
+          accessibilityRole="adjustable"
+          accessibilityLabel={inspectorLabel}
+          accessibilityHint="Tap or use Left and Right arrow keys to inspect data points"
+          accessibilityActions={[
+            { name: "increment", label: "Next data point" },
+            { name: "decrement", label: "Previous data point" },
+          ]}
+          onAccessibilityAction={handleAccessibilityAction}
+          {...(Platform.OS === "web" ? { onKeyDown: handleWebKeyDown } : {})}
         />
       ) : null}
     </View>
   )
-}
+})
 
 const createStyles = (colors: ColorPalette) =>
   StyleSheet.create({

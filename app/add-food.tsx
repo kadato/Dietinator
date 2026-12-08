@@ -237,9 +237,14 @@ export default function AddFoodScreen() {
         if (!cancelled && resolved) {
           setFood(resolved.food)
           setIsFavorite(resolved.favorite)
+          // Show the cached or search result now. Load full detail in the background.
+          setLoadingFood(false)
           if (resolved.needsRefresh) {
-            const fresh = await resolveFoodFresh(entry.food_id, cancelled)
-            if (!cancelled && fresh) setFood(fresh)
+            void resolveFoodFresh(entry.food_id, cancelled)
+              .then((fresh) => {
+                if (!cancelled && fresh) setFood(fresh)
+              })
+              .catch(() => undefined)
           }
         }
       } catch {
@@ -272,15 +277,20 @@ export default function AddFoodScreen() {
               : String(resolved.food.serving.amount),
           )
           setIsFavorite(resolved.favorite)
+          // Show the cached or search result now. Load full serving presets in the background.
+          setLoadingFood(false)
           if (resolved.needsRefresh) {
-            const fresh = await resolveFoodFresh(productId, cancelled)
-            if (!cancelled && fresh) {
-              setFood(fresh)
-              // Only adopt the detail default when nothing was prefilled/typed.
-              if (!amountTouched.current && resolved.lastAmount == null) {
-                setAmount(String(fresh.serving.amount))
-              }
-            }
+            void resolveFoodFresh(productId, cancelled)
+              .then((fresh) => {
+                if (!cancelled && fresh) {
+                  setFood(fresh)
+                  // Adopt the detail default only when nothing was prefilled or typed.
+                  if (!amountTouched.current && resolved.lastAmount == null) {
+                    setAmount(String(fresh.serving.amount))
+                  }
+                }
+              })
+              .catch(() => undefined)
           }
         }
       } catch {
@@ -482,9 +492,10 @@ export default function AddFoodScreen() {
                   </Pressable>
                 ) : null}
               </View>
-              <Text style={styles.subtitle}>
-                {MEAL_LABELS[selectedMeal]} · {isEditing ? entryDate : date}
-              </Text>
+              <View style={styles.subtitleRow}>
+                <Text style={styles.subtitle}>{MEAL_LABELS[selectedMeal]}</Text>
+                <Text style={styles.subtitle}>{isEditing ? entryDate : date}</Text>
+              </View>
             </View>
 
             {/* Meal and date selectors (Edit Mode) */}
@@ -643,6 +654,7 @@ export default function AddFoodScreen() {
                   step={stepperStep}
                   decimals={unit === "g" || unit === "ml" ? 1 : 0}
                   accessibilityLabel={`Amount in ${displayUnit(unit)}`}
+                  restoreOnEmpty
                   unit={
                     isCountableUnit(unit)
                       ? formatUnitName(unit, Number(amount) || 1)
@@ -780,10 +792,16 @@ const createStyles = (colors: ColorPalette) =>
       marginTop: 2,
       fontFamily: fonts.mono,
     },
+    subtitleRow: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      columnGap: 10,
+      rowGap: 2,
+      marginTop: 3,
+    },
     subtitle: {
       fontSize: 12,
       color: colors.textMuted,
-      marginTop: 3,
       fontFamily: fonts.mono,
     },
     mealSection: {

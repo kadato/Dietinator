@@ -36,7 +36,7 @@ test.describe("diary flows (offline, local-first)", () => {
 
     await page.getByLabel("Food name").fill("Homemade soup")
     await page.getByRole("textbox", { name: "Calories" }).fill("250")
-    await page.getByLabel("Protein (g)").fill("12")
+    await page.getByRole("textbox", { name: "Protein (g)" }).fill("12")
     await page.getByLabel("Entry note").fill("Birthday lunch")
     await page.getByRole("button", { name: /Add.*to diary/ }).click()
 

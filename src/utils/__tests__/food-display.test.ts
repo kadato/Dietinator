@@ -71,6 +71,9 @@ describe("food display labels", () => {
     expect(formatNutrientsServingLabel(food, 0)).toContain("per")
     expect(formatNutrientsServingLabel(food, 150)).toContain("150")
     expect(
+      formatNutrientsServingLabel({ ...food, serving: serving({ serving: "100 g" }) }, 100),
+    ).toBe("for 100g")
+    expect(
       formatNutrientsServingLabel({ ...food, serving: serving({ serving: "whole.regular" }) }, 150),
     ).toContain("Whole Regular")
   })
@@ -195,6 +198,22 @@ describe("formatEntryAmount", () => {
         serving: serving({ serving: "1 bar (45g)", amount: 45 }),
       }),
     ).toBe("1bar (45g)")
+    expect(
+      formatEntryAmount({
+        amount: 150,
+        unit: "g",
+        food_name: "Greek yogurt 0%",
+        serving: serving({ serving: "1 pot (150g)", amount: 150 }),
+      }),
+    ).toBe("1 pot (150g)")
+    expect(
+      formatEntryAmount({
+        amount: 150,
+        unit: "g",
+        food_name: "Brown rice, cooked",
+        serving: serving({ serving: "1 serving (150g)", amount: 150 }),
+      }),
+    ).toBe("1 serving (150g)")
   })
 })
 

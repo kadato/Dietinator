@@ -138,7 +138,7 @@ function ChatMessageInner({ item, compact }: { item: AiChatMessage; compact: boo
         <Feather name="cpu" size={14} color={colors.onPrimary} />
       </Box>
       <Box
-        className="rounded-none border px-3.5 py-2.5"
+        className="min-w-0 rounded-none border px-3.5 py-2.5"
         style={{
           maxWidth: compact ? "82%" : "78%",
           alignSelf: "flex-start",

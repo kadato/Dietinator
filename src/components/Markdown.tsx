@@ -460,7 +460,7 @@ export function Markdown({
   )
 
   return (
-    <Box className="gap-2">
+    <Box className="w-full min-w-0 gap-2">
       {blocks.map((block, index) => (
         <BlockContent
           key={index}

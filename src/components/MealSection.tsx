@@ -9,7 +9,7 @@ import { formatEntryAmount } from "@/utils/food-display"
 import { Box } from "@ui/box"
 import { Text } from "@ui/text"
 import { useTheme } from "@/hooks/useTheme"
-import { fonts, borders, radii } from "@/theme"
+import { fonts, borders, radii, chipTint, barHighlight } from "@/theme"
 
 type Props = {
   mealType: MealType
@@ -76,6 +76,8 @@ export const MealSection = memo(function MealSection({
           }}
           className="min-w-0 flex-1 cursor-pointer flex-row items-center gap-2.5"
           accessibilityRole="button"
+          accessibilityLabel={`${MEAL_LABELS[mealType]} ${Math.round(totalKcal)} kcal, ${entries.length} ${entries.length === 1 ? "item" : "items"}`}
+          accessibilityState={entries.length > 0 ? { expanded } : undefined}
           accessibilityHint="Toggles meal details or adds food"
         >
           <Box
@@ -157,17 +159,29 @@ export const MealSection = memo(function MealSection({
         </Pressable>
       </Box>
 
-      {/* Goal track spans the full card width below the header */}
+      {/* Goal track and budget badge share one row below the header */}
       {goal ? (
-        <Box className="mt-0.5 gap-1.5 px-3 pb-2.5">
+        <Box
+          className={`flex-row items-center gap-2.5 px-3 pt-2.5 ${
+            entries.length > 0 && !expanded ? "pb-2" : "pb-2.5"
+          }`}
+        >
           <View
-            className="w-full overflow-hidden rounded-none border"
+            accessible={true}
+            accessibilityRole="progressbar"
+            accessibilityLabel={`${MEAL_LABELS[mealType]} calorie progress`}
+            accessibilityValue={{
+              min: 0,
+              max: Math.round(goal),
+              now: Math.round(Math.max(0, totalKcal)),
+            }}
+            className="min-w-0 flex-1 overflow-hidden rounded-none border"
             style={{
               borderWidth: borders.width,
               borderColor: colors.border,
-              borderRadius: 0,
-              height: 12,
-              backgroundColor: `${accent}26`,
+              borderRadius: radii.none,
+              height: 14,
+              backgroundColor: chipTint(accent, 0.18),
             }}
           >
             <View
@@ -175,54 +189,51 @@ export const MealSection = memo(function MealSection({
                 width: `${Math.min((totalKcal / goal) * 100, 100)}%`,
                 height: "100%",
                 backgroundColor: overKcal ? colors.danger : accent,
-                borderTopWidth: 1.5,
-                borderTopColor: "rgba(255,255,255,0.22)",
+                ...barHighlight,
               }}
             />
           </View>
-          <Box className="flex-row items-center justify-end">
-            <View
-              className="rounded-none border px-2.5 py-1.5"
+          <View
+            className="shrink-0 rounded-none border px-2.5 py-1"
+            style={{
+              borderWidth: borders.width,
+              borderColor: overKcal ? colors.danger : accent,
+              backgroundColor: overKcal ? chipTint(colors.danger) : chipTint(accent),
+              borderRadius: radii.none,
+              minHeight: 28,
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <Text
+              size="2xs"
+              bold
+              className="font-mono uppercase tracking-wider"
               style={{
-                borderWidth: borders.width,
-                borderColor: overKcal ? colors.danger : accent,
-                backgroundColor: overKcal ? `${colors.danger}14` : `${accent}14`,
-                borderRadius: radii.none,
-                minHeight: 32,
-                alignItems: "center",
-                justifyContent: "center",
+                fontSize: 12,
+                letterSpacing: 0.04,
+                color: overKcal ? colors.danger : accent,
+                fontFamily: fonts.mono,
               }}
             >
-              <Text
-                size="2xs"
-                bold
-                className="font-mono uppercase tracking-wider"
-                style={{
-                  fontSize: 12,
-                  letterSpacing: 0.04,
-                  color: overKcal ? colors.danger : accent,
-                  fontFamily: fonts.mono,
-                }}
-              >
-                {overKcal
-                  ? `+${Math.round(overKcal)} over`
-                  : `${Math.round(remainingKcal ?? 0)} left`}
-              </Text>
-            </View>
-          </Box>
+              {overKcal
+                ? `+${Math.round(overKcal)} over`
+                : `${Math.round(remainingKcal ?? 0)} left`}
+            </Text>
+          </View>
         </Box>
       ) : null}
 
       {!expanded && entries.length > 0 ? (
         <Pressable
           onPress={() => setExpanded(true)}
-          className="cursor-pointer gap-1 px-3 pb-2.5 pt-0"
+          className={`cursor-pointer gap-1 px-3 pb-2.5 ${goal ? "pt-0" : "pt-2"}`}
           accessibilityRole="button"
           accessibilityLabel={`Expand ${MEAL_LABELS[mealType]}`}
         >
           {entries.slice(0, 2).map((entry) => (
             <Box key={entry.id} className="flex-row items-center justify-between">
-              <Box className="min-w-0 flex-1 flex-row items-center gap-1.5 pr-2">
+              <Box className="min-w-0 flex-1 flex-row items-center gap-2 pr-2">
                 <Text
                   size="xs"
                   numberOfLines={1}
@@ -242,7 +253,7 @@ export const MealSection = memo(function MealSection({
                     fontWeight: "600",
                   }}
                 >
-                  · {formatEntryAmount(entry)}
+                  {formatEntryAmount(entry)}
                 </Text>
               </Box>
               <Text

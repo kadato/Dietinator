@@ -62,7 +62,8 @@ function AiChatModalContent() {
   const { width, isWide } = useLayout()
   const { messages, busy, pending, send, stop, confirm, clear } = useAiChat()
   const [draft, setDraft] = useState("")
-  const headerPress = usePressedState()
+  const clearPress = usePressedState()
+  const closePress = usePressedState()
   const compact = width < 360
 
   const configured = settings.ai_enabled === 1
@@ -420,11 +421,13 @@ function AiChatModalContent() {
           <Box className="ml-2 flex-row items-center gap-1">
             <Pressable
               onPress={handleClearHistory}
+              disabled={messages.length === 0 || busy}
               hitSlop={8}
-              onPressIn={headerPress.onPressIn}
-              onPressOut={headerPress.onPressOut}
+              onPressIn={clearPress.onPressIn}
+              onPressOut={clearPress.onPressOut}
               accessibilityRole="button"
               accessibilityLabel="Clear chat history"
+              accessibilityState={{ disabled: messages.length === 0 || busy }}
               className="ml-1 h-9 w-9 items-center justify-center rounded-none border"
               style={[
                 {
@@ -434,8 +437,8 @@ function AiChatModalContent() {
                   borderRadius: radii.none,
                   boxShadow: "none",
                   elevation: 0,
+                  opacity: messages.length === 0 || busy ? 0.45 : clearPress.pressed ? 0.7 : 1,
                 },
-                ...(headerPress.pressed ? [{ opacity: 0.7 }] : []),
               ]}
             >
               <Feather name="trash-2" size={16} color={colors.onPrimary} />
@@ -443,8 +446,8 @@ function AiChatModalContent() {
             <Pressable
               onPress={closeAiChat}
               hitSlop={8}
-              onPressIn={headerPress.onPressIn}
-              onPressOut={headerPress.onPressOut}
+              onPressIn={closePress.onPressIn}
+              onPressOut={closePress.onPressOut}
               accessibilityRole="button"
               accessibilityLabel="Close AI chat"
               className="h-9 w-9 items-center justify-center rounded-none border"
@@ -456,8 +459,8 @@ function AiChatModalContent() {
                   borderRadius: radii.none,
                   boxShadow: "none",
                   elevation: 0,
+                  opacity: closePress.pressed ? 0.7 : 1,
                 },
-                ...(headerPress.pressed ? [{ opacity: 0.7 }] : []),
               ]}
             >
               <Feather name="x" size={18} color={colors.onPrimary} />

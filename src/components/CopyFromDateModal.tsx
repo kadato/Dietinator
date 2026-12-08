@@ -333,14 +333,29 @@ export function CopyFromDateModal({
                 <View style={styles.previewHeaderRight}>
                   {previewLoading ? (
                     <ActivityIndicator size="small" color={colors.primary} />
-                  ) : (
-                    <Text style={[styles.previewMeta, isSameDay && { color: colors.warning }]}>
-                      {isSameDay
-                        ? "Same as target"
-                        : count === 0
-                          ? "Nothing logged"
-                          : `${selectedCount} of ${count} · ${Math.round(selectedKcal)} kcal`}
+                  ) : isSameDay ? (
+                    <Text style={[styles.previewMeta, { color: colors.warning }]}>
+                      Same as target
                     </Text>
+                  ) : count === 0 ? (
+                    <Text style={styles.previewMeta}>Nothing logged</Text>
+                  ) : (
+                    <View
+                      style={{
+                        flexDirection: "row",
+                        flexWrap: "wrap",
+                        justifyContent: "flex-end",
+                        columnGap: 10,
+                        rowGap: 2,
+                      }}
+                    >
+                      <Text style={styles.previewMeta}>
+                        {selectedCount} of {count}
+                      </Text>
+                      <Text style={[styles.previewMeta, { color: colors.text }]}>
+                        {Math.round(selectedKcal)} kcal
+                      </Text>
+                    </View>
                   )}
                 </View>
               </View>

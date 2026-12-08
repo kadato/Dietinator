@@ -70,11 +70,11 @@ textarea::placeholder {
   --app-danger: #be123c;
   --app-warning: #92400e;
   --app-on-primary: #ffffff;
-  --meal-b: #0369a1;
+  --meal-b: #035a8a;
   --meal-l: #92400e;
-  --meal-d: #be123c;
-  --meal-s: #0f766e;
-  --app-water: #0e7490;
+  --meal-d: #9f1239;
+  --meal-s: #0e6e66;
+  --app-water: #0c6a85;
   --app-weight: #6d28d9;
   --app-success: #15803d;
   --bg-grid: rgba(15, 23, 42, 0.035);
@@ -94,7 +94,7 @@ html.dark {
   --app-background: #1a1b26;
   --app-surface: #24283b;
   --app-surface-alt: #292e42;
-  --app-primary: #7aa2f7;
+  --app-primary: #90b4ff;
   --app-border: #6b739c;
   --app-text: #c0caf5;
   --app-text-muted: #a9b1d6;
@@ -103,7 +103,7 @@ html.dark {
   --app-on-primary: #1a1b26;
   --meal-b: #8db8ff;
   --meal-l: #ffb020;
-  --meal-d: #ff92a6;
+  --meal-d: #ff9dac;
   --meal-s: #2ec4b6;
   --app-water: #38bdf8;
   --app-weight: #c4b5fd;
@@ -116,7 +116,7 @@ html.dark {
   --surface-alt: #292e42;
   --ink: #c0caf5;
   --ink-muted: #a9b1d6;
-  --primary: #7aa2f7;
+  --primary: #90b4ff;
   --on-primary: #1a1b26;
   --border: #6b739c;
 }
@@ -136,6 +136,9 @@ html.theme-vscode-dark {
   --meal-l: #dcdcaa;
   --meal-d: #ce9178;
   --meal-s: #4ec9b0;
+  --app-water: #007acc;
+  --app-weight: #007acc;
+  --app-success: #007acc;
   --bg-grid: rgba(192, 202, 245, 0.035);
   --paper-grid: rgba(192, 202, 245, 0.035);
   --scrim: rgba(26, 27, 38, 0.65);
@@ -164,6 +167,9 @@ html.theme-vscode-light {
   --meal-l: #795e26;
   --meal-d: #a31515;
   --meal-s: #267f99;
+  --app-water: #007acc;
+  --app-weight: #007acc;
+  --app-success: #007acc;
   --bg-grid: rgba(15, 23, 42, 0.035);
   --paper-grid: rgba(15, 23, 42, 0.035);
   --scrim: rgba(26, 27, 38, 0.65);
@@ -192,6 +198,9 @@ html.theme-dracula {
   --meal-l: #ffb86c;
   --meal-d: #ff79c6;
   --meal-s: #50fa7b;
+  --app-water: #bd93f9;
+  --app-weight: #bd93f9;
+  --app-success: #bd93f9;
   --bg-grid: rgba(192, 202, 245, 0.035);
   --paper-grid: rgba(192, 202, 245, 0.035);
   --scrim: rgba(26, 27, 38, 0.65);
@@ -220,6 +229,9 @@ html.theme-monokai {
   --meal-l: #e6db74;
   --meal-d: #ff4b8b;
   --meal-s: #a6e22e;
+  --app-water: #a6e22e;
+  --app-weight: #a6e22e;
+  --app-success: #a6e22e;
   --bg-grid: rgba(192, 202, 245, 0.035);
   --paper-grid: rgba(192, 202, 245, 0.035);
   --scrim: rgba(26, 27, 38, 0.65);
@@ -248,6 +260,9 @@ html.theme-nord {
   --meal-l: #ebcb8b;
   --meal-d: #d68a90;
   --meal-s: #a3be8c;
+  --app-water: #88c0d0;
+  --app-weight: #88c0d0;
+  --app-success: #88c0d0;
   --bg-grid: rgba(192, 202, 245, 0.035);
   --paper-grid: rgba(192, 202, 245, 0.035);
   --scrim: rgba(26, 27, 38, 0.65);
@@ -276,6 +291,9 @@ html.theme-solarized-dark {
   --meal-l: #b58900;
   --meal-d: #dc322f;
   --meal-s: #2aa198;
+  --app-water: #2678ce;
+  --app-weight: #2678ce;
+  --app-success: #2678ce;
   --bg-grid: rgba(192, 202, 245, 0.035);
   --paper-grid: rgba(192, 202, 245, 0.035);
   --scrim: rgba(26, 27, 38, 0.65);
@@ -304,6 +322,9 @@ html.theme-solarized-light {
   --meal-l: #b58900;
   --meal-d: #dc322f;
   --meal-s: #2aa198;
+  --app-water: #1a6093;
+  --app-weight: #1a6093;
+  --app-success: #1a6093;
   --bg-grid: rgba(15, 23, 42, 0.035);
   --paper-grid: rgba(15, 23, 42, 0.035);
   --scrim: rgba(26, 27, 38, 0.65);
@@ -332,6 +353,9 @@ html.theme-one-dark-pro {
   --meal-l: #e5c07b;
   --meal-d: #e06c75;
   --meal-s: #98c379;
+  --app-water: #61afef;
+  --app-weight: #61afef;
+  --app-success: #61afef;
   --bg-grid: rgba(192, 202, 245, 0.035);
   --paper-grid: rgba(192, 202, 245, 0.035);
   --scrim: rgba(26, 27, 38, 0.65);
@@ -360,6 +384,9 @@ html.theme-github-dark {
   --meal-l: #d29922;
   --meal-d: #f85149;
   --meal-s: #3fb950;
+  --app-water: #58a6ff;
+  --app-weight: #58a6ff;
+  --app-success: #58a6ff;
   --bg-grid: rgba(192, 202, 245, 0.035);
   --paper-grid: rgba(192, 202, 245, 0.035);
   --scrim: rgba(26, 27, 38, 0.65);
@@ -388,6 +415,9 @@ html.theme-github-light {
   --meal-l: #9a6700;
   --meal-d: #cf222e;
   --meal-s: #1a7f37;
+  --app-water: #0969da;
+  --app-weight: #0969da;
+  --app-success: #0969da;
   --bg-grid: rgba(15, 23, 42, 0.035);
   --paper-grid: rgba(15, 23, 42, 0.035);
   --scrim: rgba(26, 27, 38, 0.65);
@@ -416,6 +446,9 @@ html.theme-material-palenight {
   --meal-l: #ffcb6b;
   --meal-d: #f07178;
   --meal-s: #c3e88d;
+  --app-water: #c792ea;
+  --app-weight: #c792ea;
+  --app-success: #c792ea;
   --bg-grid: rgba(192, 202, 245, 0.035);
   --paper-grid: rgba(192, 202, 245, 0.035);
   --scrim: rgba(26, 27, 38, 0.65);
@@ -444,6 +477,9 @@ html.theme-tokyo-night {
   --meal-l: #e0af68;
   --meal-d: #f7768e;
   --meal-s: #9ece6a;
+  --app-water: #7aa2f7;
+  --app-weight: #7aa2f7;
+  --app-success: #7aa2f7;
   --bg-grid: rgba(192, 202, 245, 0.035);
   --paper-grid: rgba(192, 202, 245, 0.035);
   --scrim: rgba(26, 27, 38, 0.65);
@@ -472,6 +508,9 @@ html.theme-tokyo-night-storm {
   --meal-l: #e0af68;
   --meal-d: #f7768e;
   --meal-s: #9ece6a;
+  --app-water: #7aa2f7;
+  --app-weight: #7aa2f7;
+  --app-success: #7aa2f7;
   --bg-grid: rgba(192, 202, 245, 0.035);
   --paper-grid: rgba(192, 202, 245, 0.035);
   --scrim: rgba(26, 27, 38, 0.65);
@@ -500,6 +539,9 @@ html.theme-tokyo-night-moon {
   --meal-l: #ffc777;
   --meal-d: #ff757f;
   --meal-s: #c3e88d;
+  --app-water: #82aaff;
+  --app-weight: #82aaff;
+  --app-success: #82aaff;
   --bg-grid: rgba(192, 202, 245, 0.035);
   --paper-grid: rgba(192, 202, 245, 0.035);
   --scrim: rgba(26, 27, 38, 0.65);
@@ -528,6 +570,9 @@ html.theme-tokyo-night-light {
   --meal-l: #8f5e15;
   --meal-d: #8c4351;
   --meal-s: #33635c;
+  --app-water: #34548a;
+  --app-weight: #34548a;
+  --app-success: #34548a;
   --bg-grid: rgba(15, 23, 42, 0.035);
   --paper-grid: rgba(15, 23, 42, 0.035);
   --scrim: rgba(26, 27, 38, 0.65);
@@ -614,14 +659,17 @@ html {
 }
 
 /*
- * Scrollbars: hidden everywhere, ledger stays clean
+ * Hide scrollbars on coarse-pointer touch screens. Desktop keeps subtle native
+ * scrollbars.
  */
-*::-webkit-scrollbar {
-  display: none;
-}
-* {
-  scrollbar-width: none;
-  -ms-overflow-style: none;
+@media (pointer: coarse) {
+  *::-webkit-scrollbar {
+    display: none;
+  }
+  * {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
 }
 
 /* Browser surfaces. Tokyo Night ink */
@@ -680,7 +728,7 @@ html.dark :focus-visible {
   min-block-size: var(--target-size);
   min-inline-size: var(--target-size);
 }
-:where([role="button"], nav a, label:has(input[type="checkbox"], input[type="radio"])) {
+:where(nav a, label:has(input[type="checkbox"], input[type="radio"])) {
   display: inline-flex;
   align-items: center;
 }
@@ -786,7 +834,7 @@ html.dark [class*="border-outline"] {
   [data-meal-card] {
     content-visibility: auto;
     contain-intrinsic-size: auto 220px;
-    contain: layout paint style;
+    contain: layout style;
   }
 }
 
@@ -818,7 +866,7 @@ html.dark [class*="border-outline"] {
    Without this, the inactive diary shows through the transparent empty area
    of the active Stats/Settings page on web. Keep the paper grid visible by
    keeping all screens transparent and hiding the inactive one via display. */
-div[style*="z-index: -1"] {
+div[aria-hidden="true"][style*="z-index: -1"] {
   display: none !important;
 }
 

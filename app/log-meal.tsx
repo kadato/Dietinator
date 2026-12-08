@@ -20,10 +20,9 @@ import { SortableFavoriteList } from "@/components/SortableFavoriteList"
 import { EmptyState } from "@/components/EmptyState"
 import { OfflineBanner } from "@/components/OfflineBanner"
 import { CreateOptionsModal } from "@/components/CreateOptionsModal"
-import { useDebounce } from "@/hooks/useDebounce"
 import { useFoodSearch } from "@/hooks/useFoodSearch"
 import { useKeyboardInset } from "@/hooks/useKeyboardVisible"
-import { useApp } from "@/context/AppContext"
+import { useApp, useYazioAvailability } from "@/context/AppContext"
 import { useToast } from "@/context/ToastContext"
 import { getFoodIcon } from "@/utils/food-icon"
 import { getSuggestedFoods } from "@/services/yazio/foods"
@@ -106,7 +105,8 @@ export default function LogMealScreen() {
   const params = useLocalSearchParams<{ meal?: string; date?: string }>()
   const mealType = (routeParam(params.meal) ?? "lunch") as MealType
   const date = routeParam(params.date) ?? toDateKey()
-  const { settings, yazioAvailable } = useApp()
+  const { settings } = useApp()
+  const { yazioAvailable } = useYazioAvailability()
   const { showError, showWarning, showSuccess, showUndoFab } = useToast()
   const { colors } = useTheme()
   const styles = useThemedStyles(createStyles)
@@ -125,7 +125,8 @@ export default function LogMealScreen() {
   const [query, setQuery] = useState("")
   const [searchOpen, setSearchOpen] = useState(false)
   const searchInputRef = useRef<TextInput>(null)
-  const debounced = useDebounce(query, 200)
+  const trimmedQuery = query.trim()
+  const hasQuery = trimmedQuery.length > 0
   const [listMode, setListMode] = useState<ListMode>("frequent")
   const [meals, setMeals] = useState<Meal[]>([])
   const [loggingMealId, setLoggingMealId] = useState<string | null>(null)
@@ -167,6 +168,42 @@ export default function LogMealScreen() {
     }, [searchOpen, optionsOpen, closeSearch]),
   )
 
+  // Web keyboard shortcuts: "/" or Cmd/Ctrl+K jumps straight into search.
+  // Escape clears a typed query first, then closes the search field.
+  useFocusEffect(
+    useCallback(() => {
+      if (Platform.OS !== "web") return
+      const handler = (event: KeyboardEvent) => {
+        if (optionsOpen) return
+        const target = event.target as HTMLElement | null
+        const inField = Boolean(target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))
+        if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+          event.preventDefault()
+          setSearchOpen(true)
+          setTimeout(() => searchInputRef.current?.focus(), 0)
+          return
+        }
+        if (event.key === "/" && !inField && !event.metaKey && !event.ctrlKey && !event.altKey) {
+          event.preventDefault()
+          setSearchOpen(true)
+          setTimeout(() => searchInputRef.current?.focus(), 0)
+          return
+        }
+        if (event.key === "Escape" && searchOpen) {
+          event.preventDefault()
+          if (query.length > 0) {
+            setQuery("")
+            searchInputRef.current?.focus()
+          } else {
+            closeSearch()
+          }
+        }
+      }
+      window.addEventListener("keydown", handler)
+      return () => window.removeEventListener("keydown", handler)
+    }, [closeSearch, optionsOpen, query.length, searchOpen]),
+  )
+
   const handleTabPress = useCallback((tabId: ActiveTab) => {
     setReorderFavorites(false)
     if (tabId === "meals") {
@@ -189,6 +226,7 @@ export default function LogMealScreen() {
   const [loggedOpenQuery, setLoggedOpenQuery] = useState<string | null>(null)
   // Quick-add in-flight row key, product id or product id plus amount.
   const [addingKey, setAddingKey] = useState<string | null>(null)
+  const addingKeyRef = useRef<string | null>(null)
   // Open swipeable logged rows, so a cancelled swipe-delete can snap back.
   const swipeableRefs = useRef(new Map<string, Swipeable | null>())
   const { inset: keyboardInset, onRootLayout } = useKeyboardInset()
@@ -206,8 +244,8 @@ export default function LogMealScreen() {
 
   const dayTotals = useMemo(() => sumNutrients(dayEntries), [dayEntries])
 
-  const loggedExpandedInSearch = debounced.trim().length > 0 && loggedOpenQuery === debounced
-  const isLoggedExpanded = debounced.trim() ? loggedExpandedInSearch : loggedExpanded
+  const loggedExpandedInSearch = hasQuery && loggedOpenQuery === trimmedQuery
+  const isLoggedExpanded = hasQuery ? loggedExpandedInSearch : loggedExpanded
 
   // Receipt flash on the day budget badge: when the day total moves (a
   // quick-add or meal log landed), the badge inverts to solid ink for a
@@ -269,7 +307,7 @@ export default function LogMealScreen() {
   }, [showError])
 
   useEffect(() => {
-    if (category !== "foods" || debounced.trim() || listMode !== "frequent") return
+    if (category !== "foods" || listMode !== "frequent") return
     let cancelled = false
     getSuggestedFoods(date, mealType, 5)
       .then((items) => {
@@ -279,7 +317,7 @@ export default function LogMealScreen() {
     return () => {
       cancelled = true
     }
-  }, [category, date, debounced, listMode, mealType])
+  }, [category, date, listMode, mealType])
 
   const handleSearchError = useCallback(
     (error: unknown) => showError(error, "Could not load foods."),
@@ -288,33 +326,55 @@ export default function LogMealScreen() {
 
   const {
     foods: searchFoods,
-    loading,
+    loading: localLoading,
+    remoteLoading,
     refresh,
-  } = useFoodSearch<SearchFoodResult>(debounced, {
-    enabled: category === "foods" && activeTab === "frequent" && Boolean(debounced.trim()),
+  } = useFoodSearch<SearchFoodResult>(query, {
+    enabled: category === "foods" && activeTab === "frequent" && hasQuery,
     onError: handleSearchError,
+    localDebounceMs: 40,
+    remoteDebounceMs: 180,
+    cacheScope: settings.food_database_country,
   })
+  const loading = localLoading || remoteLoading
 
   const loadAllData = useCallback(async () => {
     await Promise.all([loadLoggedEntries(), loadFavorites(), loadRecents(), loadMeals()])
   }, [loadFavorites, loadLoggedEntries, loadMeals, loadRecents])
 
+  // Track the latest tab and query in refs so focus-return refreshes the active
+  // search without re-running SQLite and forced remote queries on every keystroke
+  // or tab switch.
+  const activeTabRef = useRef(activeTab)
+  const hasQueryRef = useRef(hasQuery)
+  const hasFocusedOnceRef = useRef(false)
+  useEffect(() => {
+    activeTabRef.current = activeTab
+    hasQueryRef.current = hasQuery
+  }, [activeTab, hasQuery])
+
   // Refetch favorites/recent/meals/logged entries when returning from add-food or meal-builder.
   useFocusEffect(
     useCallback(() => {
       void loadAllData()
-      if (activeTab === "frequent" && debounced.trim()) {
+      if (hasFocusedOnceRef.current && activeTabRef.current === "frequent" && hasQueryRef.current) {
         refresh()
       }
-    }, [activeTab, debounced, loadAllData, refresh]),
+      hasFocusedOnceRef.current = true
+    }, [loadAllData, refresh]),
   )
 
   const frequentList = useMemo(() => {
     return mergeFoodResults(mergeFoodResults(suggestions, favoriteFoods), usageFoods(recentUsages))
   }, [suggestions, favoriteFoods, recentUsages])
 
+  // Instant in-memory preview for Frequent while the 40ms SQLite and remote search starts.
+  const filteredFrequentPreview = useMemo(
+    () => (activeTab === "frequent" && hasQuery ? filterFoodsByQuery(frequentList, query) : []),
+    [activeTab, frequentList, hasQuery, query],
+  )
+
   // Tab lists filter on the raw query so they react keystroke-instantly.
-  // Only the Frequent remote fetch waits on the 200ms debounce.
   const filteredFavorites = useMemo(
     () => filterFoodsByQuery(favoriteFoods, query),
     [query, favoriteFoods],
@@ -338,8 +398,19 @@ export default function LogMealScreen() {
     if (activeTab === "recent") {
       return filteredRecents
     }
-    return debounced.trim() ? searchFoods : frequentList
-  }, [activeTab, debounced, filteredFavorites, filteredRecents, frequentList, searchFoods])
+    if (!hasQuery) return frequentList
+    if (searchFoods.length > 0) return searchFoods
+    return loading ? filteredFrequentPreview : searchFoods
+  }, [
+    activeTab,
+    filteredFavorites,
+    filteredFrequentPreview,
+    filteredRecents,
+    frequentList,
+    hasQuery,
+    loading,
+    searchFoods,
+  ])
 
   const openFood = useCallback(
     (food: SearchFoodResult) => {
@@ -355,7 +426,8 @@ export default function LogMealScreen() {
     async (food: SearchFoodResult, amount?: number) => {
       const targetAmount = amount ?? food.last_amount
       const key = targetAmount != null ? `${food.product_id}:${targetAmount}` : food.product_id
-      if (addingKey === key) return
+      if (addingKeyRef.current === key) return
+      addingKeyRef.current = key
       setAddingKey(key)
       try {
         const { entry } = await quickLogFood({
@@ -364,24 +436,26 @@ export default function LogMealScreen() {
           food,
           amount: targetAmount,
         })
-        await loadLoggedEntries()
-        await loadRecents()
+        // Update logged totals optimistically in the same frame, then sync recents in the background.
+        setDayEntries((prev) => [...prev, entry])
+        setLoggedEntries((prev) => [...prev, entry])
+        void loadRecents()
         // Show only the small Undo FAB, no huge toast banner that covers the dock.
         showUndoFab(`${food.name} added`, () => {
+          setDayEntries((prev) => prev.filter((e) => e.id !== entry.id))
+          setLoggedEntries((prev) => prev.filter((e) => e.id !== entry.id))
           deleteFoodEntry(entry.id)
-            .then(async () => {
-              await loadLoggedEntries()
-              await loadRecents()
-            })
-            .catch(() => undefined)
+            .then(() => Promise.all([loadLoggedEntries(), loadRecents()]))
+            .catch(() => void loadLoggedEntries())
         })
       } catch (error) {
         showError(error, "Could not add food.")
       } finally {
+        addingKeyRef.current = null
         setAddingKey(null)
       }
     },
-    [addingKey, date, loadLoggedEntries, loadRecents, mealType, showError, showUndoFab],
+    [date, loadLoggedEntries, loadRecents, mealType, showError, showUndoFab],
   )
 
   const openEdit = useCallback(
@@ -491,7 +565,7 @@ export default function LogMealScreen() {
 
   const renderFood = useCallback(
     ({ item, index }: { item: FoodRow; index: number }) => {
-      const isFavMode = category === "foods" && listMode === "favorites" && !query.trim()
+      const isFavMode = category === "foods" && listMode === "favorites" && !hasQuery
       const isReordering = isFavMode && reorderFavorites
 
       if (isUsageRow(item)) {
@@ -501,39 +575,38 @@ export default function LogMealScreen() {
             amount={item.amount}
             accentColor={accent}
             quickAddVariant="pill"
-            onPress={() => openFood(item.food)}
-            onQuickAdd={() => handleQuickAdd(item.food, item.amount)}
+            onPress={openFood}
+            onQuickAdd={handleQuickAdd}
             quickAdding={addingKey === `${item.food.product_id}:${item.amount}`}
             isReordering={isReordering}
-            canMoveUp={index > 0}
-            canMoveDown={index < activeFoodItems.length - 1}
-            onMoveUp={() => moveFavorite(index, -1)}
-            onMoveDown={() => moveFavorite(index, 1)}
+            canMoveUp={isReordering && index > 0}
+            canMoveDown={isReordering && index < activeFoodItems.length - 1}
+            onMoveUp={isReordering ? () => moveFavorite(index, -1) : undefined}
+            onMoveDown={isReordering ? () => moveFavorite(index, 1) : undefined}
           />
         )
       }
       // Search results on Frequent normalize to standard 100g/ml baseline for comparison.
       // Favorites and Recents retain personal/custom logged amounts.
-      const searching = Boolean(debounced.trim())
       const quickAmount =
-        searching && activeTab === "frequent" ? normalizedSearchAmount(item.base_unit) : undefined
+        hasQuery && activeTab === "frequent" ? normalizedSearchAmount(item.base_unit) : undefined
       return (
         <FoodListItem
           food={item}
           amount={quickAmount}
           accentColor={accent}
           quickAddVariant="pill"
-          onPress={() => openFood(item)}
-          onQuickAdd={() => handleQuickAdd(item, quickAmount)}
+          onPress={openFood}
+          onQuickAdd={handleQuickAdd}
           quickAdding={
             addingKey ===
             (quickAmount != null ? `${item.product_id}:${quickAmount}` : item.product_id)
           }
           isReordering={isReordering}
-          canMoveUp={index > 0}
-          canMoveDown={index < activeFoodItems.length - 1}
-          onMoveUp={() => moveFavorite(index, -1)}
-          onMoveDown={() => moveFavorite(index, 1)}
+          canMoveUp={isReordering && index > 0}
+          canMoveDown={isReordering && index < activeFoodItems.length - 1}
+          onMoveUp={isReordering ? () => moveFavorite(index, -1) : undefined}
+          onMoveDown={isReordering ? () => moveFavorite(index, 1) : undefined}
         />
       )
     },
@@ -543,12 +616,11 @@ export default function LogMealScreen() {
       activeTab,
       addingKey,
       category,
-      debounced,
       handleQuickAdd,
+      hasQuery,
       listMode,
       moveFavorite,
       openFood,
-      query,
       reorderFavorites,
     ],
   )
@@ -606,7 +678,7 @@ export default function LogMealScreen() {
   }, [activeTab])
 
   const emptyInfo = useMemo((): { title: string; action?: ReactNode } => {
-    const q = debounced.trim()
+    const q = trimmedQuery
     if (category === "meals") {
       if (q) {
         return {
@@ -704,26 +776,40 @@ export default function LogMealScreen() {
       }
     }
     return { title: "Search or scan to log food." }
-  }, [accent, category, date, debounced, handleTabPress, listMode, mealType, router, styles])
+  }, [accent, category, date, handleTabPress, listMode, mealType, router, styles, trimmedQuery])
 
   const filterStatusBar = useMemo(() => {
-    const q = debounced.trim()
+    const q = trimmedQuery
     if (!q) return null
     const count = category === "meals" ? filteredMeals.length : activeFoodItems.length
+    const isSearchingAll = activeTab === "frequent" && loading
     return (
       <View style={styles.filterStatusRow}>
         <View style={styles.filterStatusLeft}>
-          <Feather name="filter" size={12} color={accent} />
+          {isSearchingAll ? (
+            <ActivityIndicator
+              size="small"
+              color={accent}
+              style={{ transform: [{ scale: 0.7 }] }}
+            />
+          ) : (
+            <Feather name="filter" size={12} color={accent} />
+          )}
           <Text style={[styles.filterStatusText, { color: colors.textMuted }]} numberOfLines={1}>
             {activeTab === "frequent"
-              ? loading
-                ? `SEARCHING ALL FOODS FOR "${q.toUpperCase()}"…`
+              ? isSearchingAll
+                ? count > 0
+                  ? `${count} RESULT${count === 1 ? "" : "S"}, SEARCHING MORE…`
+                  : `SEARCHING ALL FOODS FOR "${q.toUpperCase()}"…`
                 : `${count} RESULT${count === 1 ? "" : "S"} FOR "${q.toUpperCase()}"`
               : `${count} MATCH${count === 1 ? "" : "ES"} IN ${activeTab.toUpperCase()}`}
           </Text>
         </View>
         <Pressable
-          onPress={() => setQuery("")}
+          onPress={() => {
+            setQuery("")
+            searchInputRef.current?.focus()
+          }}
           hitSlop={8}
           style={{ minHeight: 24, justifyContent: "center" }}
           accessibilityRole="button"
@@ -739,14 +825,14 @@ export default function LogMealScreen() {
     activeTab,
     category,
     colors.textMuted,
-    debounced,
     filteredMeals.length,
     loading,
     styles,
+    trimmedQuery,
   ])
 
   const listFooter = useMemo(() => {
-    const q = debounced.trim()
+    const q = trimmedQuery
     if (!q) return null
     if (activeTab === "frequent") return null
     return (
@@ -763,7 +849,7 @@ export default function LogMealScreen() {
         <Feather name="arrow-right" size={14} color={accent} aria-hidden />
       </Pressable>
     )
-  }, [accent, activeTab, debounced, handleTabPress, styles])
+  }, [accent, activeTab, handleTabPress, styles, trimmedQuery])
 
   const loggedSection =
     loggedEntries.length > 0 ? (
@@ -772,17 +858,17 @@ export default function LogMealScreen() {
           style={styles.loggedCollapsedBarCompact}
           hitSlop={8}
           onPress={() => {
-            if (debounced.trim()) {
-              setLoggedOpenQuery(isLoggedExpanded ? null : debounced)
+            if (hasQuery) {
+              setLoggedOpenQuery(isLoggedExpanded ? null : trimmedQuery)
             } else {
               setLoggedExpanded((v) => !v)
             }
           }}
           accessibilityRole="button"
           accessibilityState={{ expanded: isLoggedExpanded }}
-          accessibilityLabel={`Logged in ${MEAL_LABELS[mealType]} · ${loggedEntries.length} ${
+          accessibilityLabel={`Logged in ${MEAL_LABELS[mealType]}, ${loggedEntries.length} ${
             loggedEntries.length === 1 ? "item" : "items"
-          } · ${mealKcal} kcal. Tap to ${isLoggedExpanded ? "collapse" : "expand"}.`}
+          }, ${mealKcal} kcal. Tap to ${isLoggedExpanded ? "collapse" : "expand"}.`}
         >
           <Feather
             name={isLoggedExpanded ? "chevron-up" : "chevron-down"}
@@ -790,11 +876,18 @@ export default function LogMealScreen() {
             color={colors.textMuted}
             aria-hidden
           />
-          <Text style={styles.loggedCollapsedTextCompact} numberOfLines={1}>
-            {narrow ? "" : "Logged in "}
-            {MEAL_LABELS[mealType]} · {loggedEntries.length}{" "}
-            {loggedEntries.length === 1 ? "item" : "items"} · {mealKcal} kcal
-          </Text>
+          <View style={styles.loggedCollapsedItemsCompact}>
+            <Text style={styles.loggedCollapsedTextCompact}>
+              {narrow ? "" : "Logged in "}
+              {MEAL_LABELS[mealType]}
+            </Text>
+            <Text style={styles.loggedCollapsedTextCompact}>
+              {loggedEntries.length} {loggedEntries.length === 1 ? "item" : "items"}
+            </Text>
+            <Text style={[styles.loggedCollapsedTextCompact, { color: colors.textMuted }]}>
+              {mealKcal} kcal
+            </Text>
+          </View>
         </Pressable>
         {!isLoggedExpanded ? (
           <View style={styles.loggedCollapsedPreview}>
@@ -803,16 +896,24 @@ export default function LogMealScreen() {
                 <Text style={styles.loggedCollapsedPreviewItem} numberOfLines={1}>
                   {e.food_name}
                 </Text>
-                <Text style={styles.loggedCollapsedPreviewText} numberOfLines={1}>
-                  {formatNumber(e.amount)}
-                  {displayUnit(e.unit)} · {Math.round(e.kcal)} kcal
-                </Text>
+                <View style={styles.loggedCollapsedPreviewMeta}>
+                  <Text style={styles.loggedCollapsedPreviewText} numberOfLines={1}>
+                    {formatNumber(e.amount)}
+                    {displayUnit(e.unit)}
+                  </Text>
+                  <Text style={styles.loggedCollapsedPreviewText} numberOfLines={1}>
+                    {Math.round(e.kcal)} kcal
+                  </Text>
+                </View>
               </View>
             ))}
             {loggedEntries.length > 3 ? (
-              <Text style={styles.loggedCollapsedPreviewMore}>
-                +{loggedEntries.length - 3} more · tap to expand
-              </Text>
+              <View style={styles.loggedCollapsedPreviewMoreRow}>
+                <Text style={styles.loggedCollapsedPreviewMore}>
+                  +{loggedEntries.length - 3} more
+                </Text>
+                <Text style={styles.loggedCollapsedPreviewMore}>tap to expand</Text>
+              </View>
             ) : null}
           </View>
         ) : (
@@ -868,9 +969,8 @@ export default function LogMealScreen() {
                       <View style={styles.loggedInfo}>
                         <Text style={styles.loggedName}>{entry.food_name}</Text>
                         <View style={styles.loggedSubRow}>
-                          <Text style={styles.loggedSub}>
-                            {formatEntryAmount(entry)} · {Math.round(entry.kcal)} kcal
-                          </Text>
+                          <Text style={styles.loggedSub}>{formatEntryAmount(entry)}</Text>
+                          <Text style={styles.loggedSub}>{Math.round(entry.kcal)} kcal</Text>
                           <MacroPills
                             protein={entry.protein}
                             carbs={entry.carbs}
@@ -1099,20 +1199,16 @@ export default function LogMealScreen() {
           })}
         </View>
 
-        <OfflineBanner visible={!yazioAvailable && debounced.length > 0} />
+        <OfflineBanner visible={!yazioAvailable && hasQuery} />
 
         {loading && activeFoodItems.length === 0 ? (
           <View style={styles.loaderWrap}>
             <ActivityIndicator color={accent} />
           </View>
-        ) : loading ? (
-          <View style={styles.loaderInline}>
-            <ActivityIndicator size="small" color={accent} />
-          </View>
         ) : null}
 
         {category === "foods" ? (
-          listMode === "favorites" && !query.trim() && reorderFavorites ? (
+          listMode === "favorites" && !hasQuery && reorderFavorites ? (
             <FlatList
               style={styles.list}
               data={[]}
@@ -1140,6 +1236,10 @@ export default function LogMealScreen() {
               keyExtractor={(item) =>
                 isUsageRow(item) ? `${item.food.product_id}-${item.amount}` : item.product_id
               }
+              initialNumToRender={12}
+              maxToRenderPerBatch={10}
+              windowSize={7}
+              removeClippedSubviews={Platform.OS === "android"}
               keyboardDismissMode="on-drag"
               keyboardShouldPersistTaps="handled"
               contentContainerClassName={
@@ -1163,7 +1263,7 @@ export default function LogMealScreen() {
                   <EmptyState
                     icon={
                       activeTab === "frequent"
-                        ? debounced.trim()
+                        ? hasQuery
                           ? "search"
                           : "zap"
                         : activeTab === "recent"
@@ -1270,7 +1370,10 @@ export default function LogMealScreen() {
               {query.length > 0 ? (
                 <Pressable
                   style={styles.searchClear}
-                  onPress={() => setQuery("")}
+                  onPress={() => {
+                    setQuery("")
+                    searchInputRef.current?.focus()
+                  }}
                   hitSlop={10}
                   accessibilityRole="button"
                   accessibilityLabel="Clear search"
@@ -1565,10 +1668,18 @@ const createStyles = (colors: ColorPalette) =>
       alignItems: "center",
       gap: spacing.sm,
       paddingVertical: spacing.xs,
-      minHeight: 32,
+      minHeight: 44,
+    },
+    loggedCollapsedItemsCompact: {
+      flex: 1,
+      minWidth: 0,
+      flexDirection: "row",
+      flexWrap: "wrap",
+      alignItems: "baseline",
+      columnGap: 10,
+      rowGap: 2,
     },
     loggedCollapsedTextCompact: {
-      flex: 1,
       fontSize: 11,
       fontWeight: "700",
       color: colors.text,
@@ -1595,6 +1706,14 @@ const createStyles = (colors: ColorPalette) =>
       borderBottomWidth: 1,
       borderBottomColor: `${colors.border}12`,
     },
+    loggedCollapsedPreviewMeta: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      justifyContent: "flex-end",
+      columnGap: 8,
+      rowGap: 2,
+      flexShrink: 0,
+    },
     loggedCollapsedPreviewText: {
       flexShrink: 0,
       fontSize: 11,
@@ -1617,6 +1736,13 @@ const createStyles = (colors: ColorPalette) =>
       textTransform: "uppercase",
       letterSpacing: 0.4,
     },
+    loggedCollapsedPreviewMoreRow: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      columnGap: 8,
+      rowGap: 2,
+      marginTop: 4,
+    },
     loggedCollapsedPreviewMore: {
       fontSize: 11,
       fontWeight: "600",
@@ -1625,7 +1751,6 @@ const createStyles = (colors: ColorPalette) =>
       fontVariant: ["tabular-nums"],
       textTransform: "uppercase",
       letterSpacing: 0.4,
-      marginTop: 4,
     },
     loggedHeader: {
       marginBottom: spacing.xs,
@@ -1703,7 +1828,8 @@ const createStyles = (colors: ColorPalette) =>
       flexDirection: "row",
       alignItems: "center",
       flexWrap: "wrap",
-      gap: 4,
+      columnGap: 8,
+      rowGap: 4,
       marginTop: 2.5,
     },
     loggedSub: { fontSize: 12.5, color: colors.textMuted },

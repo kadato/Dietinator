@@ -1,3 +1,4 @@
+import { memo, useMemo } from "react"
 import { View, Text, StyleSheet } from "react-native"
 import { Gesture, GestureDetector } from "react-native-gesture-handler"
 import Svg, { Rect } from "react-native-svg"
@@ -33,7 +34,7 @@ export function createSwipeGesture(onSwipeLeft?: () => void, onSwipeRight?: () =
     })
 }
 
-export function CalorieRing({
+export const CalorieRing = memo(function CalorieRing({
   consumed,
   goal,
   protein = 0,
@@ -46,7 +47,10 @@ export function CalorieRing({
   const { colors } = useTheme()
   const styles = useThemedStyles(createStyles)
 
-  const swipePan = createSwipeGesture(onSwipeLeft, onSwipeRight)
+  const swipePan = useMemo(
+    () => createSwipeGesture(onSwipeLeft, onSwipeRight),
+    [onSwipeLeft, onSwipeRight],
+  )
 
   const remaining = Math.max(goal - consumed, 0)
   const over = goal > 0 && consumed > goal ? consumed - goal : 0
@@ -178,7 +182,7 @@ export function CalorieRing({
       </GestureDetector>
     </View>
   )
-}
+})
 
 const createStyles = (colors: ColorPalette) =>
   StyleSheet.create({

@@ -2,6 +2,7 @@ import { Feather } from "@expo/vector-icons"
 import { Pressable } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { useTheme } from "@/hooks/useTheme"
+import { useLayout } from "@/hooks/useLayout"
 import { fonts, radii } from "@/theme"
 import { Box } from "@ui/box"
 import { Text } from "@ui/text"
@@ -15,13 +16,15 @@ type Props = {
 
 export function DemoBanner({ visible, resetting = false, onReset, onExit }: Props) {
   const { colors } = useTheme()
+  const { width } = useLayout()
+  const narrow = width < 360
   const insets = useSafeAreaInsets()
 
   if (!visible) return null
 
   return (
     <Box
-      className="flex-row items-center justify-center gap-2 border-b bg-background-info px-4 py-2.5"
+      className={`flex-row items-center justify-center border-b bg-background-info ${narrow ? "gap-1.5 px-3 py-2" : "gap-2 px-4 py-2.5"}`}
       accessibilityRole="alert"
       accessibilityLiveRegion="polite"
       accessibilityLabel="Demo mode. Sample data resets daily."
@@ -32,9 +35,9 @@ export function DemoBanner({ visible, resetting = false, onReset, onExit }: Prop
         borderRadius: radii.none,
         boxShadow: "none",
         elevation: 0,
-        paddingTop: 10,
-        paddingLeft: insets.left + 16,
-        paddingRight: insets.right + 16,
+        paddingTop: narrow ? 8 : 10,
+        paddingLeft: insets.left + (narrow ? 12 : 16),
+        paddingRight: insets.right + (narrow ? 12 : 16),
       }}
     >
       <Feather
@@ -45,19 +48,19 @@ export function DemoBanner({ visible, resetting = false, onReset, onExit }: Prop
       />
       <Text
         size="sm"
-        className="flex-shrink"
+        className="min-w-0 flex-1"
         style={{
           color: colors.text,
           fontFamily: fonts.mono,
           fontVariant: ["tabular-nums"],
           textTransform: "uppercase",
-          letterSpacing: 0.4,
-          fontSize: 12,
-          lineHeight: 18,
+          letterSpacing: narrow ? 0.2 : 0.4,
+          fontSize: narrow ? 11 : 12,
+          lineHeight: narrow ? 15 : 18,
           fontWeight: "700",
         }}
       >
-        Demo. Sample data resets daily
+        {narrow ? "Demo. Resets daily" : "Demo. Sample data resets daily"}
       </Text>
       <Pressable
         onPress={onReset}
@@ -70,10 +73,12 @@ export function DemoBanner({ visible, resetting = false, onReset, onExit }: Prop
           borderWidth: 1.5,
           borderColor: colors.primary,
           backgroundColor: resetting ? "transparent" : colors.primary,
-          paddingHorizontal: 10,
-          paddingVertical: 4,
+          paddingHorizontal: narrow ? 8 : 10,
+          paddingVertical: 6,
+          minHeight: 34,
+          justifyContent: "center",
           opacity: resetting ? 0.6 : 1,
-          marginLeft: 8,
+          marginLeft: narrow ? 2 : 8,
           flexShrink: 0,
         }}
       >
@@ -101,8 +106,10 @@ export function DemoBanner({ visible, resetting = false, onReset, onExit }: Prop
           borderWidth: 1.5,
           borderColor: colors.border,
           backgroundColor: "transparent",
-          paddingHorizontal: 10,
-          paddingVertical: 4,
+          paddingHorizontal: narrow ? 8 : 10,
+          paddingVertical: 6,
+          minHeight: 34,
+          justifyContent: "center",
           opacity: resetting ? 0.6 : 1,
           flexShrink: 0,
         }}

@@ -1,5 +1,5 @@
 import type React from "react"
-import { useState } from "react"
+import { useMemo, useState } from "react"
 import { Tabs } from "expo-router"
 import { Feather } from "@expo/vector-icons"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
@@ -364,7 +364,7 @@ function AppTabBar({ state, descriptors, navigation }: TabBarProps) {
             onLongPress={onLongPress}
             onPressIn={() => setPressedRoute(route.key)}
             onPressOut={() => setPressedRoute(null)}
-            hitSlop={12}
+            hitSlop={{ top: 8, bottom: 8, left: 0, right: 0 }}
             style={{
               flex: 1,
               minHeight: tabBarHeight,
@@ -421,142 +421,95 @@ function AppTabBar({ state, descriptors, navigation }: TabBarProps) {
   )
 }
 
+function renderTabBar(props: TabBarProps) {
+  return <AppTabBar {...props} />
+}
+
 export default function TabLayout() {
   const { colors } = useTheme()
   const { isWide } = useLayout()
+  const isWideWeb = isWide && Platform.OS === "web"
 
-  // Wide desktop: center the whole app in a padded shell so no chrome
-  // touches the viewport edge. The 1440 shell holds the 96px floating rail
-  // plus the diary column with a comfortable 20px gap inside.
-  if (isWide && Platform.OS === "web") {
-    return (
-      <View
-        style={{
-          flex: 1,
-          width: "100%",
-          backgroundColor: "transparent",
-        }}
-      >
-        <View
-          style={{
-            width: "100%",
-            maxWidth: layout.shellMaxWidth,
-            alignSelf: "center",
-            marginLeft: "auto" as never,
-            marginRight: "auto" as never,
-            padding: layout.shellPadding,
-            flex: 1,
-            minHeight: 0,
-          }}
-        >
-          <Tabs
-            tabBar={(props) => <AppTabBar {...props} />}
-            screenOptions={{
-              headerStyle: { backgroundColor: colors.background },
-              headerTintColor: colors.textOnBackground,
-              headerShown: false,
-              tabBarPosition: "left",
-            }}
-          >
-            <Tabs.Screen
-              name="index"
-              options={{
-                title: "Today",
-                headerShown: false,
-                tabBarAccessibilityLabel: "Today",
-                tabBarIcon: ({ color, size }) => (
-                  <Feather name="calendar" size={size} color={color} />
-                ),
-              }}
-            />
-            <Tabs.Screen
-              name="ai"
-              options={{
-                title: "AI",
-                headerShown: false,
-                tabBarAccessibilityLabel: "AI Assistant",
-                tabBarIcon: ({ color, size }) => <Feather name="cpu" size={size} color={color} />,
-              }}
-            />
-            <Tabs.Screen
-              name="stats"
-              options={{
-                title: "Stats",
-                headerShown: false,
-                tabBarAccessibilityLabel: "Stats",
-                tabBarIcon: ({ color, size }) => (
-                  <Feather name="bar-chart-2" size={size} color={color} />
-                ),
-              }}
-            />
-            <Tabs.Screen
-              name="settings"
-              options={{
-                title: "Settings",
-                headerShown: false,
-                tabBarAccessibilityLabel: "Settings",
-                tabBarIcon: ({ color, size }) => (
-                  <Feather name="settings" size={size} color={color} />
-                ),
-              }}
-            />
-          </Tabs>
-        </View>
-      </View>
-    )
-  }
+  const screenOptions = useMemo(
+    () => ({
+      headerStyle: { backgroundColor: colors.background },
+      headerTintColor: colors.textOnBackground,
+      headerShown: false,
+      tabBarPosition: (isWide ? "left" : "bottom") as "left" | "bottom",
+    }),
+    [colors.background, colors.textOnBackground, isWide],
+  )
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.background }}>
+    <View
+      style={{
+        flex: 1,
+        width: isWideWeb ? "100%" : undefined,
+        backgroundColor: isWideWeb ? "transparent" : colors.background,
+      }}
+    >
       <StatusBarGuard />
-      <Tabs
-        tabBar={(props) => <AppTabBar {...props} />}
-        screenOptions={{
-          headerStyle: { backgroundColor: colors.background },
-          headerTintColor: colors.textOnBackground,
-          headerShown: false,
-          tabBarPosition: isWide ? "left" : "bottom",
-        }}
+      <View
+        style={
+          isWideWeb
+            ? {
+                width: "100%",
+                maxWidth: layout.shellMaxWidth,
+                alignSelf: "center",
+                marginLeft: "auto" as never,
+                marginRight: "auto" as never,
+                padding: layout.shellPadding,
+                flex: 1,
+                minHeight: 0,
+              }
+            : { flex: 1, minHeight: 0 }
+        }
       >
-        <Tabs.Screen
-          name="index"
-          options={{
-            title: "Today",
-            headerShown: false,
-            tabBarAccessibilityLabel: "Today",
-            tabBarIcon: ({ color, size }) => <Feather name="calendar" size={size} color={color} />,
-          }}
-        />
-        <Tabs.Screen
-          name="ai"
-          options={{
-            title: "AI",
-            headerShown: false,
-            tabBarAccessibilityLabel: "AI Assistant",
-            tabBarIcon: ({ color, size }) => <Feather name="cpu" size={size} color={color} />,
-          }}
-        />
-        <Tabs.Screen
-          name="stats"
-          options={{
-            title: "Stats",
-            headerShown: false,
-            tabBarAccessibilityLabel: "Stats",
-            tabBarIcon: ({ color, size }) => (
-              <Feather name="bar-chart-2" size={size} color={color} />
-            ),
-          }}
-        />
-        <Tabs.Screen
-          name="settings"
-          options={{
-            title: "Settings",
-            headerShown: false,
-            tabBarAccessibilityLabel: "Settings",
-            tabBarIcon: ({ color, size }) => <Feather name="settings" size={size} color={color} />,
-          }}
-        />
-      </Tabs>
+        <Tabs tabBar={renderTabBar} screenOptions={screenOptions}>
+          <Tabs.Screen
+            name="index"
+            options={{
+              title: "Today",
+              headerShown: false,
+              tabBarAccessibilityLabel: "Today",
+              tabBarIcon: ({ color, size }) => (
+                <Feather name="calendar" size={size} color={color} />
+              ),
+            }}
+          />
+          <Tabs.Screen
+            name="ai"
+            options={{
+              title: "AI",
+              headerShown: false,
+              tabBarAccessibilityLabel: "AI Assistant",
+              tabBarIcon: ({ color, size }) => <Feather name="cpu" size={size} color={color} />,
+            }}
+          />
+          <Tabs.Screen
+            name="stats"
+            options={{
+              title: "Stats",
+              headerShown: false,
+              tabBarAccessibilityLabel: "Stats",
+              tabBarIcon: ({ color, size }) => (
+                <Feather name="bar-chart-2" size={size} color={color} />
+              ),
+            }}
+          />
+          <Tabs.Screen
+            name="settings"
+            options={{
+              title: "Settings",
+              headerShown: false,
+              tabBarAccessibilityLabel: "Settings",
+              tabBarIcon: ({ color, size }) => (
+                <Feather name="settings" size={size} color={color} />
+              ),
+            }}
+          />
+        </Tabs>
+      </View>
     </View>
   )
 }

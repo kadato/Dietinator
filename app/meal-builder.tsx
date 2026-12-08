@@ -12,12 +12,12 @@ import {
 import { Stack, useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from "expo-router"
 import { Feather, MaterialCommunityIcons } from "@expo/vector-icons"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
-import { useDebounce } from "@/hooks/useDebounce"
 import { useFoodSearch } from "@/hooks/useFoodSearch"
 import { useKeyboardInset } from "@/hooks/useKeyboardVisible"
 import { useLayout } from "@/hooks/useLayout"
 import { useTheme } from "@/hooks/useTheme"
 import { useSafeBack } from "@/hooks/useSafeBack"
+import { useApp } from "@/context/AppContext"
 import { useToast } from "@/context/ToastContext"
 import { deleteMeal, duplicateMeal, getMealById, mealTotals, saveMeal } from "@/services/meals"
 import { consumePendingMealFood } from "@/services/meal-scan-pending"
@@ -83,6 +83,7 @@ export default function MealBuilderScreen() {
   const { width } = useLayout()
   const insets = useSafeAreaInsets()
   const bottomStyles = useMemo(() => createBottomStyles(colors), [colors])
+  const { settings } = useApp()
   const { showError, showSuccess, showWarning } = useToast()
 
   const [name, setName] = useState("")
@@ -92,7 +93,6 @@ export default function MealBuilderScreen() {
   const [query, setQuery] = useState("")
   const [searchOpen, setSearchOpen] = useState(false)
   const searchInputRef = useRef<TextInput>(null)
-  const debounced = useDebounce(query, 200)
   const [loadingMeal, setLoadingMeal] = useState(isEditing)
   const [saving, setSaving] = useState(false)
   const [servingPickerProductId, setServingPickerProductId] = useState<string | null>(null)
@@ -157,9 +157,19 @@ export default function MealBuilderScreen() {
     return mergeFoodResults(favorites, recent)
   }, [])
 
-  const { foods: results, loading: searching } = useFoodSearch(debounced, { emptyQuery })
+  const {
+    foods: results,
+    loading: localSearching,
+    remoteLoading,
+  } = useFoodSearch(query, {
+    emptyQuery,
+    localDebounceMs: 40,
+    remoteDebounceMs: 180,
+    cacheScope: settings.food_database_country,
+  })
+  const searching = localSearching || remoteLoading
 
-  const isBlank = !debounced.trim()
+  const isBlank = !query.trim()
   const cappedResults = useMemo(() => results.slice(0, isBlank ? 12 : 30), [isBlank, results])
 
   useEffect(() => {
@@ -505,14 +515,28 @@ export default function MealBuilderScreen() {
 
             {items.length > 0 ? (
               <>
-                <Text
-                  size="xs"
-                  bold
-                  className="mb-1.5 font-mono uppercase tracking-widest"
-                  style={{ color: colors.text, fontFamily: fonts.mono, letterSpacing: 0.08 }}
-                >
-                  In your meal · {Math.round(totals.kcal)} kcal
-                </Text>
+                <Box className="mb-1.5 flex-row flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+                  <Text
+                    size="xs"
+                    bold
+                    className="font-mono uppercase tracking-widest"
+                    style={{ color: colors.text, fontFamily: fonts.mono, letterSpacing: 0.08 }}
+                  >
+                    In your meal
+                  </Text>
+                  <Text
+                    size="xs"
+                    bold
+                    className="font-tabular font-mono uppercase tracking-widest"
+                    style={{
+                      color: colors.textMuted,
+                      fontFamily: fonts.mono,
+                      letterSpacing: 0.08,
+                    }}
+                  >
+                    {Math.round(totals.kcal)} kcal
+                  </Text>
+                </Box>
                 {items.map((item) => {
                   const itemN = itemNutrients(item)
                   const options = servingOptionsFor(item.servings, item.base_unit, item.serving)
@@ -601,6 +625,7 @@ export default function MealBuilderScreen() {
                         step={stepFor(item)}
                         decimals={1}
                         size="sm"
+                        restoreOnEmpty
                         accessibilityLabel={`Amount for ${item.name} in ${item.base_unit}`}
                       />
                       <Text
@@ -662,8 +687,8 @@ export default function MealBuilderScreen() {
               key={food.product_id}
               food={food}
               accentColor={colors.primary}
-              onPress={() => addFood(food)}
-              onQuickAdd={() => addFood(food)}
+              onPress={addFood}
+              onQuickAdd={addFood}
               quickAddVariant="pill"
             />
           ))}
@@ -759,7 +784,10 @@ export default function MealBuilderScreen() {
               {query.length > 0 ? (
                 <Pressable
                   style={bottomStyles.searchClear}
-                  onPress={() => setQuery("")}
+                  onPress={() => {
+                    setQuery("")
+                    searchInputRef.current?.focus()
+                  }}
                   hitSlop={10}
                   accessibilityRole="button"
                   accessibilityLabel="Clear search"
@@ -776,12 +804,10 @@ export default function MealBuilderScreen() {
               accessibilityRole="button"
               accessibilityLabel="Search foods"
             >
-              <Feather name="search" size={20} color={colors.textMuted} />
-              {width < 380 ? null : (
-                <Text style={bottomStyles.searchFabText} numberOfLines={1}>
-                  Search foods…
-                </Text>
-              )}
+              <Feather name="search" size={18} color={colors.textMuted} />
+              <Text style={bottomStyles.searchFabText} numberOfLines={1}>
+                {width < 420 ? "Search…" : "Search foods…"}
+              </Text>
             </Pressable>
           )}
           <Pressable
@@ -832,23 +858,23 @@ const createBottomStyles = (colors: ColorPalette) =>
   StyleSheet.create({
     bottomCluster: {
       position: "absolute",
-      left: spacing.md,
-      right: spacing.md,
+      left: spacing.sm + 4,
+      right: spacing.sm + 4,
       flexDirection: "row",
       alignItems: "center",
-      gap: spacing.sm,
+      gap: 6,
       zIndex: 10,
       elevation: 5,
     },
     searchFab: {
       flex: 1,
       minWidth: 0,
-      minHeight: 56,
+      minHeight: 48,
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "center",
-      gap: spacing.sm,
-      paddingHorizontal: spacing.md,
+      gap: 6,
+      paddingHorizontal: 10,
       borderRadius: radii.none,
       borderWidth: borders.width,
       borderColor: colors.border,
@@ -857,10 +883,10 @@ const createBottomStyles = (colors: ColorPalette) =>
     searchFabText: {
       flex: 1,
       minWidth: 0,
-      fontSize: 14,
+      fontSize: 13,
       fontWeight: "600",
       fontFamily: fonts.mono,
-      letterSpacing: 0.4,
+      letterSpacing: 0.3,
       color: colors.textMuted,
     },
     searchExpanded: {
@@ -868,7 +894,7 @@ const createBottomStyles = (colors: ColorPalette) =>
       minWidth: 0,
       flexDirection: "row",
       alignItems: "center",
-      minHeight: 56,
+      minHeight: 48,
       backgroundColor: colors.surface,
       borderRadius: radii.none,
       borderWidth: borders.width,
@@ -878,7 +904,7 @@ const createBottomStyles = (colors: ColorPalette) =>
     },
     searchCollapse: {
       width: 44,
-      height: 48,
+      height: 44,
       alignItems: "center",
       justifyContent: "center",
       flexShrink: 0,
@@ -888,7 +914,7 @@ const createBottomStyles = (colors: ColorPalette) =>
       minWidth: 0,
       backgroundColor: "transparent",
       borderWidth: 0,
-      paddingVertical: 12,
+      paddingVertical: 10,
       fontSize: 15,
       fontWeight: "700",
       fontFamily: fonts.mono,
@@ -897,14 +923,14 @@ const createBottomStyles = (colors: ColorPalette) =>
     },
     searchClear: {
       width: 44,
-      height: 48,
+      height: 44,
       alignItems: "center",
       justifyContent: "center",
       flexShrink: 0,
     },
     dockIconBtn: {
-      width: 56,
-      height: 56,
+      width: 48,
+      height: 48,
       borderRadius: radii.none,
       borderWidth: borders.width,
       borderColor: colors.border,

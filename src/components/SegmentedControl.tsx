@@ -1,5 +1,6 @@
 import { Pressable, View } from "react-native"
 import { useTheme } from "@/hooks/useTheme"
+import { useLayout } from "@/hooks/useLayout"
 import { fonts, borders, radii } from "@/theme"
 import { Text } from "@ui/text"
 
@@ -19,6 +20,8 @@ export function SegmentedControl<T extends string>({
   accentColor,
 }: Props<T>) {
   const { colors } = useTheme()
+  const { width } = useLayout()
+  const narrow = width < 360
   const accent = accentColor ?? colors.primary
 
   return (
@@ -38,7 +41,7 @@ export function SegmentedControl<T extends string>({
         return (
           <Pressable
             key={option.value}
-            className="flex-1 items-center px-3 py-2"
+            className={`min-w-0 flex-1 items-center py-2 ${narrow ? "px-1" : "px-2"}`}
             style={{
               backgroundColor: active ? accent : "transparent",
               borderWidth: borders.width,
@@ -62,13 +65,17 @@ export function SegmentedControl<T extends string>({
             <Text
               size="sm"
               bold
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.8}
               style={{
                 color: active ? colors.onPrimary : colors.textMuted,
                 fontFamily: fonts.mono,
                 fontVariant: ["tabular-nums"],
                 textTransform: "uppercase",
-                letterSpacing: 0.4,
-                fontSize: 12,
+                letterSpacing: narrow ? 0.1 : 0.4,
+                fontSize: narrow ? 11 : 12,
+                textAlign: "center",
                 // No explicit lineHeight: numeric values serialize as CSS
                 // multipliers on web (12 => 144px box). Normal metrics
                 // center cleanly inside the fixed 44 segment.

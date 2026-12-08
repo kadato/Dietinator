@@ -121,7 +121,11 @@ export const MacroPills = memo(function MacroPills({
   ]
 
   return (
-    <View style={styles.pillContainer}>
+    <View
+      style={styles.pillContainer}
+      accessible={true}
+      accessibilityLabel={`Protein ${formatMacro(p)}g, Carbs ${formatMacro(c)}g, Fat ${formatMacro(f)}g`}
+    >
       {pills.map((pill) => {
         const dominant = isDominant(pill.pct)
         return (
@@ -178,7 +182,7 @@ const styles = StyleSheet.create({
     elevation: 0,
   },
   pillXs: {
-    paddingHorizontal: 6,
+    paddingHorizontal: 4,
     paddingVertical: 2,
     borderRadius: radii.none,
   },

@@ -294,6 +294,7 @@ export function LogWaterModal({ visible, initialDateKey, onClose, onSaved }: Pro
               }}
               onSubmit={() => void handleAdd(Number(customMl) || 0)}
               step={50}
+              restoreOnEmpty
               accessibilityLabel="Water amount in ml"
               placeholder="200"
               unit="ml"

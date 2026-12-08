@@ -66,11 +66,19 @@ const NATIVE_DRIVER = Platform.OS !== "web"
 function ToastHost({ toast, onDismiss }: { toast: ToastState | null; onDismiss: () => void }) {
   const insets = useSafeAreaInsets()
   const { colors } = useTheme()
+  const styles = useMemo(() => createToastStyles(colors), [colors])
   const [opacity] = useState(() => new Animated.Value(0))
   const [translateY] = useState(() => new Animated.Value(-24))
   const [translateX] = useState(() => new Animated.Value(0))
   const [progress] = useState(() => new Animated.Value(1))
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  const [dismissing, setDismissing] = useState(false)
+  const [prevToastId, setPrevToastId] = useState<number | null>(toast?.id ?? null)
+  if ((toast?.id ?? null) !== prevToastId) {
+    setPrevToastId(toast?.id ?? null)
+    if (dismissing) setDismissing(false)
+  }
 
   const dismiss = useCallback(() => {
     if (timerRef.current) {
@@ -86,40 +94,43 @@ function ToastHost({ toast, onDismiss }: { toast: ToastState | null; onDismiss: 
     })
   }, [opacity, onDismiss])
 
-  const [panResponder] = useState(() =>
-    PanResponder.create({
-      onMoveShouldSetPanResponder: (_, gesture) =>
-        Math.abs(gesture.dx) > 8 && Math.abs(gesture.dx) > Math.abs(gesture.dy),
-      onPanResponderMove: (_, gesture) => translateX.setValue(gesture.dx),
-      onPanResponderRelease: (_, gesture) => {
-        if (Math.abs(gesture.dx) > SWIPE_DISMISS_DX) {
-          Animated.timing(translateX, {
-            toValue: gesture.dx > 0 ? 480 : -480,
-            duration: 160,
-            useNativeDriver: NATIVE_DRIVER,
-          }).start(({ finished }) => {
-            if (finished) onDismiss()
-          })
-        } else {
+  const panResponder = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponder: (_, gesture) =>
+          Math.abs(gesture.dx) > 8 && Math.abs(gesture.dx) > Math.abs(gesture.dy),
+        onPanResponderMove: (_, gesture) => translateX.setValue(gesture.dx),
+        onPanResponderRelease: (_, gesture) => {
+          if (Math.abs(gesture.dx) > SWIPE_DISMISS_DX) {
+            setDismissing(true)
+            Animated.timing(translateX, {
+              toValue: gesture.dx > 0 ? 480 : -480,
+              duration: 160,
+              useNativeDriver: NATIVE_DRIVER,
+            }).start(({ finished }) => {
+              if (finished) onDismiss()
+            })
+          } else {
+            Animated.spring(translateX, {
+              toValue: 0,
+              useNativeDriver: NATIVE_DRIVER,
+              bounciness: 0,
+            }).start()
+          }
+        },
+        onPanResponderTerminate: () => {
           Animated.spring(translateX, {
             toValue: 0,
             useNativeDriver: NATIVE_DRIVER,
             bounciness: 0,
           }).start()
-        }
-      },
-      onPanResponderTerminate: () => {
-        Animated.spring(translateX, {
-          toValue: 0,
-          useNativeDriver: NATIVE_DRIVER,
-          bounciness: 0,
-        }).start()
-      },
-    }),
+        },
+      }),
+    [onDismiss, translateX],
   )
 
   useEffect(() => {
-    if (!toast) return
+    if (!toast || dismissing) return
 
     translateX.setValue(0)
     opacity.setValue(0)
@@ -144,14 +155,13 @@ function ToastHost({ toast, onDismiss }: { toast: ToastState | null; onDismiss: 
     return () => {
       if (timerRef.current) clearTimeout(timerRef.current)
     }
-  }, [toast, opacity, translateX, translateY, progress, dismiss])
+  }, [toast, dismissing, opacity, translateX, translateY, progress, dismiss])
 
   if (!toast) return null
 
   const type = toast.type ?? "info"
   const palette = toastPalette(type, colors)
   const icon = toastIcon(type)
-  const styles = createToastStyles(colors)
   const barWidth = progress.interpolate({
     inputRange: [0, 1],
     outputRange: ["0%", "100%"],
@@ -328,6 +338,9 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     AccessibilityInfo.announceForAccessibility(`${message} Undo available.`)
   }, [])
 
+  const dismissToast = useCallback(() => setToast(null), [])
+  const dismissUndo = useCallback(() => setUndo(null), [])
+
   const value = useMemo(
     () => ({ showToast, showSuccess, showError, showInfo, showWarning, showUndo, showUndoFab }),
     [showToast, showSuccess, showError, showInfo, showWarning, showUndo, showUndoFab],
@@ -336,14 +349,9 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   return (
     <ToastContext.Provider value={value}>
       {children}
-      <ToastHost toast={toast} onDismiss={() => setToast(null)} />
+      <ToastHost toast={toast} onDismiss={dismissToast} />
       {undo ? (
-        <UndoFab
-          key={undo.id}
-          undo={undo}
-          onUndo={() => setUndo(null)}
-          onDismiss={() => setUndo(null)}
-        />
+        <UndoFab key={undo.id} undo={undo} onUndo={dismissUndo} onDismiss={dismissUndo} />
       ) : null}
     </ToastContext.Provider>
   )

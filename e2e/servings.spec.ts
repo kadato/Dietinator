@@ -83,12 +83,12 @@ test.describe("serving sizes (real account)", () => {
     expect(await previewKcal(page)).toBe(200)
 
     // Free-form amount still scales from the per-100 g reference: 100 g → 89 kcal.
-    await page.getByLabel("Amount in g").fill("100")
+    await page.getByRole("textbox", { name: "Amount in g" }).fill("100")
     expect(await previewKcal(page)).toBe(89)
 
     // Multi-serving math: 2 sliced cups (300 g) → 267 kcal.
     await page.getByRole("button", { name: "Serving: Cup Sliced (150 g)" }).click()
-    await page.getByLabel("Amount in g").fill("300")
+    await page.getByRole("textbox", { name: "Amount in g" }).fill("300")
     expect(await previewKcal(page)).toBe(267)
   })
 

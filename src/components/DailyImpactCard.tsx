@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, Pressable } from "react-native"
 import { Feather } from "@expo/vector-icons"
 import { useTheme } from "@/hooks/useTheme"
 import { useThemedStyles } from "@/hooks/useThemedStyles"
+import { useLayout } from "@/hooks/useLayout"
 import { formatThousands } from "@/utils/format"
 import { DAILY_RECOMMENDED_INTAKE } from "@/utils/nutrients"
 import type { AppSettings, FoodNutrients } from "@/types"
@@ -177,6 +178,8 @@ export const DailyImpactCard = memo(function DailyImpactCard({
 }: Props) {
   const { colors } = useTheme()
   const styles = useThemedStyles(createStyles)
+  const { width } = useLayout()
+  const narrow = width < 360
   const [showMicros, setShowMicros] = useState(false)
 
   const currentKcal = Math.round(currentDayNutrients.kcal)
@@ -231,7 +234,7 @@ export const DailyImpactCard = memo(function DailyImpactCard({
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={styles.heroLabel}>After logging</Text>
             <Text
-              style={styles.heroBig}
+              style={[styles.heroBig, narrow && { fontSize: 21 }]}
               numberOfLines={1}
               adjustsFontSizeToFit
               minimumFontScale={0.7}
@@ -678,15 +681,20 @@ const createStyles = (colors: ColorPalette) =>
       flexDirection: "row",
       justifyContent: "space-between",
       alignItems: "center",
+      gap: 8,
+      minHeight: 44,
       paddingVertical: spacing.xs,
       borderRadius: radii.none,
     },
     accordionLeft: {
+      flex: 1,
+      minWidth: 0,
       flexDirection: "row",
       alignItems: "center",
       gap: 6,
     },
     accordionTitle: {
+      flexShrink: 1,
       fontSize: 11,
       fontWeight: "700",
       color: colors.textMuted,

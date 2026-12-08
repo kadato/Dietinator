@@ -333,9 +333,14 @@ export function getEntryPieceSummary(entry: {
     unitWord = isSingle ? "bottle" : "bottles"
   } else if (sLower.includes("portion") || sLower.includes("serving")) {
     unitWord = isSingle ? "serving" : "servings"
+    return `${formatNumber(rounded)} ${unitWord} (${joinAmountUnit(formatNumber(amt), entry.unit)})`
   } else {
-    const pretty = formatServingLabel(best.serving.serving).replace(/\s*\(\d+.*?\)/, "")
+    const pretty = formatServingLabel(best.serving.serving)
+      .replace(/\s*\(\d+.*?\)/, "")
+      .replace(/^\s*\d+(?:[.,]\d+)?\s+/, "")
+      .trim()
     unitWord = pretty || (isSingle ? "portion" : "portions")
+    return `${formatNumber(rounded)} ${unitWord} (${joinAmountUnit(formatNumber(amt), entry.unit)})`
   }
 
   return `${formatNumber(rounded)}${unitWord} (${joinAmountUnit(formatNumber(amt), entry.unit)})`
@@ -440,7 +445,16 @@ export function formatNutrientsServingLabel(
 
   const name = food.serving.serving
   const servingAmt = food.serving.amount || 0
-  if (name && name !== "g" && name !== "ml" && name !== unit) {
+  const isBaseLabel =
+    !name ||
+    name === "g" ||
+    name === "ml" ||
+    name === unit ||
+    name.toLowerCase() === `100 ${unit}` ||
+    name.toLowerCase() === `100${unit}` ||
+    name.toLowerCase() === `1 ${unit}` ||
+    name.toLowerCase() === `1${unit}`
+  if (!isBaseLabel) {
     if (servingAmt > 0 && Math.abs(servingAmt - amt) > 0.01) {
       const ratio = Math.round((amt / servingAmt) * 10) / 10
       if (ratio > 0 && Math.abs(ratio * servingAmt - amt) <= 1) {

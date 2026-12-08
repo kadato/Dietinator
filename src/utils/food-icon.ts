@@ -458,39 +458,81 @@ function normalizeName(str: string): string {
     .replace(/[^a-z0-9\s]/g, " ")
 }
 
-export function getFoodIconDescriptor(
-  foodName: string,
-  nutrients?: FoodNutrients,
-): FoodIconDescriptor {
+type NormalizedRule = {
+  category: FoodIconDescriptor["category"]
+  icon: MaterialIconName
+  keywords: { text: string; isPhrase: boolean; isShort: boolean }[]
+}
+
+// Pre-normalize static keyword tables once at module load so rendering 30+ food
+// rows never repeats hundreds of Unicode NFD normalizations per frame.
+const NORMALIZED_RULES: NormalizedRule[] = CATEGORY_RULES.map((rule) => ({
+  category: rule.category,
+  icon: rule.icon,
+  keywords: rule.keywords.map((kw) => {
+    const text = normalizeName(kw).trim()
+    return {
+      text,
+      isPhrase: text.includes(" "),
+      isShort: text.length <= 3,
+    }
+  }),
+}))
+
+const KEYWORD_MATCH_CACHE_LIMIT = 500
+const keywordMatchCache = new Map<string, FoodIconDescriptor | null>()
+
+function matchKeywordRule(foodName: string): FoodIconDescriptor | null {
+  const cached = keywordMatchCache.get(foodName)
+  if (cached !== undefined) return cached
+
   const norm = normalizeName(foodName)
   const tokens = norm.split(/\s+/).filter(Boolean)
+  let matched: FoodIconDescriptor | null = null
 
-  // 1. Direct word or substring match with priority order
-  for (const rule of CATEGORY_RULES) {
+  outer: for (const rule of NORMALIZED_RULES) {
     for (const kw of rule.keywords) {
-      const normKw = normalizeName(kw)
-      // Check multi-word phrase matching
-      if (normKw.includes(" ")) {
-        if (norm.includes(normKw)) {
-          return { name: rule.icon, category: rule.category }
+      if (kw.isPhrase) {
+        if (norm.includes(kw.text)) {
+          matched = { name: rule.icon, category: rule.category }
+          break outer
         }
-      } else if (normKw.length <= 3) {
+      } else if (kw.isShort) {
         // Short words: match exact token or compound prefixes or suffixes. For example, dio maps to diobel and rak maps to garnelarak.
         if (
           tokens.some(
-            (t) => t === normKw || (t.length <= 8 && (t.startsWith(normKw) || t.endsWith(normKw))),
+            (t) =>
+              t === kw.text || (t.length <= 8 && (t.startsWith(kw.text) || t.endsWith(kw.text))),
           )
         ) {
-          return { name: rule.icon, category: rule.category }
+          matched = { name: rule.icon, category: rule.category }
+          break outer
         }
       } else {
         // Longer words can match exact token, prefix, or compound inclusion
-        if (tokens.some((t) => t === normKw || t.startsWith(normKw) || t.includes(normKw))) {
-          return { name: rule.icon, category: rule.category }
+        if (tokens.some((t) => t === kw.text || t.startsWith(kw.text) || t.includes(kw.text))) {
+          matched = { name: rule.icon, category: rule.category }
+          break outer
         }
       }
     }
   }
+
+  if (keywordMatchCache.size >= KEYWORD_MATCH_CACHE_LIMIT) {
+    const oldest = keywordMatchCache.keys().next()
+    if (!oldest.done) keywordMatchCache.delete(oldest.value)
+  }
+  keywordMatchCache.set(foodName, matched)
+  return matched
+}
+
+export function getFoodIconDescriptor(
+  foodName: string,
+  nutrients?: FoodNutrients,
+): FoodIconDescriptor {
+  // 1. Direct word or substring match with priority order
+  const keywordMatch = matchKeywordRule(foodName)
+  if (keywordMatch) return keywordMatch
 
   // 2. Fallback heuristic based on macronutrient profile if available
   if (nutrients && nutrients.kcal > 0) {

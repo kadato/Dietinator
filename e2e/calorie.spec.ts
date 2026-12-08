@@ -45,7 +45,7 @@ async function openFoodPreview(
     throw new Error(`No search results for "${query}"`)
   }
   await firstRow.click()
-  const amount = page.getByLabel(/Amount in/)
+  const amount = page.getByRole("textbox", { name: /Amount in/ })
   await expect(amount).toBeVisible({ timeout: 30_000 })
   return { amount, kcal: page.getByTestId("preview-kcal") }
 }

@@ -67,7 +67,7 @@ export const DiaryEntryRow = memo(function DiaryEntryRow({
       <View style={styles.actions}>
         <Pressable
           onPress={() => onEdit(entry.id)}
-          hitSlop={12}
+          hitSlop={{ top: 8, bottom: 8, left: 0, right: 0 }}
           className="cursor-pointer hover:opacity-70"
           onPressIn={editPress.onPressIn}
           onPressOut={editPress.onPressOut}
@@ -83,7 +83,7 @@ export const DiaryEntryRow = memo(function DiaryEntryRow({
         </Pressable>
         <Pressable
           onPress={() => onDelete(entry.id)}
-          hitSlop={12}
+          hitSlop={{ top: 8, bottom: 8, left: 0, right: 0 }}
           className="cursor-pointer hover:opacity-70"
           onPressIn={deletePress.onPressIn}
           onPressOut={deletePress.onPressOut}

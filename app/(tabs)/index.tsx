@@ -26,7 +26,7 @@ import { LogWaterModal } from "@/components/LogWaterModal"
 import { MealSlotModal } from "@/components/MealSlotModal"
 import { Fab } from "@/components/Fab"
 import { FabCluster } from "@/components/FabCluster"
-import { useApp } from "@/context/AppContext"
+import { useApp, useYazioAvailability } from "@/context/AppContext"
 import { seedDemoSession } from "@/services/demo"
 import { logoutYazio } from "@/services/yazio/client"
 import {
@@ -72,15 +72,8 @@ import { Card } from "@ui/card"
 
 export default function TodayScreen() {
   const router = useRouter()
-  const {
-    settings,
-    yazioAvailable,
-    setYazioAvailable,
-    authenticated,
-    isDemo,
-    refreshSettings,
-    refreshAuth,
-  } = useApp()
+  const { settings, authenticated, isDemo, refreshSettings, refreshAuth } = useApp()
+  const { yazioAvailable, setYazioAvailable } = useYazioAvailability()
   const { showError, showWarning, showUndo, showSuccess } = useToast()
   const { colors } = useTheme()
   const { isWide, isLarge, width } = useLayout()
@@ -659,7 +652,7 @@ export default function TodayScreen() {
 
   const dateChrome = (
     <Box
-      className="mb-3 border px-3 py-3"
+      className={`mb-3 border ${narrow ? "px-2 py-2" : "px-3 py-3"}`}
       style={{
         borderWidth: borders.width,
         borderColor: colors.border,
@@ -684,7 +677,7 @@ export default function TodayScreen() {
               <Box
                 className="items-center justify-center"
                 style={{
-                  width: narrow ? 34 : compact ? 38 : 42,
+                  width: narrow ? 32 : compact ? 38 : 42,
                   height: narrow ? 34 : compact ? 38 : 42,
                   borderWidth: borders.width,
                   borderColor: colors.border,
@@ -741,7 +734,7 @@ export default function TodayScreen() {
                     textAlign: "center",
                     fontFamily: fonts.mono,
                     textTransform: "uppercase",
-                    letterSpacing: 0.04,
+                    letterSpacing: narrow ? 0 : 0.04,
                     ...(Platform.OS === "web"
                       ? ({
                           whiteSpace: "nowrap",
@@ -767,7 +760,7 @@ export default function TodayScreen() {
               <Box
                 className="items-center justify-center"
                 style={{
-                  width: narrow ? 34 : compact ? 38 : 42,
+                  width: narrow ? 32 : compact ? 38 : 42,
                   height: narrow ? 34 : compact ? 38 : 42,
                   borderWidth: borders.width,
                   borderColor: colors.border,
@@ -796,7 +789,7 @@ export default function TodayScreen() {
             >
               {({ pressed }) => (
                 <Box
-                  className="flex-row items-center justify-center gap-1.5 px-2.5"
+                  className={`flex-row items-center justify-center ${narrow ? "gap-1 px-1.5" : "gap-1.5 px-2.5"}`}
                   style={{
                     height: narrow ? 34 : compact ? 38 : 42,
                     borderWidth: borders.width,
@@ -828,7 +821,7 @@ export default function TodayScreen() {
             </Pressable>
           ) : streak > 0 ? (
             <Box
-              className="flex-row items-center justify-center gap-1.5 px-2.5"
+              className={`flex-row items-center justify-center ${narrow ? "gap-1 px-1.5" : "gap-1.5 px-2.5"}`}
               style={{
                 height: narrow ? 34 : compact ? 38 : 42,
                 borderWidth: borders.width,
@@ -861,7 +854,7 @@ export default function TodayScreen() {
           ) : null}
         </Box>
 
-        {authenticated ? (
+        {authenticated && !isDemo ? (
           <Pressable
             onPress={() => load({ force: true })}
             disabled={importing || refreshing}
@@ -873,7 +866,7 @@ export default function TodayScreen() {
               <Box
                 className="items-center justify-center"
                 style={{
-                  width: narrow ? 34 : compact ? 38 : 42,
+                  width: narrow ? 32 : compact ? 38 : 42,
                   height: narrow ? 34 : compact ? 38 : 42,
                   borderWidth: borders.width,
                   borderColor: colors.border,
@@ -901,7 +894,7 @@ export default function TodayScreen() {
             <Box
               className="items-center justify-center"
               style={{
-                width: narrow ? 34 : compact ? 38 : 42,
+                width: narrow ? 32 : compact ? 38 : 42,
                 height: narrow ? 34 : compact ? 38 : 42,
                 borderWidth: borders.width,
                 borderColor: colors.border,
@@ -931,30 +924,43 @@ export default function TodayScreen() {
       }}
     >
       <Box
-        className="flex-row items-center justify-between gap-2 px-4 py-3"
+        className={`flex-row items-center justify-between gap-2 ${narrow ? "px-3 py-2.5" : "px-4 py-3"}`}
         style={{
           backgroundColor: `${colors.primary}14`,
           borderBottomWidth: borders.width,
           borderBottomColor: colors.border,
-          minHeight: 52,
+          minHeight: narrow ? 46 : 52,
         }}
       >
         <Text
           size="sm"
           bold
+          numberOfLines={1}
+          className="shrink-0"
           maxFontSizeMultiplier={1.8}
-          style={{ fontFamily: fonts.mono, letterSpacing: 0.08, color: colors.primary }}
+          style={{
+            fontFamily: fonts.mono,
+            fontSize: narrow ? 12 : undefined,
+            letterSpacing: narrow ? 0.04 : 0.08,
+            color: colors.primary,
+          }}
         >
           TODAY FUEL
         </Text>
         <Text
           size="sm"
           bold
+          className="font-tabular min-w-0 shrink text-right"
           maxFontSizeMultiplier={1.8}
           numberOfLines={1}
           adjustsFontSizeToFit
           minimumFontScale={0.7}
-          style={{ fontFamily: fonts.mono, letterSpacing: 0.04, color: colors.textMuted }}
+          style={{
+            fontFamily: fonts.mono,
+            fontSize: narrow ? 12 : undefined,
+            letterSpacing: narrow ? 0.02 : 0.04,
+            color: colors.textMuted,
+          }}
         >
           {formatThousands(Math.round(totals.kcal))} /{" "}
           {formatThousands(Math.round(settings.calorie_goal))} KCAL
@@ -1004,10 +1010,14 @@ export default function TodayScreen() {
   const waterAccent = colors.water ?? colors.primary
   const weightAccent = colors.weight ?? colors.primary
 
+  const stackHydration = width < 360
+
   const hydrationRow = (
-    <Box className={`mb-3 flex-row ${compact ? "gap-2" : "gap-2.5"}`}>
+    <Box
+      className={`mb-3 ${stackHydration ? "flex-col gap-2" : `flex-row ${compact ? "gap-2" : "gap-2.5"}`}`}
+    >
       <Box
-        className={`min-w-0 flex-1 flex-row items-center rounded-none border ${compact ? "p-2" : "p-2.5"}`}
+        className={`min-w-0 flex-1 justify-between rounded-none border ${compact ? "gap-2 p-2" : "gap-2.5 p-2.5"}`}
         style={{
           borderWidth: borders.width,
           borderColor: colors.border,
@@ -1019,15 +1029,15 @@ export default function TodayScreen() {
       >
         <Pressable
           onPress={() => setLogWaterOpen(true)}
-          className="min-w-0 flex-1 flex-row items-center gap-2 active:opacity-80"
+          className="min-w-0 flex-row items-center gap-2 active:opacity-80"
           accessibilityRole="button"
           accessibilityHint="Opens water logging"
         >
           <Box
             className="shrink-0 items-center justify-center rounded-none"
             style={{
-              width: 44,
-              height: 44,
+              width: compact ? 38 : 44,
+              height: compact ? 38 : 44,
               borderWidth: borders.width,
               borderColor: colors.border,
               borderRadius: radii.none,
@@ -1044,7 +1054,7 @@ export default function TodayScreen() {
               className="font-tabular"
               style={{ color: waterAccent }}
             >
-              {formatWaterAmount(waterIntake, settings.units)}{" "}
+              {formatWaterAmount(waterIntake, settings.units)}
             </Text>
             <Text
               size="2xs"
@@ -1058,11 +1068,11 @@ export default function TodayScreen() {
         </Pressable>
         <Pressable
           onPress={() => void handleQuickWater(250)}
-          hitSlop={8}
-          className={`cursor-pointer items-center justify-center rounded-none border hover:opacity-90 active:opacity-80 ${compact ? "min-w-[52px] px-2" : "min-w-[56px] px-3"}`}
+          hitSlop={6}
+          className="cursor-pointer flex-row items-center justify-center gap-1 rounded-none border px-2 hover:opacity-90 active:opacity-80"
           style={{
-            minHeight: 44,
-            height: 44,
+            minHeight: 36,
+            height: 36,
             borderWidth: borders.width,
             borderColor: colors.border,
             backgroundColor: waterAccent,
@@ -1074,24 +1084,20 @@ export default function TodayScreen() {
           <Text
             size="2xs"
             bold
+            numberOfLines={1}
             className="font-mono uppercase leading-none tracking-widest"
             style={{ color: colors.onPrimary, letterSpacing: 0.06 }}
           >
             +
-            {settings.units === "imperial" ? formatNumber(waterFromMl(250, settings.units)) : "250"}
-          </Text>
-          <Text
-            size="2xs"
-            className="font-mono uppercase leading-none tracking-widest"
-            style={{ color: colors.onPrimary, letterSpacing: 0.06 }}
-          >
-            {settings.units === "imperial" ? "fl oz" : "ml"}
+            {settings.units === "imperial"
+              ? `${formatNumber(waterFromMl(250, settings.units))} fl oz`
+              : "250 ml"}
           </Text>
         </Pressable>
       </Box>
       <Pressable
         onPress={() => setLogWeightOpen(true)}
-        className={`min-w-0 flex-1 cursor-pointer rounded-none border hover:bg-background-100 active:bg-background-100 ${compact ? "gap-2 p-2" : "gap-2.5 p-2.5"}`}
+        className={`min-w-0 flex-1 cursor-pointer justify-between rounded-none border hover:bg-background-100 active:bg-background-100 ${compact ? "gap-2 p-2" : "gap-2.5 p-2.5"}`}
         style={{
           borderWidth: borders.width,
           borderColor: colors.border,
@@ -1111,8 +1117,8 @@ export default function TodayScreen() {
           <Box
             className="shrink-0 items-center justify-center rounded-none"
             style={{
-              width: 44,
-              height: 44,
+              width: compact ? 38 : 44,
+              height: compact ? 38 : 44,
               borderWidth: borders.width,
               borderColor: colors.border,
               borderRadius: radii.none,
@@ -1138,7 +1144,7 @@ export default function TodayScreen() {
               style={{ color: colors.textMuted, fontSize: 11, letterSpacing: 0.06 }}
             >
               {weightHistory.length >= 2
-                ? ""
+                ? `${weightHistory.length} entries`
                 : weightHistory.length === 1
                   ? "1 weigh-in"
                   : "Tap to log"}
@@ -1146,14 +1152,14 @@ export default function TodayScreen() {
           </Box>
         </View>
         {weightHistory.length >= 2 ? (
-          <View className="mt-2 flex-row items-end gap-1" style={{ height: 18 }}>
+          <View className="flex-row items-end gap-1" style={{ height: 22 }}>
             {(() => {
               const vals = weightHistory.slice(-7).map((w) => w.weight_kg)
               const min = Math.min(...vals)
               const max = Math.max(...vals)
               const range = max - min || 1
               return vals.map((v, i) => {
-                const h = 6 + ((v - min) / range) * 12
+                const h = 6 + ((v - min) / range) * 14
                 const isLast = i === vals.length - 1
                 return (
                   <View

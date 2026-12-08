@@ -1,5 +1,5 @@
 /* eslint-disable react-hooks/immutability */
-import React, { useCallback } from "react"
+import React, { memo, useCallback, useMemo } from "react"
 import { Pressable, StyleSheet, View } from "react-native"
 import Animated, {
   runOnJS,
@@ -41,11 +41,12 @@ function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max)
 }
 
-function SortableItem({
+const SortableItem = memo(function SortableItem({
   item,
   index,
   totalItems,
   activeId,
+  activeIndex,
   dragY,
   hoverIndex,
   onOpenFood,
@@ -57,6 +58,7 @@ function SortableItem({
   index: number
   totalItems: number
   activeId: SharedValue<string | null>
+  activeIndex: SharedValue<number>
   dragY: SharedValue<number>
   hoverIndex: SharedValue<number>
   onOpenFood: (food: SearchFoodResult) => void
@@ -89,37 +91,54 @@ function SortableItem({
 
   const prefix = item.producer?.trim() ? `${item.producer.trim()}, ` : ""
 
-  const panGesture = Gesture.Pan()
-    .activateAfterLongPress(150)
-    .onStart(() => {
-      activeId.value = item.product_id
-      isDragging.value = true
-      hoverIndex.value = index
-      dragY.value = 0
-    })
-    .onUpdate((event) => {
-      dragY.value = event.translationY
-      const newHover = clamp(
-        index + Math.round(event.translationY / ITEM_HEIGHT),
-        0,
-        totalItems - 1,
-      )
-      hoverIndex.value = newHover
-    })
-    .onEnd(() => {
-      const target = hoverIndex.value
-      activeId.value = null
-      isDragging.value = false
-      dragY.value = 0
-      if (target !== index) {
-        runOnJS(onDragEnd)(index, target)
-      }
-    })
-    .onFinalize(() => {
-      activeId.value = null
-      isDragging.value = false
-      dragY.value = 0
-    })
+  const panGesture = useMemo(
+    () =>
+      Gesture.Pan()
+        .activateAfterLongPress(150)
+        .onStart(() => {
+          activeId.value = item.product_id
+          activeIndex.value = index
+          isDragging.value = true
+          hoverIndex.value = index
+          dragY.value = 0
+        })
+        .onUpdate((event) => {
+          dragY.value = event.translationY
+          const newHover = clamp(
+            index + Math.round(event.translationY / ITEM_HEIGHT),
+            0,
+            totalItems - 1,
+          )
+          hoverIndex.value = newHover
+        })
+        .onEnd(() => {
+          const target = hoverIndex.value
+          activeId.value = null
+          activeIndex.value = -1
+          isDragging.value = false
+          dragY.value = 0
+          if (target !== index) {
+            runOnJS(onDragEnd)(index, target)
+          }
+        })
+        .onFinalize(() => {
+          activeId.value = null
+          activeIndex.value = -1
+          isDragging.value = false
+          dragY.value = 0
+        }),
+    [
+      activeId,
+      activeIndex,
+      dragY,
+      hoverIndex,
+      index,
+      isDragging,
+      item.product_id,
+      onDragEnd,
+      totalItems,
+    ],
+  )
 
   const animatedStyle = useAnimatedStyle(() => {
     const isActive = activeId.value === item.product_id
@@ -132,9 +151,20 @@ function SortableItem({
       }
     }
 
+    let displacement = 0
+    const from = activeIndex.value
+    const to = hoverIndex.value
+    if (from >= 0) {
+      if (from < to && index > from && index <= to) {
+        displacement = -ITEM_HEIGHT
+      } else if (from > to && index >= to && index < from) {
+        displacement = ITEM_HEIGHT
+      }
+    }
+
     return {
       transform: [
-        { translateY: withSpring(0, SPRING_CONFIG) },
+        { translateY: withSpring(displacement, SPRING_CONFIG) },
         { scale: withSpring(1, SPRING_CONFIG) },
       ],
       zIndex: 1,
@@ -268,7 +298,7 @@ function SortableItem({
       </Box>
     </Animated.View>
   )
-}
+})
 
 export function SortableFavoriteList({
   foods,
@@ -279,6 +309,7 @@ export function SortableFavoriteList({
 }: Props) {
   const { colors } = useTheme()
   const activeId = useSharedValue<string | null>(null)
+  const activeIndex = useSharedValue<number>(-1)
   const dragY = useSharedValue<number>(0)
   const hoverIndex = useSharedValue<number>(0)
 
@@ -302,6 +333,7 @@ export function SortableFavoriteList({
           index={index}
           totalItems={foods.length}
           activeId={activeId}
+          activeIndex={activeIndex}
           dragY={dragY}
           hoverIndex={hoverIndex}
           onOpenFood={onOpenFood}

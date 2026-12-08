@@ -1,5 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react"
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet } from "react-native"
+import {
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  type TextInput,
+} from "react-native"
 import { Stack, useLocalSearchParams, useNavigation, useRouter } from "expo-router"
 import { Feather } from "@expo/vector-icons"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
@@ -7,6 +13,7 @@ import { logManualEntry } from "@/services/diary"
 import { useToast } from "@/context/ToastContext"
 import { useThemedStyles } from "@/hooks/useThemedStyles"
 import { useTheme } from "@/hooks/useTheme"
+import { useLayout } from "@/hooks/useLayout"
 import { useSafeBack } from "@/hooks/useSafeBack"
 import { useEscapeToClose } from "@/hooks/useEscapeToClose"
 import { useKeyboardHeight } from "@/hooks/useKeyboardVisible"
@@ -42,9 +49,11 @@ function MacroInput({
   placeholder?: string
 }) {
   const { colors } = useTheme()
+  const { width } = useLayout()
+  const narrow = width < 360
   return (
     <Box
-      className="flex-row items-center justify-between rounded-none border px-3 py-2.5"
+      className={`${narrow ? "flex-col items-stretch gap-2 px-3 py-2.5" : "flex-row items-center justify-between gap-2 px-3 py-2.5"} rounded-none border`}
       style={{
         borderWidth: borders.width,
         borderColor: colors.border,
@@ -52,9 +61,9 @@ function MacroInput({
         backgroundColor: colors.surface,
       }}
     >
-      <Box className="flex-row items-center gap-2.5">
+      <Box className="min-w-0 flex-1 flex-row items-center gap-2">
         <Box
-          className="h-8 w-8 items-center justify-center rounded-none border"
+          className={`${narrow ? "h-7 w-7" : "h-8 w-8"} shrink-0 items-center justify-center rounded-none border`}
           style={{
             backgroundColor: `${accent}18`,
             borderColor: colors.border,
@@ -62,12 +71,13 @@ function MacroInput({
             borderRadius: radii.none,
           }}
         >
-          <Feather name={icon} size={15} color={accent} />
+          <Feather name={icon} size={narrow ? 14 : 15} color={accent} />
         </Box>
         <Text
           size="xs"
           bold
-          className=""
+          numberOfLines={1}
+          className="min-w-0 flex-1"
           style={{
             backgroundColor: colors.surface,
             color: colors.text,
@@ -86,7 +96,8 @@ function MacroInput({
         step={1}
         min={0}
         size="sm"
-        inputWidth={64}
+        inputWidth={narrow ? undefined : 64}
+        style={narrow ? { width: "100%" } : undefined}
         placeholder={placeholder}
         accessibilityLabel={label}
       />
@@ -107,7 +118,8 @@ export default function ManualEntryScreen() {
   const { colors } = useTheme()
   const styles = useThemedStyles(createStyles)
   const insets = useSafeAreaInsets()
-  const { keyboardHeight } = useKeyboardHeight()
+  const { keyboardHeight } = useKeyboardHeight({ enabled: Platform.OS === "web" })
+  const kcalInputRef = useRef<TextInput>(null)
   const [name, setName] = useState("")
   const [kcal, setKcal] = useState("")
   const [protein, setProtein] = useState("")
@@ -153,7 +165,7 @@ export default function ManualEntryScreen() {
   }, [navigation, isDirty])
 
   const handleSave = async () => {
-    if (saving) return
+    if (savingRef.current || saving) return
     const kcalValue = Number(kcal)
     if (isQuickAdd) {
       if (!kcalValue || kcalValue <= 0) {
@@ -259,8 +271,10 @@ export default function ManualEntryScreen() {
               onChangeText={setName}
               placeholder={isQuickAdd ? "Birthday cake" : "Homemade soup"}
               accessibilityLabel={isQuickAdd ? "Food name (optional)" : "Food name"}
-              returnKeyType="done"
-              onSubmitEditing={() => void handleSave()}
+              returnKeyType="next"
+              enterKeyHint="next"
+              blurOnSubmit={false}
+              onSubmitEditing={() => kcalInputRef.current?.focus()}
               maxFontSizeMultiplier={2}
               style={{ fontFamily: fonts.mono }}
             />
@@ -268,11 +282,13 @@ export default function ManualEntryScreen() {
 
           <Text style={styles.label}>Calories</Text>
           <NumberStepper
+            inputRef={kcalInputRef}
             value={kcal}
             onChangeText={setKcal}
             onSubmit={() => void handleSave()}
             step={10}
             min={0}
+            restoreOnEmpty
             accessibilityLabel="Calories"
             unit="kcal"
             placeholder="0"
@@ -310,7 +326,7 @@ export default function ManualEntryScreen() {
           <Input
             size="md"
             variant="outline"
-            className="mb-3 rounded-none border"
+            className="mb-3 h-auto min-h-[76px] items-stretch rounded-none border"
             style={{
               backgroundColor: colors.surface,
               borderWidth: borders.width,
@@ -327,7 +343,13 @@ export default function ManualEntryScreen() {
               numberOfLines={2}
               maxLength={280}
               maxFontSizeMultiplier={2}
-              style={{ fontFamily: fonts.mono, height: 64, paddingTop: 8 }}
+              style={{
+                fontFamily: fonts.mono,
+                minHeight: 74,
+                paddingTop: 10,
+                paddingBottom: 10,
+                textAlignVertical: "top",
+              }}
             />
           </Input>
         </ScrollView>

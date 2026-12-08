@@ -1,3 +1,4 @@
+import { memo } from "react"
 import { View, Text, StyleSheet } from "react-native"
 import { Feather } from "@expo/vector-icons"
 import { useTheme } from "@/hooks/useTheme"
@@ -16,16 +17,14 @@ type MacroRowProps = {
 }
 
 function MacroRow({ label, icon, value, goal, color, styles, colors }: MacroRowProps) {
-  const remaining = goal > 0 ? goal - value : 0
-  const over = goal > 0 && value > goal ? value - goal : 0
+  const roundedValue = Math.round(value)
+  const roundedGoal = Math.round(goal)
+  const remaining = goal > 0 ? Math.max(roundedGoal - roundedValue, 0) : 0
+  const over = goal > 0 && roundedValue > roundedGoal ? roundedValue - roundedGoal : 0
   const progress = goal > 0 ? Math.min(value / goal, 1) : 0
 
   return (
-    <View
-      style={styles.row}
-      accessibilityRole="text"
-      accessibilityLabel={`${label} ${Math.round(value)} of ${Math.round(goal)} grams`}
-    >
+    <View style={styles.row}>
       <View style={styles.rowHeader}>
         <View style={styles.labelGroup}>
           <View style={[styles.iconBox, { borderColor: colors.border, backgroundColor: color }]}>
@@ -61,21 +60,17 @@ function MacroRow({ label, icon, value, goal, color, styles, colors }: MacroRowP
           ) : null}
         </View>
       </View>
-      {over > 0 ? (
-        <Text
-          style={{
-            fontSize: 13,
-            fontFamily: fonts.mono,
-            letterSpacing: 0.3,
-            color: colors.textMuted,
-            marginTop: 4,
-          }}
-        >
-          Adjust tomorrow
-        </Text>
-      ) : null}
-
-      <View style={[styles.barBg, { backgroundColor: chipTint(color, 0.18) }]}>
+      <View
+        accessible={true}
+        accessibilityRole="progressbar"
+        accessibilityLabel={`${label} progress`}
+        accessibilityValue={
+          goal > 0
+            ? { min: 0, max: Math.round(goal), now: Math.round(Math.max(0, value)) }
+            : undefined
+        }
+        style={[styles.barBg, { backgroundColor: chipTint(color, 0.18) }]}
+      >
         <View
           style={[
             styles.barFill,
@@ -86,6 +81,19 @@ function MacroRow({ label, icon, value, goal, color, styles, colors }: MacroRowP
           ]}
         />
       </View>
+      {over > 0 ? (
+        <Text
+          style={{
+            fontSize: 13,
+            fontFamily: fonts.mono,
+            letterSpacing: 0.3,
+            color: colors.textMuted,
+            marginTop: 2,
+          }}
+        >
+          Adjust tomorrow
+        </Text>
+      ) : null}
     </View>
   )
 }
@@ -99,7 +107,14 @@ type Props = {
   fatGoal: number
 }
 
-export function MacroBar({ protein, carbs, fat, proteinGoal, carbsGoal, fatGoal }: Props) {
+export const MacroBar = memo(function MacroBar({
+  protein,
+  carbs,
+  fat,
+  proteinGoal,
+  carbsGoal,
+  fatGoal,
+}: Props) {
   const { colors } = useTheme()
   const styles = useThemedStyles(createStyles)
 
@@ -134,7 +149,7 @@ export function MacroBar({ protein, carbs, fat, proteinGoal, carbsGoal, fatGoal 
       />
     </View>
   )
-}
+})
 
 const createStyles = (colors: ColorPalette) =>
   StyleSheet.create({
