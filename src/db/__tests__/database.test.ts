@@ -55,6 +55,7 @@ function createMockDb(options: {
             "servings_json",
             "last_amount",
             "favorite_order",
+            "search_text",
           ]
         ).map((name) => ({ name }))
       }
@@ -82,24 +83,30 @@ describe("migrate", () => {
     const db = createMockDb({ userVersion: 1 })
     await migrate(db as unknown as SQLiteDatabase)
 
-    expect(db.sql[0]).toContain("CREATE TABLE IF NOT EXISTS diary_entries")
-    expect(db.sql[0]).toContain("note TEXT")
-    expect(db.sql[0]).toContain("CREATE TABLE IF NOT EXISTS food_cache")
-    expect(db.sql[0]).toContain("CREATE TABLE IF NOT EXISTS deleted_yazio_items")
-    expect(db.sql[0]).toContain("CREATE TABLE IF NOT EXISTS settings")
-    expect(db.sql[0]).toContain("CREATE TABLE IF NOT EXISTS water_log")
-    expect(db.sql[0]).toContain("source TEXT NOT NULL DEFAULT 'local'")
-    expect(db.sql[0]).toContain("CREATE TABLE IF NOT EXISTS meals")
-    expect(db.sql[0]).toContain("CREATE TABLE IF NOT EXISTS meal_items")
-    expect(db.sql[0]).toContain("servings_json")
-    expect(db.sql[0]).toContain("CREATE INDEX IF NOT EXISTS idx_diary_date")
-    expect(db.sql[0]).toContain("CREATE INDEX IF NOT EXISTS idx_diary_date_created")
-    expect(db.sql[0]).toContain("CREATE INDEX IF NOT EXISTS idx_diary_food_id")
-    expect(db.sql[0]).toContain("CREATE INDEX IF NOT EXISTS idx_diary_food_amount")
-    expect(db.sql[0]).toContain("CREATE INDEX IF NOT EXISTS idx_water_date_created")
+    const ddl = db.sql[1] ?? ""
+    expect(ddl).toContain("CREATE TABLE IF NOT EXISTS diary_entries")
+    expect(ddl).toContain("note TEXT")
+    expect(ddl).toContain("CREATE TABLE IF NOT EXISTS food_cache")
+    expect(ddl).toContain("CREATE TABLE IF NOT EXISTS deleted_yazio_items")
+    expect(ddl).toContain("CREATE TABLE IF NOT EXISTS settings")
+    expect(ddl).toContain("CREATE TABLE IF NOT EXISTS water_log")
+    expect(ddl).toContain("source TEXT NOT NULL DEFAULT 'local'")
+    expect(ddl).toContain("CREATE TABLE IF NOT EXISTS meals")
+    expect(ddl).toContain("CREATE TABLE IF NOT EXISTS meal_items")
+    expect(ddl).toContain("servings_json")
+    expect(ddl).toContain("DROP INDEX IF EXISTS idx_diary_date")
+    expect(ddl).toContain("DROP INDEX IF EXISTS idx_diary_food_id")
+    expect(ddl).toContain("DROP INDEX IF EXISTS idx_water_date")
+    expect(ddl).toContain("DROP INDEX IF EXISTS idx_meal_items_meal")
+    expect(ddl).not.toContain("CREATE INDEX IF NOT EXISTS idx_diary_date ")
+    expect(ddl).not.toContain("CREATE INDEX IF NOT EXISTS idx_diary_food_id")
+    expect(ddl).toContain("CREATE INDEX IF NOT EXISTS idx_diary_date_created")
+    expect(ddl).toContain("CREATE INDEX IF NOT EXISTS idx_diary_food_amount")
+    expect(ddl).toContain("CREATE INDEX IF NOT EXISTS idx_diary_unsynced")
+    expect(ddl).toContain("CREATE INDEX IF NOT EXISTS idx_water_date_created")
     expect(db.sql.join("\n")).toContain("CREATE UNIQUE INDEX IF NOT EXISTS idx_water_yazio_date")
-    expect(db.sql[0]).toContain("CREATE INDEX IF NOT EXISTS idx_food_barcode")
-    expect(db.sql[0]).toContain("CREATE INDEX IF NOT EXISTS idx_meals_last_used")
+    expect(ddl).toContain("CREATE INDEX IF NOT EXISTS idx_food_barcode")
+    expect(ddl).toContain("CREATE INDEX IF NOT EXISTS idx_meals_last_used")
     expect(db.sql.join("\n")).toContain("CREATE INDEX IF NOT EXISTS idx_food_favorite_order")
   })
 
@@ -141,6 +148,7 @@ describe("migrate", () => {
         "food_cache.servings_json",
         "food_cache.last_amount",
         "food_cache.favorite_order",
+        "food_cache.search_text",
         "meal_items.servings_json",
         "water_log.source",
       ]),
@@ -153,7 +161,7 @@ describe("migrate", () => {
     expect(db.alters).toEqual([])
   })
 
-  it("runs the one-time per-gram cache cleanup for user_version 0 and bumps to 1", async () => {
+  it("runs the one-time per-gram cache cleanup for user_version 0 and raises it to 2", async () => {
     const db = createMockDb({ userVersion: 0 })
     await migrate(db as unknown as SQLiteDatabase)
 
@@ -161,12 +169,21 @@ describe("migrate", () => {
     expect(cleanup).toBeDefined()
     expect(cleanup).toContain("DELETE FROM food_cache")
     expect(cleanup).toContain("source IS NULL")
-    expect(db.sql).toContain("PRAGMA user_version = 1")
+    expect(db.sql).toContain("PRAGMA user_version = 2")
   })
 
-  it("skips the cleanup for fresh or bumped databases", async () => {
+  it("skips the cleanup for user_version 1 and raises it to 2", async () => {
     const db = createMockDb({ userVersion: 1 })
     await migrate(db as unknown as SQLiteDatabase)
     expect(db.sql.some((sql) => sql.includes("json_extract(nutrients_json"))).toBe(false)
+    expect(db.sql).toContain("PRAGMA user_version = 2")
+  })
+
+  it("skips migration work when user_version matches CURRENT_VERSION", async () => {
+    const db = createMockDb({ userVersion: 2 })
+    await migrate(db as unknown as SQLiteDatabase)
+    expect(db.sql).toHaveLength(1)
+    expect(db.sql[0]).toContain("PRAGMA journal_mode = WAL")
+    expect(db.getAllAsync).not.toHaveBeenCalled()
   })
 })

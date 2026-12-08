@@ -25,6 +25,19 @@ export async function getWaterEntriesForDate(date: string): Promise<WaterEntry[]
   return rows.map(rowToEntry)
 }
 
+export async function getWaterEntriesInRange(
+  fromDate: string,
+  toDate: string,
+): Promise<WaterEntry[]> {
+  const db = await getDatabase()
+  const rows = await db.getAllAsync<Record<string, unknown>>(
+    `SELECT ${COLUMNS} FROM water_log WHERE date >= ? AND date <= ? ORDER BY date ASC, created_at ASC`,
+    fromDate,
+    toDate,
+  )
+  return rows.map(rowToEntry)
+}
+
 export async function getWaterEntryById(id: string): Promise<WaterEntry | null> {
   const db = await getDatabase()
   const row = await db.getFirstAsync<Record<string, unknown>>(

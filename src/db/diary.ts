@@ -51,6 +51,27 @@ export async function getDiaryEntriesForDate(date: string): Promise<DiaryEntry[]
   return rows.map(rowToEntry)
 }
 
+export async function getDiaryEntriesInRange(
+  fromDate: string,
+  toDate: string,
+): Promise<DiaryEntry[]> {
+  const db = await getDatabase()
+  const rows = await db.getAllAsync<Record<string, unknown>>(
+    `SELECT
+      d.*,
+      c.serving_json,
+      c.servings_json,
+      c.base_unit AS cache_base_unit
+    FROM diary_entries d
+    LEFT JOIN food_cache c ON d.food_id = c.yazio_product_id
+    WHERE d.date >= ? AND d.date <= ?
+    ORDER BY d.date ASC, d.created_at ASC`,
+    fromDate,
+    toDate,
+  )
+  return rows.map(rowToEntry)
+}
+
 export async function getDiaryEntryCount(): Promise<number> {
   const db = await getDatabase()
   const row = await db.getFirstAsync<{ count: number }>(
@@ -281,6 +302,25 @@ export async function isDeletedYazioItemId(id: string): Promise<boolean> {
     id,
   )
   return row !== null
+}
+
+/** Batch tombstone lookup to avoid per-item queries during diary imports. */
+export async function filterDeletedYazioItemIds(ids: string[]): Promise<Set<string>> {
+  const unique = [...new Set(ids.filter(Boolean))]
+  if (unique.length === 0) return new Set()
+  const db = await getDatabase()
+  const deleted = new Set<string>()
+  const CHUNK_SIZE = 500
+  for (let i = 0; i < unique.length; i += CHUNK_SIZE) {
+    const chunk = unique.slice(i, i + CHUNK_SIZE)
+    const placeholders = chunk.map(() => "?").join(", ")
+    const rows = await db.getAllAsync<{ id: string }>(
+      `SELECT id FROM deleted_yazio_items WHERE id IN (${placeholders})`,
+      ...chunk,
+    )
+    for (const row of rows) deleted.add(row.id)
+  }
+  return deleted
 }
 
 export async function addDeletedYazioItemId(id: string): Promise<void> {

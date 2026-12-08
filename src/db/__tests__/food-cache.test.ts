@@ -4,7 +4,9 @@ import {
   getFavoriteFoods,
   getRecentFoodUsages,
   saveFoodToCache,
+  saveSearchResultsToCache,
   saveSearchResultToCache,
+  searchLocalFoods,
   toggleFavorite,
   touchFoodUsed,
   updateFavoriteOrder,
@@ -124,6 +126,64 @@ describe("saveSearchResultToCache", () => {
     const args = db.runAsync.mock.calls[0].slice(1) as unknown[]
     expect(sql).toContain("servings_json")
     expect(args).toContain(null)
+  })
+})
+
+describe("saveSearchResultsToCache", () => {
+  it("batches multiple search results in a single SQLite transaction", async () => {
+    db.withTransactionAsync.mockClear()
+    await saveSearchResultsToCache([food({ product_id: "p1" }), food({ product_id: "p2" })])
+    expect(db.withTransactionAsync).toHaveBeenCalledTimes(1)
+    expect(db.runAsync).toHaveBeenCalledTimes(2)
+  })
+
+  it("skips transaction when list is empty", async () => {
+    db.withTransactionAsync.mockClear()
+    await saveSearchResultsToCache([])
+    expect(db.withTransactionAsync).not.toHaveBeenCalled()
+  })
+})
+
+describe("searchLocalFoods", () => {
+  it("normalizes diacritics in tokens and ranks exact matches first", async () => {
+    db.getAllAsync.mockResolvedValueOnce([
+      {
+        yazio_product_id: "p2",
+        barcode: null,
+        name: "Zsírszegény túró",
+        producer: "Mizo",
+        nutrients_json: JSON.stringify(food().nutrients),
+        serving_json: JSON.stringify(food().serving),
+        servings_json: null,
+        base_unit: "g",
+        cached_at: "2026-08-10T00:00:00.000Z",
+        is_favorite: 0,
+        last_used_at: null,
+        last_amount: null,
+        source: "search",
+      },
+      {
+        yazio_product_id: "p1",
+        barcode: null,
+        name: "Túró",
+        producer: "",
+        nutrients_json: JSON.stringify(food().nutrients),
+        serving_json: JSON.stringify(food().serving),
+        servings_json: null,
+        base_unit: "g",
+        cached_at: "2026-08-10T00:00:00.000Z",
+        is_favorite: 0,
+        last_used_at: null,
+        last_amount: null,
+        source: "search",
+      },
+    ])
+    const results = await searchLocalFoods("Túró")
+    expect(results.map((r) => r.product_id)).toEqual(["p1", "p2"])
+    const sql = db.getAllAsync.mock.calls[0][0] as string
+    const params = db.getAllAsync.mock.calls[0].slice(1) as string[]
+    expect(sql).toContain("search_text LIKE ?")
+    expect(params).toContain("%turo%")
   })
 })
 

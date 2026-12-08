@@ -7,8 +7,52 @@ import type {
 } from "@/types"
 import { getDatabase } from "./database"
 import { parseJson } from "@/utils/json"
+import { normalizeQueryText, queryTokens, rankFoodResults } from "@/utils/food-search"
 import { isPerGramNutrients } from "@/utils/nutrients"
 import { toDateKey } from "@/utils/date"
+
+function buildSearchText(name: string, producer?: string | null, barcode?: string | null): string {
+  return normalizeQueryText(`${name} ${producer ?? ""} ${barcode ?? ""}`)
+}
+
+let searchTextBackfilled = false
+let searchTextBackfillPromise: Promise<void> | null = null
+
+/** Backfill normalized `search_text` for legacy cache rows once per session. */
+export async function backfillFoodSearchText(): Promise<void> {
+  if (searchTextBackfilled) return
+  if (searchTextBackfillPromise) return searchTextBackfillPromise
+  searchTextBackfillPromise = (async () => {
+    const db = await getDatabase()
+    const rows = await db.getAllAsync<{
+      yazio_product_id: string
+      name: string
+      producer: string | null
+      barcode: string | null
+    }>(
+      "SELECT yazio_product_id, name, producer, barcode FROM food_cache WHERE search_text IS NULL LIMIT 500",
+    )
+    if (rows.length === 0) {
+      searchTextBackfilled = true
+      return
+    }
+    await db.withTransactionAsync(async () => {
+      for (const row of rows) {
+        await db.runAsync(
+          "UPDATE food_cache SET search_text = ? WHERE yazio_product_id = ?",
+          buildSearchText(row.name, row.producer, row.barcode),
+          row.yazio_product_id,
+        )
+      }
+    })
+    if (rows.length < 500) searchTextBackfilled = true
+  })()
+    .catch(() => undefined)
+    .finally(() => {
+      searchTextBackfillPromise = null
+    })
+  return searchTextBackfillPromise
+}
 
 function rowToCached(row: Record<string, unknown>): CachedFood {
   return {
@@ -119,20 +163,20 @@ export async function getFoodsByIds(productIds: string[]): Promise<Map<string, S
 
 export async function searchLocalFoods(query: string): Promise<SearchFoodResult[]> {
   const db = await getDatabase()
-  const tokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean)
+  const tokens = queryTokens(query)
   if (tokens.length === 0) return []
-  // Every token must match somewhere in name, producer, or barcode, so
-  // multi-word queries work regardless of word order. Favorites surface
-  // first, then recently used entries surface.
+  // Every token must match the diacritic-free search_text, the name, the producer,
+  // or the barcode, so multi-word and accent-free queries work in any word order.
+  // Favorites surface first, then recently used entries.
   const conditions = tokens
     .map(
       () =>
-        "(name LIKE ? ESCAPE '\\' OR producer LIKE ? ESCAPE '\\' OR barcode LIKE ? ESCAPE '\\')",
+        "(search_text LIKE ? ESCAPE '\\' OR name LIKE ? ESCAPE '\\' OR producer LIKE ? ESCAPE '\\' OR barcode LIKE ? ESCAPE '\\')",
     )
     .join(" AND ")
   const params = tokens.flatMap((token) => {
     const pattern = `%${escapeLike(token)}%`
-    return [pattern, pattern, pattern]
+    return [pattern, pattern, pattern, pattern]
   })
   const rows = await db.getAllAsync<Record<string, unknown>>(
     `SELECT * FROM food_cache
@@ -141,7 +185,7 @@ export async function searchLocalFoods(query: string): Promise<SearchFoodResult[
      LIMIT 50`,
     ...params,
   )
-  return mapRows(rows)
+  return rankFoodResults(mapRows(rows), query)
 }
 
 export async function getRecentFoods(limit = 10): Promise<SearchFoodResult[]> {
@@ -226,11 +270,12 @@ export async function saveFoodToCache(
       : isPerGramNutrients(food.nutrients, food.base_unit || "g", food.serving.serving_quantity)
         ? "search"
         : "search")
+  const searchText = buildSearchText(food.name, food.producer, barcode)
   await db.runAsync(
     `INSERT INTO food_cache (
       yazio_product_id, barcode, name, producer, nutrients_json, serving_json, servings_json,
-      base_unit, cached_at, is_favorite, last_used_at, source
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE((SELECT is_favorite FROM food_cache WHERE yazio_product_id = ?), 0), ?, ?)
+      base_unit, cached_at, is_favorite, last_used_at, search_text, source
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE((SELECT is_favorite FROM food_cache WHERE yazio_product_id = ?), 0), ?, ?, ?)
     ON CONFLICT(yazio_product_id) DO UPDATE SET
       barcode = COALESCE(excluded.barcode, food_cache.barcode),
       name = excluded.name,
@@ -241,6 +286,7 @@ export async function saveFoodToCache(
       base_unit = excluded.base_unit,
       cached_at = excluded.cached_at,
       last_used_at = ${preserveLastUsedAt ? "food_cache.last_used_at" : "excluded.last_used_at"},
+      search_text = excluded.search_text,
       source = CASE WHEN food_cache.source = 'detail' AND excluded.source = 'search' THEN 'detail' ELSE excluded.source END`,
     food.product_id,
     barcode,
@@ -253,24 +299,15 @@ export async function saveFoodToCache(
     now,
     food.product_id,
     preserveLastUsedAt ? null : now,
+    searchText,
     rowSource,
   )
 }
 
-/**
- * Warm the cache from a search response. Search rows hold per-gram nutrients
- * and would otherwise clobber the normalized 'detail' row a user already
- * opened, which forces a redundant refetch on the next visit. Search only
- * fills gaps: existing 'detail' rows are left untouched.
- */
-export async function saveSearchResultToCache(food: SearchFoodResult): Promise<void> {
-  const db = await getDatabase()
-  const now = new Date().toISOString()
-  await db.runAsync(
-    `INSERT INTO food_cache (
+const UPSERT_SEARCH_RESULT_SQL = `INSERT INTO food_cache (
       yazio_product_id, barcode, name, producer, nutrients_json, serving_json, servings_json,
-      base_unit, cached_at, is_favorite, last_used_at, source
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE((SELECT is_favorite FROM food_cache WHERE yazio_product_id = ?), 0), ?, 'search')
+      base_unit, cached_at, is_favorite, last_used_at, search_text, source
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE((SELECT is_favorite FROM food_cache WHERE yazio_product_id = ?), 0), ?, ?, 'search')
     ON CONFLICT(yazio_product_id) DO UPDATE SET
       barcode = COALESCE(excluded.barcode, food_cache.barcode),
       name = excluded.name,
@@ -280,8 +317,21 @@ export async function saveSearchResultToCache(food: SearchFoodResult): Promise<v
       base_unit = excluded.base_unit,
       cached_at = excluded.cached_at,
       last_used_at = food_cache.last_used_at,
+      search_text = excluded.search_text,
       source = 'search'
-    WHERE food_cache.source IS NOT 'detail'`,
+    WHERE food_cache.source IS NOT 'detail'`
+
+/**
+ * Warm the cache from a search response. Search rows hold per-gram nutrients
+ * and would otherwise overwrite the normalized 'detail' row a user already
+ * opened, which forces a redundant refetch on the next visit. Search rows fill
+ * gaps only. Existing 'detail' rows are left untouched.
+ */
+export async function saveSearchResultToCache(food: SearchFoodResult): Promise<void> {
+  const db = await getDatabase()
+  const now = new Date().toISOString()
+  await db.runAsync(
+    UPSERT_SEARCH_RESULT_SQL,
     food.product_id,
     null,
     food.name,
@@ -293,7 +343,37 @@ export async function saveSearchResultToCache(food: SearchFoodResult): Promise<v
     now,
     food.product_id,
     null,
+    buildSearchText(food.name, food.producer, null),
   )
+}
+
+/**
+ * Batch-warm the cache from a remote search response inside one transaction so
+ * 20 to 50 rows pay a single SQLite commit instead of dozens of lock round-trips.
+ */
+export async function saveSearchResultsToCache(foods: SearchFoodResult[]): Promise<void> {
+  if (foods.length === 0) return
+  const db = await getDatabase()
+  const now = new Date().toISOString()
+  await db.withTransactionAsync(async () => {
+    for (const food of foods) {
+      await db.runAsync(
+        UPSERT_SEARCH_RESULT_SQL,
+        food.product_id,
+        null,
+        food.name,
+        food.producer,
+        JSON.stringify(food.nutrients),
+        JSON.stringify(food.serving),
+        null,
+        food.base_unit || "g",
+        now,
+        food.product_id,
+        null,
+        buildSearchText(food.name, food.producer, null),
+      )
+    }
+  })
 }
 
 /**

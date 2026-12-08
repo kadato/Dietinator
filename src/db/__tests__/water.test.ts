@@ -4,6 +4,7 @@ import {
   deleteWaterEntry,
   exportWaterCsv,
   getWaterEntriesForDate,
+  getWaterEntriesInRange,
   getWaterEntryById,
   getWaterTotalForDate,
   replaceYazioWaterEntry,
@@ -61,6 +62,20 @@ describe("water entries", () => {
     expect(rows).toHaveLength(2)
     expect(rows[0]?.amount_ml).toBe(250)
     expect(rows[1]?.source).toBe("yazio")
+  })
+
+  it("getWaterEntriesInRange queries a date range in order", async () => {
+    const db = createMockDb()
+    db.getAllAsync.mockResolvedValue([
+      { id: "a", date: "2026-08-09", amount_ml: 250, source: "local", created_at: "x" },
+    ])
+    const rows = await getWaterEntriesInRange("2026-08-01", "2026-08-10")
+    expect(db.getAllAsync).toHaveBeenCalledWith(
+      expect.stringContaining("WHERE date >= ? AND date <= ?"),
+      "2026-08-01",
+      "2026-08-10",
+    )
+    expect(rows).toHaveLength(1)
   })
 
   it("maps legacy rows without a source marker to local", async () => {

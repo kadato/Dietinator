@@ -4,8 +4,10 @@ import {
   countUnsyncedEntries,
   exportDiaryCsv,
   exportDiaryJson,
+  filterDeletedYazioItemIds,
   getDeletedYazioItemIds,
   getDiaryEntriesForDate,
+  getDiaryEntriesInRange,
   getDiaryEntryById,
   getDiaryEntryCount,
   getUnsyncedEntries,
@@ -85,6 +87,29 @@ describe("diary db reads", () => {
     expect(entries).toHaveLength(1)
     expect(entries[0].id).toBe("e1")
     expect(db.getAllAsync).toHaveBeenCalledWith(expect.stringContaining("WHERE date"), "2026-08-08")
+  })
+
+  it("maps rows for a date range", async () => {
+    const db = mockDb({ getAllAsync: jest.fn().mockResolvedValue([row()]) })
+    const entries = await getDiaryEntriesInRange("2026-08-01", "2026-08-08")
+    expect(entries).toHaveLength(1)
+    expect(db.getAllAsync).toHaveBeenCalledWith(
+      expect.stringContaining("WHERE d.date >= ? AND d.date <= ?"),
+      "2026-08-01",
+      "2026-08-08",
+    )
+  })
+
+  it("filters deleted YAZIO item IDs in a batch query", async () => {
+    const db = mockDb({ getAllAsync: jest.fn().mockResolvedValue([{ id: "y1" }]) })
+    const deleted = await filterDeletedYazioItemIds(["y1", "y2", "y1"])
+    expect(deleted.has("y1")).toBe(true)
+    expect(deleted.has("y2")).toBe(false)
+    expect(db.getAllAsync).toHaveBeenCalledWith(
+      "SELECT id FROM deleted_yazio_items WHERE id IN (?, ?)",
+      "y1",
+      "y2",
+    )
   })
 
   it("counts entries and defaults to zero", async () => {

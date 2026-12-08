@@ -65,6 +65,7 @@ async function openDatabase(): Promise<SQLite.SQLiteDatabase> {
 }
 
 const RELOAD_KEY = "dietinator-db-reloaded"
+const CURRENT_VERSION = 2
 
 export async function migrate(database: SQLite.SQLiteDatabase): Promise<void> {
   // WAL uses extra OPFS files. Web OPFS allows only one sync handle per file,
@@ -73,7 +74,15 @@ export async function migrate(database: SQLite.SQLiteDatabase): Promise<void> {
   await database.execAsync(`
     PRAGMA journal_mode = ${journalMode};
     PRAGMA temp_store = MEMORY;
+  `)
 
+  const versionRow = await database.getFirstAsync<{ user_version: number }>("PRAGMA user_version")
+  const userVersion = versionRow?.user_version ?? 0
+  if (userVersion >= CURRENT_VERSION) {
+    return
+  }
+
+  await database.execAsync(`
     CREATE TABLE IF NOT EXISTS diary_entries (
       id TEXT PRIMARY KEY NOT NULL,
       date TEXT NOT NULL,
@@ -92,12 +101,13 @@ export async function migrate(database: SQLite.SQLiteDatabase): Promise<void> {
       yazio_item_id TEXT
     );
 
-    CREATE INDEX IF NOT EXISTS idx_diary_date ON diary_entries(date);
+    DROP INDEX IF EXISTS idx_diary_date;
     CREATE INDEX IF NOT EXISTS idx_diary_date_created ON diary_entries(date, created_at);
     CREATE INDEX IF NOT EXISTS idx_diary_yazio_item ON diary_entries(yazio_item_id);
     CREATE INDEX IF NOT EXISTS idx_diary_synced ON diary_entries(yazio_synced);
-    CREATE INDEX IF NOT EXISTS idx_diary_food_id ON diary_entries(food_id);
+    DROP INDEX IF EXISTS idx_diary_food_id;
     CREATE INDEX IF NOT EXISTS idx_diary_food_amount ON diary_entries(food_id, amount, created_at);
+    CREATE INDEX IF NOT EXISTS idx_diary_unsynced ON diary_entries(created_at ASC) WHERE yazio_synced = 0 AND food_id IS NOT NULL;
 
     CREATE TABLE IF NOT EXISTS food_cache (
       yazio_product_id TEXT PRIMARY KEY NOT NULL,
@@ -113,6 +123,7 @@ export async function migrate(database: SQLite.SQLiteDatabase): Promise<void> {
       favorite_order INTEGER NOT NULL DEFAULT 0,
       last_used_at TEXT,
       last_amount REAL,
+      search_text TEXT,
       source TEXT
     );
 
@@ -142,7 +153,7 @@ export async function migrate(database: SQLite.SQLiteDatabase): Promise<void> {
       created_at TEXT NOT NULL
     );
 
-    CREATE INDEX IF NOT EXISTS idx_water_date ON water_log(date);
+    DROP INDEX IF EXISTS idx_water_date;
     CREATE INDEX IF NOT EXISTS idx_water_date_created ON water_log(date, created_at);
 
     INSERT OR IGNORE INTO settings (id) VALUES (1);
@@ -199,7 +210,7 @@ export async function migrate(database: SQLite.SQLiteDatabase): Promise<void> {
       PRIMARY KEY (meal_id, position)
     );
 
-    CREATE INDEX IF NOT EXISTS idx_meal_items_meal ON meal_items(meal_id);
+    DROP INDEX IF EXISTS idx_meal_items_meal;
   `)
 
   const diaryColumns = await database.getAllAsync<{ name: string }>(
@@ -295,6 +306,11 @@ export async function migrate(database: SQLite.SQLiteDatabase): Promise<void> {
       `ALTER TABLE food_cache ADD COLUMN favorite_order INTEGER NOT NULL DEFAULT 0`,
     )
   }
+  if (!foodCacheColumns.some((column) => column.name === "search_text")) {
+    // Normalized lowercase text of the name, producer, and barcode with
+    // diacritics stripped, so local SQLite search finds "Túró" for "turo".
+    await database.execAsync(`ALTER TABLE food_cache ADD COLUMN search_text TEXT`)
+  }
   await database.execAsync(
     `CREATE INDEX IF NOT EXISTS idx_food_favorite_order ON food_cache(is_favorite, favorite_order ASC)`,
   )
@@ -328,14 +344,13 @@ export async function migrate(database: SQLite.SQLiteDatabase): Promise<void> {
   // no source marker are ambiguous. Detail rows for water, tea, or diet soda
   // are genuinely low-cal and must survive, and search rows are per-gram by
   // design and get normalized on read.
-  const versionRow = await database.getFirstAsync<{ user_version: number }>("PRAGMA user_version")
-  if ((versionRow?.user_version ?? 0) < 1) {
+  if (userVersion < 1) {
     await database.execAsync(
       `DELETE FROM food_cache
        WHERE source IS NULL
          AND base_unit IN ('g', 'ml')
          AND CAST(json_extract(nutrients_json, '$.kcal') AS REAL) < 10`,
     )
-    await database.execAsync("PRAGMA user_version = 1")
   }
+  await database.execAsync(`PRAGMA user_version = ${CURRENT_VERSION}`)
 }
