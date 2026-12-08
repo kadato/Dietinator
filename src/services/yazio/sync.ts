@@ -1,4 +1,5 @@
-import type { DiaryEntry, MealType } from "@/types"
+import type { AppSettings, DiaryEntry, MealType, SearchFoodResult } from "@/types"
+import { getDatabase } from "@/db/database"
 import * as diaryDb from "@/db/diary"
 import * as foodCacheDb from "@/db/food-cache"
 import * as waterDb from "@/db/water"
@@ -275,128 +276,144 @@ async function mapPool<T, R>(items: T[], limit: number, fn: (item: T) => Promise
   return results
 }
 
-async function importConsumedProduct(
+type PendingImportEntry = {
+  id: string
+  date: string
+  meal_type: MealType
+  food_id: string | null
+  food_name: string
+  amount: number
+  unit: string
+  kcal: number
+  protein: number
+  carbs: number
+  fat: number
+  created_at: string
+  yazio_synced: number
+  yazio_item_id: string
+}
+
+type PreparedProductResult =
+  | { status: "skipped" | "failed" }
+  | {
+      status: "ready"
+      entry: PendingImportEntry
+      food: SearchFoodResult
+    }
+
+async function prepareConsumedProduct(
   item: YazioConsumedProduct,
   date: string,
   existingIds: Set<string>,
   deletedIds: Set<string>,
-  unitEnergy: string,
-  productCache: Map<string, Awaited<ReturnType<typeof getFoodRemote>>>,
-): Promise<"imported" | "skipped" | "failed"> {
-  if (!matchesDateKey(item.date, date)) return "skipped"
-  if (existingIds.has(item.id)) return "skipped"
-  if (deletedIds.has(item.id)) return "skipped"
-  // Re-check the tombstone table: an import that started before a delete holds
-  // a stale snapshot and would otherwise resurrect the entry.
-  if (await diaryDb.isDeletedYazioItemId(item.id)) return "skipped"
+  productRequests: Map<string, Promise<SearchFoodResult | null>>,
+): Promise<PreparedProductResult> {
+  if (!matchesDateKey(item.date, date)) return { status: "skipped" }
+  if (existingIds.has(item.id)) return { status: "skipped" }
+  if (deletedIds.has(item.id)) return { status: "skipped" }
 
-  let food = productCache.get(item.product_id)
-  if (food === undefined) {
-    food = await getFoodRemote(item.product_id)
-    productCache.set(item.product_id, food)
+  let request = productRequests.get(item.product_id)
+  if (!request) {
+    request = getFoodRemote(item.product_id)
+    productRequests.set(item.product_id, request)
   }
-  if (!food) return "failed"
+  const food = await request
+  if (!food) return { status: "failed" }
 
   const scaled = nutrientsForAmount(food.nutrients, food.serving, item.amount, food.base_unit)
 
-  await diaryDb.addDiaryEntry({
-    id: generateId(),
-    date,
-    meal_type: item.daytime,
-    food_id: item.product_id,
-    food_name: food.name,
-    amount: item.amount,
-    unit: food.base_unit || "g",
-    kcal: scaled.kcal,
-    protein: scaled.protein,
-    carbs: scaled.carbs,
-    fat: scaled.fat,
-    created_at: new Date().toISOString(),
-    yazio_synced: 1,
-    yazio_item_id: item.id,
-  })
-
-  await foodCacheDb.saveFoodToCache(food)
-  await foodCacheDb.touchFoodUsed(food.product_id)
-  existingIds.add(item.id)
-  return "imported"
+  return {
+    status: "ready",
+    food,
+    entry: {
+      id: generateId(),
+      date,
+      meal_type: item.daytime,
+      food_id: item.product_id,
+      food_name: food.name,
+      amount: item.amount,
+      unit: food.base_unit || "g",
+      kcal: scaled.kcal,
+      protein: scaled.protein,
+      carbs: scaled.carbs,
+      fat: scaled.fat,
+      created_at: new Date().toISOString(),
+      yazio_synced: 1,
+      yazio_item_id: item.id,
+    },
+  }
 }
 
-async function importSimpleProduct(
+function prepareSimpleProduct(
   item: YazioSimpleProduct,
   date: string,
   existingIds: Set<string>,
   deletedIds: Set<string>,
   unitEnergy: string,
-): Promise<"imported" | "skipped" | "failed"> {
-  if (!matchesDateKey(item.date, date)) return "skipped"
-  if (existingIds.has(item.id)) return "skipped"
-  if (deletedIds.has(item.id)) return "skipped"
-  if (!item.name?.trim()) return "failed"
+): { status: "skipped" | "failed" } | { status: "ready"; entry: PendingImportEntry } {
+  if (!matchesDateKey(item.date, date)) return { status: "skipped" }
+  if (existingIds.has(item.id)) return { status: "skipped" }
+  if (deletedIds.has(item.id)) return { status: "skipped" }
+  if (!item.name?.trim()) return { status: "failed" }
 
   const scaled = nutrientsFromYazio(item.nutrients ?? {}, unitEnergy)
 
-  // Re-check the tombstone table (see importConsumedProduct).
-  if (await diaryDb.isDeletedYazioItemId(item.id)) return "skipped"
-
-  await diaryDb.addDiaryEntry({
-    id: generateId(),
-    date,
-    meal_type: item.daytime,
-    food_id: null,
-    food_name: item.name.trim(),
-    amount: 1,
-    unit: "serving",
-    kcal: scaled.kcal,
-    protein: scaled.protein,
-    carbs: scaled.carbs,
-    fat: scaled.fat,
-    created_at: new Date().toISOString(),
-    yazio_synced: 1,
-    yazio_item_id: item.id,
-  })
-  existingIds.add(item.id)
-  return "imported"
+  return {
+    status: "ready",
+    entry: {
+      id: generateId(),
+      date,
+      meal_type: item.daytime,
+      food_id: null,
+      food_name: item.name.trim(),
+      amount: 1,
+      unit: "serving",
+      kcal: scaled.kcal,
+      protein: scaled.protein,
+      carbs: scaled.carbs,
+      fat: scaled.fat,
+      created_at: new Date().toISOString(),
+      yazio_synced: 1,
+      yazio_item_id: item.id,
+    },
+  }
 }
 
-async function importRecipePortion(
+function prepareRecipePortion(
   item: YazioRecipePortion,
   date: string,
   existingIds: Set<string>,
   deletedIds: Set<string>,
   unitEnergy: string,
-): Promise<"imported" | "skipped" | "failed"> {
-  if (!matchesDateKey(item.date, date)) return "skipped"
-  if (existingIds.has(item.id)) return "skipped"
-  if (deletedIds.has(item.id)) return "skipped"
+): { status: "skipped" | "failed" } | { status: "ready"; entry: PendingImportEntry } {
+  if (!matchesDateKey(item.date, date)) return { status: "skipped" }
+  if (existingIds.has(item.id)) return { status: "skipped" }
+  if (deletedIds.has(item.id)) return { status: "skipped" }
 
   const name = item.name?.trim() || "Recipe"
   const nutrients = item.nutrients ?? {}
   const scaled = nutrientsFromYazio(nutrients, unitEnergy)
-  if (scaled.kcal <= 0 && !item.name) return "failed"
+  if (scaled.kcal <= 0 && !item.name) return { status: "failed" }
 
-  // Re-check the tombstone table (see importConsumedProduct).
-  if (await diaryDb.isDeletedYazioItemId(item.id)) return "skipped"
-
-  await diaryDb.addDiaryEntry({
-    id: generateId(),
-    date,
-    meal_type: item.daytime,
-    food_id: null,
-    food_name: name,
-    amount: item.amount ?? 1,
-    unit: "portion",
-    kcal: scaled.kcal,
-    protein: scaled.protein,
-    carbs: scaled.carbs,
-    fat: scaled.fat,
-    created_at: new Date().toISOString(),
-    yazio_synced: 1,
-    yazio_item_id: item.id,
-  })
-
-  existingIds.add(item.id)
-  return "imported"
+  return {
+    status: "ready",
+    entry: {
+      id: generateId(),
+      date,
+      meal_type: item.daytime,
+      food_id: null,
+      food_name: name,
+      amount: item.amount ?? 1,
+      unit: "portion",
+      kcal: scaled.kcal,
+      protein: scaled.protein,
+      carbs: scaled.carbs,
+      fat: scaled.fat,
+      created_at: new Date().toISOString(),
+      yazio_synced: 1,
+      yazio_item_id: item.id,
+    },
+  }
 }
 
 export async function importDiaryFromYazio(
@@ -429,53 +446,101 @@ export async function importDiaryFromYazio(
   const yazio = await ensureYazioClient()
   if (!yazio) return empty
 
-  const { mealGoals, summary } = await fetchDailyData(date)
-
-  // YAZIO water is a daily total, not a pour. Replace the imported row so
-  // repeated imports stay idempotent. Local pours live in their own rows and
-  // are not pushed to YAZIO. A zero total clears a stale import.
-  if (summary) {
-    await waterDb.replaceYazioWaterEntry(date, Math.max(0, Math.round(summary.waterIntake)))
-  }
+  const dailyPromise = fetchDailyData(date)
+  let mealGoals: MealGoals = {}
 
   try {
-    const [consumed, existingIds, deletedIds, unitEnergy] = await Promise.all([
+    const [daily, consumed, existingIds, deletedIds, unitEnergy] = await Promise.all([
+      dailyPromise,
       yazio.user.getConsumedItems({ date: toYazioApiDate(date) }),
       diaryDb.getYazioItemIdsForDate(date),
       diaryDb.getDeletedYazioItemIds(),
       getYazioEnergyUnit(),
     ])
+    mealGoals = daily.mealGoals
+    const summary = daily.summary
 
-    let imported = 0
     let skipped = 0
     let failed = 0
-    const productCache = new Map<string, Awaited<ReturnType<typeof getFoodRemote>>>()
+    const productRequests = new Map<string, Promise<SearchFoodResult | null>>()
+    const pendingEntries: PendingImportEntry[] = []
+    const pendingFoodsByProductId = new Map<string, SearchFoodResult>()
 
     // Bounded concurrency for remote product fetches: a full day imports
     // quickly without firing dozens of simultaneous HTTP requests.
     const productResults = await mapPool(consumed.products as YazioConsumedProduct[], 4, (item) =>
-      importConsumedProduct(item, date, existingIds, deletedIds, unitEnergy, productCache),
+      prepareConsumedProduct(item, date, existingIds, deletedIds, productRequests),
     )
     for (const result of productResults) {
-      if (result === "imported") imported += 1
-      else if (result === "skipped") skipped += 1
-      else failed += 1
+      if (result.status === "ready") {
+        pendingEntries.push(result.entry)
+        if (!pendingFoodsByProductId.has(result.food.product_id)) {
+          pendingFoodsByProductId.set(result.food.product_id, result.food)
+        }
+      } else if (result.status === "skipped") {
+        skipped += 1
+      } else {
+        failed += 1
+      }
     }
 
     for (const raw of consumed.simple_products as YazioSimpleProduct[]) {
-      const result = await importSimpleProduct(raw, date, existingIds, deletedIds, unitEnergy)
-      if (result === "imported") imported += 1
-      else if (result === "skipped") skipped += 1
+      const result = prepareSimpleProduct(raw, date, existingIds, deletedIds, unitEnergy)
+      if (result.status === "ready") pendingEntries.push(result.entry)
+      else if (result.status === "skipped") skipped += 1
       else failed += 1
     }
 
     for (const raw of consumed.recipe_portions as YazioRecipePortion[]) {
-      const result = await importRecipePortion(raw, date, existingIds, deletedIds, unitEnergy)
-      if (result === "imported") imported += 1
-      else if (result === "skipped") skipped += 1
+      const result = prepareRecipePortion(raw, date, existingIds, deletedIds, unitEnergy)
+      if (result.status === "ready") pendingEntries.push(result.entry)
+      else if (result.status === "skipped") skipped += 1
       else failed += 1
     }
 
+    // One batched tombstone re-check. An import that started before a local
+    // delete holds a stale snapshot and would otherwise resurrect the entry.
+    const freshDeletedIds =
+      pendingEntries.length > 0
+        ? await diaryDb.filterDeletedYazioItemIds(pendingEntries.map((e) => e.yazio_item_id))
+        : new Set<string>()
+
+    const seenYazioIds = new Set(existingIds)
+    const entriesToInsert: PendingImportEntry[] = []
+    const activeProductIds = new Set<string>()
+    for (const item of pendingEntries) {
+      if (freshDeletedIds.has(item.yazio_item_id) || seenYazioIds.has(item.yazio_item_id)) {
+        skipped += 1
+        continue
+      }
+      seenYazioIds.add(item.yazio_item_id)
+      entriesToInsert.push(item)
+      if (item.food_id) activeProductIds.add(item.food_id)
+    }
+
+    if (entriesToInsert.length > 0 || summary) {
+      const db = await getDatabase()
+      await db.withTransactionAsync(async () => {
+        // YAZIO stores water as a daily total, not as individual entries. Replace
+        // the imported row so repeated imports stay idempotent. Local entries
+        // live in their own rows and are not pushed to YAZIO. A zero total
+        // clears a stale import.
+        if (summary) {
+          await waterDb.replaceYazioWaterEntry(date, Math.max(0, Math.round(summary.waterIntake)))
+        }
+        for (const item of entriesToInsert) {
+          await diaryDb.addDiaryEntry(item)
+        }
+        for (const productId of activeProductIds) {
+          const food = pendingFoodsByProductId.get(productId)
+          if (food) {
+            await foodCacheDb.saveFoodToCache(food)
+          }
+        }
+      })
+    }
+
+    const imported = entriesToInsert.length
     const result: DiaryImportResult = { imported, skipped, failed, mealGoals, summary }
     importCache.set(key, { at: now, result })
     if (importCache.size > 10) {
@@ -484,6 +549,8 @@ export async function importDiaryFromYazio(
     }
     return result
   } catch (err) {
+    const daily = await dailyPromise.catch(() => ({ mealGoals: {}, summary: null }))
+    mealGoals = daily.mealGoals
     const message = err instanceof Error ? err.message : "Could not reach YAZIO."
     const result: DiaryImportResult = { ...empty, mealGoals, error: message }
     // Do not poison the cache with failures. A short error TTL avoids a
@@ -499,13 +566,24 @@ export async function importDiaryFromYazio(
 
 /** Import daily goals and consumed foods from YAZIO for one date. */
 export async function importFromYazio(date: string = toDateKey()): Promise<DiaryImportResult> {
-  await loadGoalsFromYazio(date)
-  return importDiaryFromYazio(date, { force: true })
+  const [goalsPatch, result] = await Promise.all([
+    fetchGoalsPatchFromYazio(date),
+    importDiaryFromYazio(date, { force: true }),
+  ])
+  if (goalsPatch) {
+    try {
+      const { updateSettings } = await import("@/db/settings")
+      await updateSettings(goalsPatch)
+    } catch {
+      // Goals stay local defaults
+    }
+  }
+  return result
 }
 
-export async function loadGoalsFromYazio(date: string = toDateKey()): Promise<void> {
+async function fetchGoalsPatchFromYazio(date: string): Promise<Partial<AppSettings> | null> {
   const yazio = await ensureYazioClient()
-  if (!yazio) return
+  if (!yazio) return null
 
   try {
     const [goals, profile, unitEnergy] = await Promise.all([
@@ -513,9 +591,9 @@ export async function loadGoalsFromYazio(date: string = toDateKey()): Promise<vo
       getYazioProfile(),
       getYazioEnergyUnit(),
     ])
-    const { getSettings, updateSettings } = await import("@/db/settings")
+    const { getSettings } = await import("@/db/settings")
     const current = await getSettings()
-    await updateSettings({
+    return {
       calorie_goal: toKcal(goals["energy.energy"] ?? 2000, unitEnergy),
       protein_goal: goals["nutrient.protein"] ?? 150,
       carbs_goal: goals["nutrient.carb"] ?? 200,
@@ -523,7 +601,18 @@ export async function loadGoalsFromYazio(date: string = toDateKey()): Promise<vo
       ...(profile?.food_database_country && !current.food_database_country?.trim()
         ? { food_database_country: profile.food_database_country }
         : {}),
-    })
+    }
+  } catch {
+    return null
+  }
+}
+
+export async function loadGoalsFromYazio(date: string = toDateKey()): Promise<void> {
+  const patch = await fetchGoalsPatchFromYazio(date)
+  if (!patch) return
+  try {
+    const { updateSettings } = await import("@/db/settings")
+    await updateSettings(patch)
   } catch {
     // Goals stay local defaults
   }

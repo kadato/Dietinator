@@ -19,6 +19,11 @@ import { shiftDateKey, toDateKey } from "@/utils/date"
 
 const AGENT_PREFIX = "/api/agent"
 const SNAPSHOT_DAYS = 14
+const SNAPSHOT_DEBOUNCE_MS = 600
+
+let debounceTimer: ReturnType<typeof setTimeout> | null = null
+let inFlightPush: Promise<void> | null = null
+let pendingFollowup = false
 
 /** Web is the only target with a global window; native builds no-op. */
 function isBridgeAvailable(): boolean {
@@ -51,19 +56,47 @@ export type AgentChangeFeed = {
   revision: number
 }
 
-/** Push the current app data to the web host (fire-and-forget). */
-export async function pushSnapshot(): Promise<void> {
+/**
+ * Trailing-debounced snapshot push for rapid mutations so consecutive food
+ * logs trigger a single SQLite read and HTTP POST.
+ */
+export function schedulePushSnapshot(delayMs = SNAPSHOT_DEBOUNCE_MS): void {
   if (!isBridgeAvailable()) return
+  if (debounceTimer) clearTimeout(debounceTimer)
+  debounceTimer = setTimeout(() => {
+    debounceTimer = null
+    void pushSnapshot().catch(() => undefined)
+  }, delayMs)
+}
 
+/** Push the current app data to the web host, with at most one push in flight. */
+export function pushSnapshot(): Promise<void> {
+  if (!isBridgeAvailable()) return Promise.resolve()
+  if (debounceTimer) {
+    clearTimeout(debounceTimer)
+    debounceTimer = null
+  }
+  if (inFlightPush) {
+    pendingFollowup = true
+    return inFlightPush
+  }
+  inFlightPush = doPushSnapshot().finally(() => {
+    inFlightPush = null
+    if (pendingFollowup) {
+      pendingFollowup = false
+      void pushSnapshot().catch(() => undefined)
+    }
+  })
+  return inFlightPush
+}
+
+async function doPushSnapshot(): Promise<void> {
   const today = toDateKey()
-  const dates = Array.from({ length: SNAPSHOT_DAYS }, (_, index) =>
-    shiftDateKey(today, index - (SNAPSHOT_DAYS - 1)),
-  )
-  const fromDate = dates[0]
+  const fromDate = shiftDateKey(today, -(SNAPSHOT_DAYS - 1))
 
   const [diaryRows, waterRows, weightRows, favorites, settings, meals] = await Promise.all([
-    Promise.all(dates.map((d) => diaryDb.getDiaryEntriesForDate(d))).then((res) => res.flat()),
-    Promise.all(dates.map((d) => waterDb.getWaterEntriesForDate(d))).then((res) => res.flat()),
+    diaryDb.getDiaryEntriesInRange(fromDate, today),
+    waterDb.getWaterEntriesInRange(fromDate, today),
     weightDb.getWeightEntries(fromDate),
     getFavoriteFoods(),
     getSettings(),

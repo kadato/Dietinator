@@ -4,7 +4,7 @@ import { getSettings } from "@/db/settings"
 import type { DiaryEntry, FoodNutrients, MealType, SearchFoodResult } from "@/types"
 import { isPerGramNutrients, nutrientsForAmount, sumNutrients } from "@/utils/nutrients"
 import { generateId } from "@/utils/id"
-import { pushSnapshot } from "./agent-bridge"
+import { schedulePushSnapshot } from "./agent-bridge"
 import { getFoodRemote } from "./yazio/foods"
 import { removeEntryFromYazio, syncEntryToYazio } from "./yazio/sync"
 
@@ -122,7 +122,7 @@ export async function logFood(params: {
 
   syncEntryToYazio(entry).catch(() => undefined)
   // Web-host agent bridge: keep the /mcp snapshot current (web only).
-  pushSnapshot().catch(() => undefined)
+  schedulePushSnapshot()
 
   return {
     ...entry,
@@ -144,14 +144,15 @@ export async function quickLogFood(params: {
   amount?: number
 }): Promise<{ entry: DiaryEntry; amount: number }> {
   const { date, mealType, food } = params
+  let cachedRow: Awaited<ReturnType<typeof foodCacheDb.getCachedFoodById>> | undefined
   let amount = params.amount
   if (amount == null || !Number.isFinite(amount) || amount <= 0) {
     if (food.last_amount && food.last_amount > 0) {
       amount = food.last_amount
     } else {
-      const cached = await foodCacheDb.getCachedFoodById(food.product_id)
-      if (cached?.last_amount && cached.last_amount > 0) {
-        amount = cached.last_amount
+      cachedRow = await foodCacheDb.getCachedFoodById(food.product_id)
+      if (cachedRow?.last_amount && cachedRow.last_amount > 0) {
+        amount = cachedRow.last_amount
       } else {
         const perGram = isPerGramNutrients(
           food.nutrients,
@@ -162,7 +163,37 @@ export async function quickLogFood(params: {
       }
     }
   }
-  const resolved = (await getFoodRemote(food.product_id)) ?? food
+
+  const hasUsableMacros =
+    food.nutrients.kcal > 0 ||
+    food.nutrients.protein > 0 ||
+    food.nutrients.carbs > 0 ||
+    food.nutrients.fat > 0
+
+  // Local-first path: log immediately when the search or cache row already
+  // carries macros, instead of blocking the "+" button on a YAZIO detail
+  // round-trip.
+  // Warm the detail cache and refine micronutrients/nutrients in the background.
+  if (hasUsableMacros) {
+    const cachedFood =
+      cachedRow && typeof foodCacheDb.cachedToSearchResult === "function"
+        ? foodCacheDb.cachedToSearchResult(cachedRow)
+        : null
+    const localFood = cachedRow?.source === "detail" && cachedFood ? cachedFood : food
+    const entry = await logFood({ date, mealType, food: localFood, amount })
+    void getFoodRemoteDeduped(food.product_id)
+      .then(async (fresh) => {
+        if (!fresh) return
+        const scaled = nutrientsForAmount(fresh.nutrients, fresh.serving, amount, fresh.base_unit)
+        if (nutrientsDiffer(scaled, entry)) {
+          await diaryDb.updateDiaryEntryNutrients(entry.id, scaled)
+        }
+      })
+      .catch(() => undefined)
+    return { entry, amount }
+  }
+
+  const resolved = (await getFoodRemoteDeduped(food.product_id)) ?? food
   const entry = await logFood({ date, mealType, food: resolved, amount })
   return { entry, amount }
 }
@@ -193,7 +224,7 @@ export async function logManualEntry(params: {
     note: params.note?.trim() || null,
     created_at: new Date().toISOString(),
   })
-  pushSnapshot().catch(() => undefined)
+  schedulePushSnapshot()
   return entry
 }
 
@@ -245,7 +276,7 @@ export async function updateDiaryEntry(params: {
     syncUpdatedEntryToYazio(updated).catch(() => undefined)
   }
 
-  pushSnapshot().catch(() => undefined)
+  schedulePushSnapshot()
 
   return updated
 }
@@ -290,7 +321,7 @@ export async function deleteFoodEntry(id: string): Promise<void> {
 
   await diaryDb.removeDiaryEntry(id)
   diaryDb.pruneDeletedYazioItems().catch(() => undefined)
-  pushSnapshot().catch(() => undefined)
+  schedulePushSnapshot()
 }
 
 /** Re-insert a deleted entry with its original id and re-push it when it was synced. */
@@ -306,7 +337,7 @@ export async function restoreFoodEntry(entry: DiaryEntry): Promise<void> {
   if (restored.food_id && restored.yazio_item_id) {
     syncEntryToYazio(restored).catch(() => undefined)
   }
-  pushSnapshot().catch(() => undefined)
+  schedulePushSnapshot()
 }
 
 /**
@@ -348,7 +379,7 @@ export async function copyDiaryEntries(entries: DiaryEntry[], targetDate: string
     }
   }
   if (count > 0) {
-    pushSnapshot().catch(() => undefined)
+    schedulePushSnapshot()
   }
   return count
 }

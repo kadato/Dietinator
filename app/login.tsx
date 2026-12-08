@@ -16,9 +16,7 @@ import {
   getRememberedLogin,
   saveRememberedLogin,
 } from "@/services/yazio/auth-storage"
-import { importFromYazio } from "@/services/yazio/sync"
 import { isDemoQuery, seedDemoSession } from "@/services/demo"
-import { toDateKey } from "@/utils/date"
 import { useApp } from "@/context/AppContext"
 import { useToast } from "@/context/ToastContext"
 import { useTheme } from "@/hooks/useTheme"
@@ -92,8 +90,6 @@ export default function LoginScreen() {
       } else {
         await clearRememberedLogin()
       }
-      await importFromYazio(toDateKey())
-      await refreshSettings()
       await refreshAuth()
       router.replace("/(tabs)")
     } catch (error) {
@@ -188,41 +184,6 @@ export default function LoginScreen() {
                 >
                   Dietinator
                 </Text>
-                <View
-                  style={{
-                    flexDirection: "row",
-                    gap: 8,
-                    flexWrap: "wrap",
-                    marginTop: 4,
-                  }}
-                >
-                  {([] as { k: string; v: string }[]).map((chip) => (
-                    <Box
-                      key={chip.k}
-                      className="flex-row items-center gap-1.5 rounded-none border px-2.5 py-1.5"
-                      style={{
-                        borderWidth: borders.widthThin,
-                        borderColor: colors.border,
-                        backgroundColor: colors.surface,
-                      }}
-                    >
-                      <Text
-                        size="2xs"
-                        bold
-                        style={{
-                          color: colors.primary,
-                          fontFamily: fonts.mono,
-                          letterSpacing: 0.06,
-                        }}
-                      >
-                        {chip.k}
-                      </Text>
-                      <Text size="2xs" style={{ color: colors.textMuted, fontFamily: fonts.mono }}>
-                        {chip.v}
-                      </Text>
-                    </Box>
-                  ))}
-                </View>
               </Box>
             </Box>
           ) : null}
@@ -272,16 +233,6 @@ export default function LoginScreen() {
             >
               Track calories.
             </Text>
-            {false ? (
-              <Text
-                size="xs"
-                bold
-                className="mt-2 text-center font-mono uppercase tracking-widest"
-                style={{ color: colors.textMuted, letterSpacing: 0.08, fontFamily: fonts.mono }}
-              >
-                Sign in with YAZIO or try the demo
-              </Text>
-            ) : null}
           </Box>
 
           <Box className={isWide ? "mx-auto w-full max-w-[440px]" : ""}>
@@ -583,9 +534,10 @@ export default function LoginScreen() {
             </Text>
             <Pressable
               onPress={() => router.push("/privacy")}
+              hitSlop={10}
               accessibilityRole="link"
               accessibilityLabel="Read the privacy policy"
-              className="mt-2 items-center"
+              className="mt-2 items-center py-3"
             >
               <Text
                 size="xs"

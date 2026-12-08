@@ -101,6 +101,15 @@ export class AiAssistant {
     return this.pending
   }
 
+  /**
+   * Current immutable snapshot of the in-memory transcript. Unchanged
+   * historical messages preserve object identity across streaming ticks so
+   * `React.memo(ChatMessage)` skips re-rendering past rows.
+   */
+  getMessages(): AiChatMessage[] {
+    return this.messages
+  }
+
   async loadHistory(): Promise<AiChatMessage[]> {
     this.messages = await aiChatDb.getChatMessages()
     return this.messages
@@ -198,7 +207,7 @@ export class AiAssistant {
     const content = await buildSystemPrompt()
     if (systemMessage?.id) {
       await aiChatDb.updateChatMessage(systemMessage.id, { content })
-      systemMessage.content = content
+      this.updateMessageInMemory(systemMessage.id, { content })
       return
     }
     const id = await aiChatDb.addChatMessage({
@@ -206,7 +215,17 @@ export class AiAssistant {
       content,
       created_at: new Date().toISOString(),
     })
-    this.messages.unshift({ id, role: "system", content, created_at: "" })
+    this.messages = [{ id, role: "system", content, created_at: "" }, ...this.messages]
+  }
+
+  private updateMessageInMemory(id: number, patch: Partial<AiChatMessage>): void {
+    let changed = false
+    const next = this.messages.map((m) => {
+      if (m.id !== id) return m
+      changed = true
+      return { ...m, ...patch }
+    })
+    if (changed) this.messages = next
   }
 
   private async runLoop(callbacks: TurnCallbacks): Promise<void> {
@@ -218,10 +237,7 @@ export class AiAssistant {
       if (error) {
         const message = this.messages.find((m) => m.id === assistantId)
         const finalContent = message?.content ? `${message.content}\n\n${error}` : error
-        if (message) {
-          message.content = finalContent
-          message.is_error = 1
-        }
+        this.updateMessageInMemory(assistantId, { content: finalContent, is_error: 1 })
         await aiChatDb.updateChatMessage(assistantId, { is_error: 1, content: finalContent })
         callbacks.onMessages()
         return
@@ -234,8 +250,7 @@ export class AiAssistant {
       }
 
       if (toolCalls.length > 0) {
-        const message = this.messages.find((m) => m.id === assistantId)
-        if (message) message.tool_calls = toolCalls
+        this.updateMessageInMemory(assistantId, { tool_calls: toolCalls })
         await aiChatDb.updateChatMessage(assistantId, { tool_calls: toolCalls })
       }
 
@@ -290,10 +305,7 @@ export class AiAssistant {
     if (finalError) {
       const message = this.messages.find((m) => m.id === finalId)
       const finalContent = message?.content ? `${message.content}\n\n${finalError}` : finalError
-      if (message) {
-        message.content = finalContent
-        message.is_error = 1
-      }
+      this.updateMessageInMemory(finalId, { content: finalContent, is_error: 1 })
       await aiChatDb.updateChatMessage(finalId, { is_error: 1, content: finalContent })
       callbacks.onMessages()
     }
@@ -331,6 +343,7 @@ export class AiAssistant {
         dirtyReasoning = false
         patch.reasoning = reasoning
       }
+      this.updateMessageInMemory(messageId, patch)
       await aiChatDb.updateChatMessage(messageId, patch)
       callbacks.onMessages()
     }
@@ -415,13 +428,13 @@ export class AiAssistant {
       content: "",
       created_at: new Date().toISOString(),
     })
-    this.messages.push({ id, role: "assistant", content: "", created_at: "" })
+    this.messages = [...this.messages, { id, role: "assistant", content: "", created_at: "" }]
     return id
   }
 
   private async append(message: AiChatMessage): Promise<void> {
     const id = await aiChatDb.addChatMessage(message)
-    this.messages.push({ ...message, id })
+    this.messages = [...this.messages, { ...message, id }]
   }
 
   private async removeMessage(id: number): Promise<void> {

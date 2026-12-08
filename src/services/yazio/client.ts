@@ -18,6 +18,7 @@ type YazioProfileSlice = {
 
 let cachedProfile: YazioProfileSlice | null = null
 let cachedProfileAt = 0
+let profilePromise: Promise<YazioProfileSlice | null> | null = null
 const PROFILE_TTL_MS = 10 * 60_000
 
 export function getYazioClient(): Yazio | null {
@@ -36,23 +37,34 @@ export async function ensureYazioClient(): Promise<Yazio | null> {
   return initPromise
 }
 
-/** Cached YAZIO profile fields used for search and nutrient units. */
+/** Cached YAZIO profile fields for search and nutrient units. One load runs at a time. */
 export async function getYazioProfile(): Promise<YazioProfileSlice | null> {
   if (cachedProfile && Date.now() - cachedProfileAt < PROFILE_TTL_MS) return cachedProfile
-  const yazio = await ensureYazioClient()
-  if (!yazio) return null
-  try {
-    const profile = await yazio.user.get()
-    cachedProfile = {
-      unit_energy: profile.unit_energy ?? "kcal",
-      food_database_country: profile.food_database_country || profile.country || "DE",
-      sex: profile.sex ?? "male",
+  if (profilePromise) return profilePromise
+  profilePromise = (async () => {
+    const yazio = await ensureYazioClient()
+    if (!yazio) return null
+    try {
+      const profile = await yazio.user.get()
+      cachedProfile = {
+        unit_energy: profile.unit_energy ?? "kcal",
+        food_database_country: profile.food_database_country || profile.country || "DE",
+        sex: profile.sex ?? "male",
+      }
+      cachedProfileAt = Date.now()
+    } catch {
+      return cachedProfile
     }
-    cachedProfileAt = Date.now()
-  } catch {
     return cachedProfile
-  }
-  return cachedProfile
+  })().finally(() => {
+    profilePromise = null
+  })
+  return profilePromise
+}
+
+/** Fire-and-forget warm-up so the first food search skips the profile round-trip. */
+export function warmYazioProfile(): void {
+  void getYazioProfile().catch(() => undefined)
 }
 
 /** YAZIO profile `unit_energy` (kcal or kj); cached per session. */
@@ -81,6 +93,7 @@ export async function getYazioProductSearchOptions(): Promise<{
 export function clearYazioProfileCache(): void {
   cachedProfile = null
   cachedProfileAt = 0
+  profilePromise = null
 }
 
 export async function initYazioClient(): Promise<Yazio | null> {

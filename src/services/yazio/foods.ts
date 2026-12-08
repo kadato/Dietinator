@@ -229,59 +229,68 @@ export async function getFoodRemote(
   return fresh ?? withoutLegacyPerGramCache(cached)
 }
 
+const SUGGESTIONS_TTL_MS = 5 * 60 * 1000
+const suggestionsCache = new Map<string, { items: SearchFoodResult[]; fetchedAt: number }>()
+
 /** Products YAZIO suggests for a meal slot on a date (resolution falls back to cache/remote). */
 export async function getSuggestedFoods(
   date: string,
   mealType: MealType,
   limit = 5,
 ): Promise<SearchFoodResult[]> {
+  const cacheKey = `${date}:${mealType}:${limit}`
+  const cachedEntry = suggestionsCache.get(cacheKey)
+  if (cachedEntry && Date.now() - cachedEntry.fetchedAt < SUGGESTIONS_TTL_MS) {
+    return cachedEntry.items
+  }
+
   const yazio = await ensureClient()
   let suggested: { product_id: string }[]
   try {
     suggested = await withRetry(() => yazio.user.getSuggestedProducts({ date, daytime: mealType }))
   } catch {
-    return []
+    return cachedEntry?.items ?? []
   }
   const ids = suggested.map((s) => s.product_id).slice(0, limit)
   if (ids.length === 0) return []
 
   const cached = await foodCacheDb.getFoodsByIds(ids)
-  const resolved: SearchFoodResult[] = []
-  for (const id of ids) {
-    const fromCache = cached.get(id)
-    if (fromCache) {
-      resolved.push(fromCache)
-    } else {
-      const remote = await getFoodRemote(id)
-      if (remote) resolved.push(remote)
-    }
-  }
+  const resolvedList = await Promise.all(
+    ids.map(async (id) => cached.get(id) ?? (await getFoodRemote(id))),
+  )
+  const resolved = resolvedList.filter((item): item is SearchFoodResult => item !== null)
+  suggestionsCache.set(cacheKey, { items: resolved, fetchedAt: Date.now() })
   return resolved
 }
 
 export async function searchFoodsRemote(
   query: string,
   unitEnergy?: string,
+  options?: { signal?: AbortSignal },
 ): Promise<SearchFoodResult[]> {
+  const signal = options?.signal
   const yazio = await ensureClient()
   const [energyUnit, searchOptions] = await Promise.all([
     unitEnergy ? Promise.resolve(unitEnergy) : getYazioEnergyUnit(),
     getYazioProductSearchOptions(),
   ])
-  const results = await withRetry(() =>
-    yazio.products.search({
-      query: query.trim(),
-      countries: searchOptions.countries,
-      sex: searchOptions.sex,
-    }),
+  const results = await withRetry(
+    () =>
+      yazio.products.search({
+        query: query.trim(),
+        countries: searchOptions.countries,
+        sex: searchOptions.sex,
+      }),
+    3,
+    400,
+    signal ? { signal } : undefined,
   )
   const mapped = results.map((r) => mapSearchResult(r, energyUnit))
-  // Cache writes run in parallel; a slow write must not stall the search UI.
-  // Searching or browsing is not consuming: preserve last_used_at so the
-  // "Recent" list only ever shows foods that were actually logged, and never
-  // clobber a normalized 'detail' row the user has already opened. Otherwise
-  // the next visit to that food would refetch it from the network.
-  await Promise.all(mapped.map((food) => foodCacheDb.saveSearchResultToCache(food)))
+  // Warm SQLite in a single background transaction so the search list renders
+  // the millisecond the network responds instead of waiting on disk writes.
+  if (mapped.length > 0) {
+    void foodCacheDb.saveSearchResultsToCache(mapped).catch(() => undefined)
+  }
   return mapped
 }
 

@@ -1,10 +1,12 @@
 import * as diaryDb from "@/db/diary"
 import * as settingsDb from "@/db/settings"
-import { pushSnapshot, pullAgentChanges } from "../agent-bridge"
+import * as waterDb from "@/db/water"
+import { pushSnapshot, pullAgentChanges, schedulePushSnapshot } from "../agent-bridge"
 import type { DiaryEntry } from "@/types"
 
 jest.mock("@/db/diary", () => ({
   getDiaryEntriesForDate: jest.fn(),
+  getDiaryEntriesInRange: jest.fn(),
   getDiaryEntryById: jest.fn(),
   addDiaryEntry: jest.fn(),
   removeDiaryEntry: jest.fn(),
@@ -17,6 +19,7 @@ jest.mock("@/db/settings", () => ({
 
 jest.mock("@/db/water", () => ({
   getWaterEntriesForDate: jest.fn().mockResolvedValue([]),
+  getWaterEntriesInRange: jest.fn().mockResolvedValue([]),
 }))
 
 jest.mock("@/db/weight", () => ({
@@ -33,8 +36,11 @@ jest.mock("@/services/meals", () => ({
   logMealToDiary: jest.fn().mockResolvedValue({ logged: 1, skipped: [] }),
 }))
 
-const mockGetEntries = diaryDb.getDiaryEntriesForDate as jest.MockedFunction<
-  typeof diaryDb.getDiaryEntriesForDate
+const mockGetEntriesInRange = diaryDb.getDiaryEntriesInRange as jest.MockedFunction<
+  typeof diaryDb.getDiaryEntriesInRange
+>
+const mockGetWaterInRange = waterDb.getWaterEntriesInRange as jest.MockedFunction<
+  typeof waterDb.getWaterEntriesInRange
 >
 const mockGetEntry = diaryDb.getDiaryEntryById as jest.MockedFunction<
   typeof diaryDb.getDiaryEntryById
@@ -105,21 +111,22 @@ describe("pushSnapshot", () => {
     jest.clearAllMocks()
   })
 
-  it("posts the last 14 days of diary plus goals, water, weight, and meals", async () => {
+  it("posts the last 14 days of diary plus goals, water, weight, and meals via range queries", async () => {
     const fetchMock = jest.fn().mockResolvedValue({ ok: true })
     globalThis.fetch = fetchMock as unknown as typeof fetch
-    mockGetEntries.mockResolvedValue([entry()])
+    mockGetEntriesInRange.mockResolvedValue([entry()])
     mockGetSettings.mockResolvedValue(settings())
 
     await pushSnapshot()
 
-    expect(mockGetEntries).toHaveBeenCalledTimes(14)
+    expect(mockGetEntriesInRange).toHaveBeenCalledTimes(1)
+    expect(mockGetWaterInRange).toHaveBeenCalledTimes(1)
     expect(fetchMock).toHaveBeenCalledWith(
       "/api/agent/snapshot",
       expect.objectContaining({ method: "POST" }),
     )
     const body = JSON.parse(fetchMock.mock.calls[0][1].body)
-    expect(body.diary).toHaveLength(14)
+    expect(body.diary).toHaveLength(1)
     expect(body.diary[0]).toMatchObject({ id: "e1", food_name: "Rice", kcal: 200 })
     expect(body.settings.calorie_goal).toBe(2000)
     expect(body.settings.water_goal_ml).toBe(2500)
@@ -128,11 +135,65 @@ describe("pushSnapshot", () => {
     expect(body.favorites).toBeDefined()
   })
 
+  it("runs one pushSnapshot at a time and one follow-up push after the first completes", async () => {
+    let resolveFetch!: () => void
+    const fetchMock = jest
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveFetch = () => resolve({ ok: true })
+          }),
+      )
+      .mockResolvedValue({ ok: true })
+    globalThis.fetch = fetchMock as unknown as typeof fetch
+    mockGetEntriesInRange.mockResolvedValue([])
+    mockGetSettings.mockResolvedValue(settings())
+
+    const p1 = pushSnapshot()
+    const p2 = pushSnapshot()
+    expect(p1).toBe(p2)
+
+    // Allow microtasks to reach fetch()
+    await new Promise((r) => setTimeout(r, 0))
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    resolveFetch()
+    await p1
+    // Follow-up push runs automatically after the first completes
+    await new Promise((r) => setTimeout(r, 0))
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it("debounces rapid schedulePushSnapshot calls into one push", async () => {
+    jest.useFakeTimers()
+    try {
+      const fetchMock = jest.fn().mockResolvedValue({ ok: true })
+      globalThis.fetch = fetchMock as unknown as typeof fetch
+      mockGetEntriesInRange.mockResolvedValue([])
+      mockGetSettings.mockResolvedValue(settings())
+
+      schedulePushSnapshot(500)
+      schedulePushSnapshot(500)
+      schedulePushSnapshot(500)
+
+      jest.advanceTimersByTime(499)
+      expect(mockGetEntriesInRange).not.toHaveBeenCalled()
+
+      jest.advanceTimersByTime(1)
+      await Promise.resolve()
+      await Promise.resolve()
+      expect(mockGetEntriesInRange).toHaveBeenCalledTimes(1)
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+    } finally {
+      jest.useRealTimers()
+    }
+  })
+
   it("throws when the server rejects the snapshot", async () => {
     globalThis.fetch = jest
       .fn()
       .mockResolvedValue({ ok: false, status: 400 }) as unknown as typeof fetch
-    mockGetEntries.mockResolvedValue([])
+    mockGetEntriesInRange.mockResolvedValue([])
     mockGetSettings.mockResolvedValue(settings())
     await expect(pushSnapshot()).rejects.toThrow("HTTP 400")
   })

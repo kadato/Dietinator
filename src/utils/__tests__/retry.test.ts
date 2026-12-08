@@ -85,4 +85,24 @@ describe("withRetry", () => {
     await expect(withRetry(fn, 1, 10, { timeoutMs: 20 })).rejects.toThrow("Timed out")
     jest.useFakeTimers()
   })
+
+  it("aborts immediately when signal is already aborted", async () => {
+    const controller = new AbortController()
+    controller.abort()
+    const fn = jest.fn().mockResolvedValue("ok")
+    await expect(withRetry(fn, 3, 10, { signal: controller.signal })).rejects.toThrow("Aborted")
+    expect(fn).not.toHaveBeenCalled()
+  })
+
+  it("stops retrying when aborted during backoff", async () => {
+    jest.useRealTimers()
+    const controller = new AbortController()
+    const fn = jest.fn().mockRejectedValue({ status: 503 })
+    const promise = withRetry(fn, 3, 500, { signal: controller.signal })
+    await new Promise((r) => setTimeout(r, 15))
+    controller.abort()
+    await expect(promise).rejects.toThrow("Aborted")
+    expect(fn).toHaveBeenCalledTimes(1)
+    jest.useFakeTimers()
+  })
 })

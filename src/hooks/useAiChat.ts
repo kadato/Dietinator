@@ -45,15 +45,17 @@ export function useAiChat() {
     }
   }, [refresh])
 
+  const syncFromMemory = useCallback(() => {
+    setMessages(visibleMessages(getAssistant().getMessages()))
+  }, [getAssistant])
+
   const callbacks = useMemo<TurnCallbacks>(
     () => ({
-      onMessages: () => {
-        void refresh()
-      },
+      onMessages: syncFromMemory,
       onConfirmation: (next) => setPending(next),
       onTurnEnd: () => setBusy(false),
     }),
-    [refresh],
+    [syncFromMemory],
   )
 
   const send = useCallback(

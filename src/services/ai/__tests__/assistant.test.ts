@@ -151,6 +151,37 @@ describe("AiAssistant", () => {
     expect(assistant.isBusy()).toBe(false)
   })
 
+  it("updates only the active streaming message immutably without re-reading SQLite", async () => {
+    const history: AiChatMessage[] = [
+      { id: 100, role: "user", content: "prev", created_at: "2026-08-08T10:00:00.000Z" },
+      { id: 101, role: "assistant", content: "old reply", created_at: "2026-08-08T10:00:05.000Z" },
+    ]
+    ;(aiChatDb.getChatMessages as jest.Mock).mockResolvedValueOnce(history)
+    const assistant = new AiAssistant()
+    await assistant.loadHistory()
+    const initialSnapshot = assistant.getMessages()
+
+    mockStream.mockImplementation(async function* () {
+      yield* chunksOf([{ delta: "New" }])
+    })
+    const snapshots: AiChatMessage[][] = []
+    await assistant.sendMessage("next", {
+      onMessages: () => snapshots.push(assistant.getMessages()),
+      onConfirmation: () => undefined,
+      onTurnEnd: () => undefined,
+    })
+
+    expect(aiChatDb.getChatMessages).toHaveBeenCalledTimes(1)
+    expect(snapshots.length).toBeGreaterThanOrEqual(2)
+    const last = snapshots[snapshots.length - 1]
+    expect(last).not.toBe(initialSnapshot)
+    // Historical visible rows keep exact object identity across the turn
+    const visibleLast = visibleMessages(last)
+    expect(visibleLast[0]).toBe(initialSnapshot[0])
+    expect(visibleLast[1]).toBe(initialSnapshot[1])
+    expect(visibleLast[visibleLast.length - 1].content).toBe("New")
+  })
+
   it("runs non-destructive tools and continues the loop", async () => {
     mockStream
       .mockImplementationOnce(async function* () {

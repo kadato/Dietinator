@@ -51,6 +51,7 @@ jest.mock("../yazio/sync", () => ({
 
 jest.mock("../agent-bridge", () => ({
   pushSnapshot: jest.fn().mockResolvedValue(undefined),
+  schedulePushSnapshot: jest.fn(),
 }))
 
 const mockAddDiaryEntry = diaryDb.addDiaryEntry as jest.MockedFunction<typeof diaryDb.addDiaryEntry>
@@ -322,5 +323,17 @@ describe("quickLogFood", () => {
     })
     expect(result.amount).toBe(60)
     expect(result.entry.amount).toBe(60)
+  })
+
+  it("logs immediately without awaiting getFoodRemote when food already has macros", async () => {
+    mockGetFoodRemote.mockImplementation(() => new Promise(() => {}))
+    const result = await quickLogFood({
+      date: "2026-08-08",
+      mealType: "lunch",
+      food: food(),
+      amount: 100,
+    })
+    expect(result.entry.kcal).toBe(89)
+    expect(mockAddDiaryEntry).toHaveBeenCalledTimes(1)
   })
 })

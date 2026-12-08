@@ -31,7 +31,7 @@ export function installYazioWebFetch(): void {
 
   const nativeFetch = globalThis.fetch.bind(globalThis)
 
-  globalThis.fetch = (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+  globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     if (typeof input === "string") {
       return nativeFetch(toProxiedUrl(input), init)
     }
@@ -43,7 +43,24 @@ export function installYazioWebFetch(): void {
       return nativeFetch(input, init)
     }
     if (input instanceof Request && input.url.startsWith(YAZIO_API_BASE)) {
-      return nativeFetch(new Request(toProxiedUrl(input.url), input), init)
+      const reqInit: RequestInit = {
+        method: input.method,
+        headers: input.headers,
+        mode: input.mode === "navigate" ? "cors" : input.mode,
+        credentials: input.credentials,
+        cache: input.cache,
+        redirect: input.redirect,
+        referrer: input.referrer,
+        referrerPolicy: input.referrerPolicy,
+        integrity: input.integrity,
+        keepalive: input.keepalive,
+        signal: input.signal,
+        ...init,
+      }
+      if (input.method !== "GET" && input.method !== "HEAD" && !reqInit.body && input.body) {
+        reqInit.body = await input.clone().arrayBuffer()
+      }
+      return nativeFetch(toProxiedUrl(input.url), reqInit)
     }
     return nativeFetch(input, init)
   }

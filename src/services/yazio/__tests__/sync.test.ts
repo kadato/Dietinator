@@ -6,10 +6,20 @@ import {
   syncPendingEntries,
 } from "../sync"
 import * as diaryDb from "@/db/diary"
+import * as foodCacheDb from "@/db/food-cache"
 import * as waterDb from "@/db/water"
+import { getDatabase } from "@/db/database"
 import { getSettings } from "@/db/settings"
 import { ensureYazioClient } from "../client"
 import { getFoodRemote } from "../foods"
+
+const mockWithTransaction = jest.fn(async (fn: () => Promise<void>) => fn())
+
+jest.mock("@/db/database", () => ({
+  getDatabase: jest.fn(async () => ({
+    withTransactionAsync: mockWithTransaction,
+  })),
+}))
 
 jest.mock("@/db/diary", () => ({
   reserveYazioItemId: jest.fn().mockResolvedValue(undefined),
@@ -18,8 +28,14 @@ jest.mock("@/db/diary", () => ({
   getUnsyncedEntries: jest.fn().mockResolvedValue([]),
   getYazioItemIdsForDate: jest.fn().mockResolvedValue(new Set()),
   getDeletedYazioItemIds: jest.fn().mockResolvedValue(new Set()),
+  filterDeletedYazioItemIds: jest.fn().mockResolvedValue(new Set()),
   isDeletedYazioItemId: jest.fn().mockResolvedValue(false),
   addDiaryEntry: jest.fn().mockResolvedValue(undefined),
+}))
+
+jest.mock("@/db/food-cache", () => ({
+  saveFoodToCache: jest.fn().mockResolvedValue(undefined),
+  touchFoodUsed: jest.fn().mockResolvedValue(undefined),
 }))
 
 jest.mock("@/db/water", () => ({
@@ -158,6 +174,77 @@ describe("importDiaryFromYazio water", () => {
     await importDiaryFromYazio("2026-08-10", { force: true })
 
     expect(waterDb.replaceYazioWaterEntry).toHaveBeenCalledWith("2026-08-10", 1200)
+    expect(getDatabase).toHaveBeenCalled()
+    expect(mockWithTransaction).toHaveBeenCalledTimes(1)
+  })
+
+  it("batches tombstone checks and commits diary and cache writes in one transaction", async () => {
+    jest.clearAllMocks()
+    const summary = {
+      meals: {
+        breakfast: { energy_goal: 500 },
+        lunch: { energy_goal: 600 },
+        dinner: { energy_goal: 600 },
+        snack: { energy_goal: 300 },
+      },
+      steps: 0,
+      water_intake: 500,
+      goals: { water: 2500 },
+      user: { current_weight: null },
+    }
+    mockFood.mockResolvedValue(food)
+    ;(diaryDb.filterDeletedYazioItemIds as jest.Mock).mockResolvedValueOnce(new Set(["y-deleted"]))
+    mockEnsure.mockResolvedValue({
+      user: {
+        getDailySummary: jest.fn().mockResolvedValue(summary),
+        getConsumedItems: jest.fn().mockResolvedValue({
+          products: [
+            {
+              id: "y-keep",
+              date: "2026-08-10",
+              product_id: "p1",
+              amount: 100,
+              serving: "100 g",
+              serving_quantity: 100,
+              daytime: "lunch",
+            },
+            {
+              id: "y-deleted",
+              date: "2026-08-10",
+              product_id: "p1",
+              amount: 50,
+              serving: "100 g",
+              serving_quantity: 100,
+              daytime: "snack",
+            },
+          ],
+          simple_products: [
+            {
+              id: "y-simple",
+              date: "2026-08-10",
+              daytime: "breakfast",
+              name: "Coffee",
+              nutrients: { "energy.energy": 10 },
+            },
+          ],
+          recipe_portions: [],
+        }),
+      },
+    })
+
+    const res = await importDiaryFromYazio("2026-08-10", { force: true })
+
+    expect(res.imported).toBe(2)
+    expect(res.skipped).toBe(1)
+    expect(diaryDb.filterDeletedYazioItemIds).toHaveBeenCalledTimes(1)
+    expect(diaryDb.filterDeletedYazioItemIds).toHaveBeenCalledWith([
+      "y-keep",
+      "y-deleted",
+      "y-simple",
+    ])
+    expect(mockWithTransaction).toHaveBeenCalledTimes(1)
+    expect(diaryDb.addDiaryEntry).toHaveBeenCalledTimes(2)
+    expect(foodCacheDb.saveFoodToCache).toHaveBeenCalledTimes(1)
   })
 })
 
