@@ -14,7 +14,7 @@ test.describe("stats: weight and calorie trends (offline, local-first)", () => {
     await page.getByRole("button", { name: "Log weight" }).first().click()
     await expect(page.getByRole("textbox", { name: "Weight" })).toBeVisible()
     await page.getByRole("textbox", { name: "Weight" }).fill("75.5")
-    await page.getByRole("button", { name: "Save weight" }).click()
+    await page.getByRole("button", { name: "Log weight" }).last().click()
 
     // Back on Stats. The header shows the latest entry and the chart is drawn.
     await expect(page.getByText("75.5kg", { exact: true }).first()).toBeVisible({
@@ -45,11 +45,11 @@ test.describe("stats: weight and calorie trends (offline, local-first)", () => {
     await expect(weightInput).toBeVisible()
 
     // Empty input must not save.
-    await page.getByRole("button", { name: "Save weight" }).click()
+    await page.getByRole("button", { name: "Log weight" }).last().click()
     await expect(weightInput).toBeVisible()
 
     await weightInput.fill("not-a-number")
-    await page.getByRole("button", { name: "Save weight" }).click()
+    await page.getByRole("button", { name: "Log weight" }).last().click()
     await expect(weightInput).toBeVisible()
 
     // Cancel leaves no entry behind.

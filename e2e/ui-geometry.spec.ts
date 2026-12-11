@@ -18,7 +18,7 @@ test.describe("ui rework geometry checks", () => {
     await page.getByRole("button", { name: "Quick Add" }).click()
     await expect(page.getByRole("textbox", { name: "Calories" })).toBeVisible()
     await page.getByRole("textbox", { name: "Calories" }).fill(kcal)
-    await page.getByRole("button", { name: /Add.*to diary/ }).click()
+    await page.getByRole("button", { name: "Log entry" }).click()
     await expect(page.getByRole("textbox", { name: "Calories" })).toBeHidden()
     // Sections start collapsed. Expand Snacks to reveal the entry.
     await page.getByRole("button", { name: /Snacks\s*\d/i }).click()
@@ -63,7 +63,7 @@ test.describe("ui rework geometry checks", () => {
     // Overlay modal: URL does not change.
     expect(page.url()).toContain("/stats")
     await page.getByRole("textbox", { name: "Weight" }).fill("75.5")
-    await page.getByRole("button", { name: "Save weight" }).click()
+    await page.getByRole("button", { name: "Log weight" }).last().click()
 
     // After saving: still exactly one Log weight button (action row, chart shown).
     await expect(page.getByText("75.5kg", { exact: true }).first()).toBeVisible({
@@ -108,7 +108,7 @@ test.describe("ui rework geometry checks", () => {
     await bootAuthenticated(page)
 
     // Enable the assistant so the AI screen shows a live composer.
-    await openSettingsSection(page, "AI and Account settings")
+    await openSettingsSection(page, "AI and account settings")
     await page.getByRole("switch", { name: "Enable AI assistant" }).click()
     await page.getByRole("tab", { name: "AI" }).click()
     await expect(page.getByText("Dietinator AI", { exact: true })).toBeVisible()
@@ -124,7 +124,7 @@ test.describe("ui rework geometry checks", () => {
     expect(box!.height).toBeLessThanOrEqual(46)
 
     // Leave AI disabled for other specs.
-    await openSettingsSection(page, "AI and Account settings")
+    await openSettingsSection(page, "AI and account settings")
     await page.getByRole("switch", { name: "Enable AI assistant" }).click()
   })
 })

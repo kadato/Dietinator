@@ -48,7 +48,7 @@ test.describe("backup and restore (offline)", () => {
     await page.getByRole("button", { name: "Quick Add" }).click()
     await expect(page.getByRole("textbox", { name: "Calories" })).toBeVisible()
     await page.getByRole("textbox", { name: "Calories" }).fill("777")
-    await page.getByRole("button", { name: /Add.*to diary/ }).click()
+    await page.getByRole("button", { name: "Log entry" }).click()
     // The section stays collapsed. The header total proves the entry landed.
     await expect(page.getByRole("button", { name: /Snacks\s*777/i })).toBeVisible({
       timeout: 15_000,
@@ -56,8 +56,8 @@ test.describe("backup and restore (offline)", () => {
 
     // Export: intercept the browser download.
     await page.getByRole("tab", { name: /Settings/ }).click()
-    await expect(page.getByRole("button", { name: "Goals and Nutrition" })).toBeVisible()
-    await page.getByRole("button", { name: "Data and Sync" }).click()
+    await expect(page.getByRole("button", { name: "Goals and nutrition" })).toBeVisible()
+    await page.getByRole("button", { name: "Data and sync" }).click()
     const [download] = await Promise.all([
       page.waitForEvent("download"),
       page.getByRole("button", { name: "Back up all data" }).click(),
@@ -79,7 +79,7 @@ test.describe("backup and restore (offline)", () => {
     // Restore from the downloaded file: confirm dialog, then file picker.
     // (Tab screens stay mounted, so the drilldown may still be open. The
     // helper returns to the hub first.)
-    await openSettingsSection(page, "Data and Sync settings")
+    await openSettingsSection(page, "Data and sync settings")
     page.once("dialog", (dialog) => void dialog.accept())
     const [chooser] = await Promise.all([
       page.waitForEvent("filechooser"),

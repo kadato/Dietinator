@@ -30,7 +30,7 @@ export async function bootAuthenticated(page: Page): Promise<void> {
  * survives tab switches. Return to the hub (when a section is already open)
  * before opening another one. Section rows carry no aria-label (2.5.3
  * label-in-name), so their accessible name is the visible "Title + subtitle";
- * callers pass "Goals and Nutrition settings" style labels and the " settings"
+ * callers pass "Goals and nutrition settings" style labels and the " settings"
  * suffix is stripped here.
  */
 export async function openSettingsSection(page: Page, label: string): Promise<void> {

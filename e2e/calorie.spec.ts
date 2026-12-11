@@ -125,7 +125,7 @@ test.describe("calorie accuracy (real YAZIO data)", () => {
     const { amount, kcal } = preview!
     const kcal100 = await previewKcalAt(page, amount, kcal, "100")
     await amount.fill("120")
-    await page.getByRole("button", { name: /Add.*to diary/ }).click()
+    await page.getByRole("button", { name: /Log.*to diary/ }).click()
     // Back in the log-meal modal, close it via the cancel FAB.
     await page.getByRole("button", { name: "Cancel" }).click()
 

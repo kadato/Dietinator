@@ -51,10 +51,10 @@ test.describe("YAZIO (real account)", () => {
     await row.click()
 
     // add-food modal opens with the product; save with the default amount.
-    await expect(page.getByRole("button", { name: /Add.*to diary/ })).toBeVisible({
+    await expect(page.getByRole("button", { name: /Log.*to diary/ })).toBeVisible({
       timeout: 30_000,
     })
-    await page.getByRole("button", { name: /Add.*to diary/ }).click()
+    await page.getByRole("button", { name: /Log.*to diary/ }).click()
 
     // Back in the log-meal modal → close it via the cancel FAB to reach the dashboard.
     await page.getByRole("button", { name: "Cancel" }).click()

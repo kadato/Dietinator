@@ -41,18 +41,18 @@ test.describe("food search (offline)", () => {
     await page.getByRole("tab", { name: "Settings" }).click()
 
     // The hub lists sections; the Goals row opens the goal form.
-    await page.getByRole("button", { name: "Goals and Nutrition" }).click()
-    await expect(page.getByText("Goals and Nutrition", { exact: true })).toBeVisible()
+    await page.getByRole("button", { name: "Goals and nutrition" }).click()
+    await expect(page.getByText("Goals and nutrition", { exact: true })).toBeVisible()
     await expect(page.getByText("Calories", { exact: true })).toBeVisible()
 
-    // Sync section lives under Data and Sync.
+    // Sync section lives under Data and sync.
     await page.getByRole("button", { name: "Back to all settings" }).click()
-    await page.getByRole("button", { name: "Data and Sync" }).click()
-    await expect(page.getByText("YAZIO Cloud Sync", { exact: true }).first()).toBeVisible()
+    await page.getByRole("button", { name: "Data and sync" }).click()
+    await expect(page.getByText("YAZIO cloud sync", { exact: true }).first()).toBeVisible()
 
-    // About section hosts the sign-out button (now under AI and Account).
+    // About section hosts the sign-out button (now under AI and account).
     await page.getByRole("button", { name: "Back to all settings" }).click()
-    await page.getByRole("button", { name: "AI and Account" }).click()
+    await page.getByRole("button", { name: "AI and account" }).click()
     await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible()
   })
 })

@@ -18,7 +18,7 @@ test.describe("diary flows (offline, local-first)", () => {
     await expect(page.getByRole("textbox", { name: "Calories" })).toBeVisible()
 
     await page.getByRole("textbox", { name: "Calories" }).fill("320")
-    await page.getByRole("button", { name: /Add.*to diary/ }).click()
+    await page.getByRole("button", { name: "Log entry" }).click()
 
     // Back on the dashboard, expand the snack card to reveal the entry.
     await page.getByRole("button", { name: /Snacks\s*\d/i }).click()
@@ -38,7 +38,7 @@ test.describe("diary flows (offline, local-first)", () => {
     await page.getByRole("textbox", { name: "Calories" }).fill("250")
     await page.getByRole("textbox", { name: "Protein (g)" }).fill("12")
     await page.getByLabel("Entry note").fill("Birthday lunch")
-    await page.getByRole("button", { name: /Add.*to diary/ }).click()
+    await page.getByRole("button", { name: "Log entry" }).click()
 
     // Expand the lunch card to reveal the new entry and its note.
     await page.getByRole("button", { name: /Lunch\s*\d/i }).click()
@@ -50,7 +50,7 @@ test.describe("diary flows (offline, local-first)", () => {
     const noteField = page.getByLabel("Entry note")
     await expect(noteField).toHaveValue("Birthday lunch")
     await noteField.fill("Changed my mind")
-    await page.getByRole("button", { name: /Update entry/ }).click()
+    await page.getByRole("button", { name: /^Save / }).click()
     await expect(page.getByText("Changed my mind", { exact: true })).toBeVisible()
   })
 
@@ -62,7 +62,7 @@ test.describe("diary flows (offline, local-first)", () => {
     await page.getByRole("button", { name: "Quick Add" }).click()
     await expect(page.getByRole("textbox", { name: "Calories" })).toBeVisible()
     await page.getByRole("textbox", { name: "Calories" }).fill("180")
-    await page.getByRole("button", { name: /Add.*to diary/ }).click()
+    await page.getByRole("button", { name: "Log entry" }).click()
 
     // Expand the dinner section to reveal the entry, then verify the row.
     await page.getByRole("button", { name: /Dinner\s*\d/i }).click()
@@ -119,7 +119,7 @@ test.describe("diary flows (offline, local-first)", () => {
     await openCreateOptions(page, "Snacks")
     await page.getByRole("button", { name: "Quick Add" }).click()
     await page.getByRole("textbox", { name: "Calories" }).fill("320")
-    await page.getByRole("button", { name: /Add.*to diary/ }).click()
+    await page.getByRole("button", { name: "Log entry" }).click()
     await expect(page.getByRole("button", { name: /Snacks\s*320/i })).toBeVisible({
       timeout: 15_000,
     })
@@ -144,7 +144,7 @@ test.describe("diary flows (offline, local-first)", () => {
     await page.getByRole("button", { name: "More" }).click()
     await page.getByRole("button", { name: "Quick Add" }).click()
     await page.getByRole("textbox", { name: "Calories" }).fill("250")
-    await page.getByRole("button", { name: /Add.*to diary/ }).click()
+    await page.getByRole("button", { name: "Log entry" }).click()
 
     // The entry appears on tomorrow's dashboard (and the ring reflects 250 kcal).
     await page.getByRole("button", { name: /Snacks\s*250/i }).click()
