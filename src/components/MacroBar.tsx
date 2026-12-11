@@ -259,7 +259,7 @@ const createStyles = (colors: ColorPalette) =>
     barFill: {
       height: "100%",
       borderRadius: radii.none,
-      // Vibrant fill with a subtle top highlight for luminance separation
+      // Saturated fill with a subtle top highlight for luminance separation
       // beyond hue alone (helps deuteranopia/protanopia).
       borderTopWidth: borders.width,
       borderTopColor: "rgba(255,255,255,0.22)",

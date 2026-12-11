@@ -317,7 +317,7 @@ function MacroGoalSubtitle({
 const SETTINGS_SECTIONS = [
   {
     id: "goals",
-    label: "Goals and Nutrition",
+    label: "Goals and nutrition",
     icon: "flag" as const,
     getSubtitleParts: (s: AppSettings) => [
       `${Math.round(s.calorie_goal)} kcal`,
@@ -328,21 +328,21 @@ const SETTINGS_SECTIONS = [
   },
   {
     id: "device",
-    label: "Device and Preferences",
+    label: "Device and preferences",
     icon: "sliders" as const,
     getSubtitleParts: (s: AppSettings, country: string) => {
       const pref = s.theme_preference ?? "system"
       const label = pref === "system" ? "System" : (getTheme(pref)?.label ?? pref)
       return [
         `Database: ${getFoodDatabaseCountryLabel(country)}`,
-        s.units === "imperial" ? "Imperial" : "Metric",
+        s.units === "imperial" ? "Units: imperial" : "Units: metric",
         `Theme: ${label}`,
       ]
     },
   },
   {
     id: "data",
-    label: "Data and Sync",
+    label: "Data and sync",
     icon: "folder" as const,
     getSubtitleParts: (s: AppSettings) => [
       s.yazio_sync_enabled === 1 ? "Local and YAZIO sync" : "Local only",
@@ -351,13 +351,13 @@ const SETTINGS_SECTIONS = [
   },
   {
     id: "account",
-    label: "AI and Account",
+    label: "AI and account",
     icon: "cpu" as const,
-    getSubtitleParts: (s: AppSettings) => [
-      s.ai_enabled === 1 ? `AI active (${s.ai_provider})` : "AI disabled",
-      "Agent API",
-      "Sign out",
-    ],
+    getSubtitleParts: (s: AppSettings) => {
+      const provider =
+        AI_PROVIDER_PRESETS[s.ai_provider]?.label.replace(/\s*\(.*\)\s*$/, "") ?? "AI"
+      return [s.ai_enabled === 1 ? `AI on (${provider})` : "AI off", "Agent API", "Sign out"]
+    },
   },
 ] as const
 
@@ -417,22 +417,22 @@ function GoalsSettings({
     if (!values.calorie_goal || values.calorie_goal <= 0) {
       nextErrors.calories = "Enter a positive number."
     } else if (values.calorie_goal < 500) {
-      nextErrors.calories = "Minimum 500 kcal."
+      nextErrors.calories = "Enter at least 500 kcal."
     }
     if (!values.protein_goal || values.protein_goal <= 0) {
       nextErrors.protein = "Enter a positive number."
     } else if (values.protein_goal < 10) {
-      nextErrors.protein = "Minimum 10 g."
+      nextErrors.protein = "Enter at least 10 g."
     }
     if (!values.carbs_goal || values.carbs_goal <= 0) {
       nextErrors.carbs = "Enter a positive number."
     } else if (values.carbs_goal < 10) {
-      nextErrors.carbs = "Minimum 10 g."
+      nextErrors.carbs = "Enter at least 10 g."
     }
     if (!values.fat_goal || values.fat_goal <= 0) {
       nextErrors.fat = "Enter a positive number."
     } else if (values.fat_goal < 5) {
-      nextErrors.fat = "Minimum 5 g."
+      nextErrors.fat = "Enter at least 5 g."
     }
     if (!Number.isFinite(values.water_goal_ml) || values.water_goal_ml < 0) {
       nextErrors.water = "Enter 0 or more."
@@ -689,7 +689,7 @@ function GoalsSettings({
                   color: colors.onPrimary,
                 }}
               >
-                {saving ? "SAVING..." : "SAVE GOALS"}
+                {saving ? "Saving…" : "SAVE GOALS"}
               </ButtonText>
             </Button>
           </View>
@@ -743,7 +743,7 @@ function SettingsField({
   )
 }
 
-/** AI form with vibrant cyberpunk palette, model chips, telemetry cards, and distinct action buttons. */
+/** AI settings form. Provider chips, model list and save actions. */
 function AiSettingsForm({
   settings,
   onDirtyChange,
@@ -934,7 +934,7 @@ function AiSettingsForm({
 
   return (
     <View className="border-t border-outline-100">
-      <SettingsField label="Provider Preset" icon="sliders" accent={colors.primary}>
+      <SettingsField label="Provider preset" icon="sliders" accent={colors.primary}>
         <Box className="flex-row flex-wrap gap-2">
           {AI_PROVIDER_IDS.map((provider) => {
             const selected = provider === aiProvider
@@ -983,7 +983,7 @@ function AiSettingsForm({
         </Box>
       </SettingsField>
 
-      <SettingsField label="Base Endpoint URL" icon="globe" accent={colors.lunch}>
+      <SettingsField label="Base endpoint URL" icon="globe" accent={colors.lunch}>
         <Input
           size="md"
           className="rounded-none border"
@@ -1002,7 +1002,7 @@ function AiSettingsForm({
         </Input>
       </SettingsField>
 
-      <SettingsField label="API Secret Key" icon="key" accent={colors.warning}>
+      <SettingsField label="API key" icon="key" accent={colors.warning}>
         <View className="flex-row items-center gap-2">
           <Input
             size="md"
@@ -1049,7 +1049,7 @@ function AiSettingsForm({
         </View>
       </SettingsField>
 
-      <SettingsField label="Target Model" icon="cpu" accent={colors.breakfast}>
+      <SettingsField label="Model" icon="cpu" accent={colors.breakfast}>
         <View className="flex-row items-center gap-2">
           <Input
             size="md"
@@ -1140,7 +1140,7 @@ function AiSettingsForm({
         ) : null}
       </SettingsField>
 
-      <SettingsField label="System Prompt (Optional)" icon="terminal" accent={colors.dinner}>
+      <SettingsField label="System prompt" icon="terminal" accent={colors.dinner}>
         <Input
           size="md"
           className="h-24 rounded-none border p-2"
@@ -1149,12 +1149,12 @@ function AiSettingsForm({
           <InputField
             value={aiSystemPrompt}
             onChangeText={setAiSystemPrompt}
-            placeholder="Custom assistant instructions..."
+            placeholder="Custom assistant instructions…"
             multiline
             numberOfLines={4}
             textAlignVertical="top"
             accessibilityLabel="Custom AI system prompt"
-            style={{ fontFamily: fonts.mono, fontSize: 12 }}
+            style={{ fontFamily: fonts.mono, fontSize: 14 }}
           />
         </Input>
       </SettingsField>
@@ -1231,7 +1231,7 @@ function AiSettingsForm({
       ) : null}
 
       <View className="gap-3 p-4">
-        {/* Test Connection Button - styled prominently with colors and clear padding */}
+        {/* Test button. Distinct style and padding. */}
         <Pressable
           onPress={() => void testAiConnection()}
           disabled={testingConnection}
@@ -1257,7 +1257,7 @@ function AiSettingsForm({
               letterSpacing: 0.08,
             }}
           >
-            {testingConnection ? "Testing AI..." : "Test Connection"}
+            {testingConnection ? "Testing AI…" : "Test connection"}
           </Text>
         </Pressable>
 
@@ -1568,13 +1568,6 @@ export default function SettingsScreen() {
                 >
                   Settings
                 </Text>
-                <Text
-                  size="xs"
-                  className="mt-1 font-mono uppercase tracking-widest"
-                  style={{ color: colors.textMuted, fontFamily: fonts.mono, letterSpacing: 0.06 }}
-                >
-                  Goals, preferences, data and account
-                </Text>
               </Box>
 
               <Card
@@ -1617,7 +1610,7 @@ export default function SettingsScreen() {
                         {section.id === "goals" ? (
                           <MacroGoalSubtitle settings={settings} colors={colors} />
                         ) : (
-                          <Box className="mt-0.5 flex-row flex-wrap items-baseline gap-x-3 gap-y-0.5">
+                          <Box className="mt-0.5 flex-col gap-y-0.5">
                             {section.getSubtitleParts(settings, effectiveCountry).map((part) => (
                               <Text key={part} size="xs" style={{ color: colors.textMuted }}>
                                 {part}
@@ -1886,7 +1879,7 @@ const DeviceSettings = memo(function DeviceSettings({
                 try {
                   await updateSettings({ update_check_enabled: v ? 1 : 0 })
                 } catch (error) {
-                  showError(error, "Could not update update-check setting.")
+                  showError(error, "Could not update the update check.")
                 }
               }}
             />
@@ -2023,7 +2016,7 @@ const DataSettings = memo(function DataSettings() {
 
   return (
     <>
-      <SettingsSection title="YAZIO Cloud Sync">
+      <SettingsSection title="YAZIO cloud sync">
         {/* Connectivity Status Banner */}
         <View
           className="flex-row items-center gap-2.5 border-b px-4 py-3"
@@ -2100,7 +2093,7 @@ const DataSettings = memo(function DataSettings() {
 
         <SettingsRow
           icon="repeat"
-          title="Automatic Cloud Sync"
+          title="Automatic cloud sync"
           subtitle="As you log"
           right={
             <Switch
@@ -2122,7 +2115,7 @@ const DataSettings = memo(function DataSettings() {
             onPress={async () => {
               if (syncing) return
               if (settings.yazio_sync_enabled !== 1) {
-                showWarning("Turn on Automatic Cloud Sync first.", "Sync is off")
+                showWarning("Turn on automatic cloud sync first.", "Sync is off")
                 return
               }
               setSyncing(true)
@@ -2171,7 +2164,7 @@ const DataSettings = memo(function DataSettings() {
                 letterSpacing: 0.08,
               }}
             >
-              {syncing ? "Syncing..." : "Sync now"}
+              {syncing ? "Syncing…" : "Sync now"}
             </Text>
           </Pressable>
 
@@ -2239,13 +2232,13 @@ const DataSettings = memo(function DataSettings() {
                 letterSpacing: 0.08,
               }}
             >
-              {importing ? "Importing..." : "Import today"}
+              {importing ? "Importing…" : "Import today"}
             </Text>
           </Pressable>
         </View>
       </SettingsSection>
 
-      <SettingsSection title="Data and Storage">
+      <SettingsSection title="Data and storage">
         <SettingsRow
           icon="download"
           title="Export diary (JSON)"
@@ -2292,22 +2285,21 @@ const DataSettings = memo(function DataSettings() {
         />
         <SettingsRow
           icon="trash-2"
-          title="Clear food cache"
+          title="Clear downloaded foods"
           subtitle="Favorites are kept"
           danger
           last
           onPress={() => {
             confirmAction({
-              title: "Clear cache?",
-              message:
-                "Removes cached YAZIO foods. Favorites and their remembered portions are kept.",
+              title: "Clear downloaded foods?",
+              message: "Removes downloaded foods. Favorites and their remembered portions stay.",
               confirmLabel: "Clear",
               onConfirm: async () => {
                 try {
                   await clearFoodCache()
-                  showSuccess("Food cache cleared.", "Done")
+                  showSuccess("Downloaded foods cleared.", "Done")
                 } catch (error) {
-                  showError(error, "Could not clear food cache.")
+                  showError(error, "Could not clear downloaded foods.")
                 }
               },
             })
@@ -2341,10 +2333,10 @@ const AccountSettings = memo(function AccountSettings({
 
   return (
     <>
-      <SettingsSection title="AI Assistant">
+      <SettingsSection title="AI assistant">
         <SettingsRow
           icon="cpu"
-          title="Enable AI Assistant"
+          title="Enable AI assistant"
           subtitle="On-device key"
           right={
             <Switch
@@ -2373,10 +2365,10 @@ const AccountSettings = memo(function AccountSettings({
       </SettingsSection>
 
       {Platform.OS === "web" ? (
-        <SettingsSection title="Agent API (MCP)">
+        <SettingsSection title="Agent API">
           <SettingsRow
             icon="terminal"
-            title="Agent API (MCP)"
+            title="MCP endpoint"
             subtitle="Let AI agents read and log to your diary"
             last={!mcpExpanded}
             onPress={() => setMcpExpanded((v) => !v)}
@@ -2399,8 +2391,7 @@ const AccountSettings = memo(function AccountSettings({
                 to work with your diary.
               </Text>
               <Text size="xs" className="mt-2 leading-4" style={{ color: colors.textMuted }}>
-                Set MCP_API_KEY on the server to protect the endpoint (required in production). The
-                snapshot bridge is same-origin only and never stores data on disk.
+                Set MCP_API_KEY on the server to protect this endpoint. Required in production.
               </Text>
               <Box className="mt-2 flex-row flex-wrap gap-1.5">
                 {[

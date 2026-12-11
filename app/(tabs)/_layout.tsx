@@ -70,7 +70,7 @@ function AppTabBar({ state, descriptors, navigation }: TabBarProps) {
             : {}),
         }}
       >
-        {/* Brand mark — square ink stamp */}
+        {/* Brand mark. Square ink stamp. */}
         <View
           style={{
             width: 32,
@@ -98,7 +98,7 @@ function AppTabBar({ state, descriptors, navigation }: TabBarProps) {
           </Text>
         </View>
 
-        {/* Rail items — compact square keys */}
+        {/* Rail items. Compact square keys. */}
         <View
           accessibilityRole="tablist"
           style={{ alignItems: "center", justifyContent: "flex-start", gap: 8, width: "100%" }}
@@ -218,7 +218,7 @@ function AppTabBar({ state, descriptors, navigation }: TabBarProps) {
           })}
         </View>
 
-        {/* Source link — same square-key language as the rail items, kept
+        {/* Source link. Same square-key language as the rail items. Kept
             out of the tab semantics with role="link" so tab queries stay clean. */}
         <View
           style={{

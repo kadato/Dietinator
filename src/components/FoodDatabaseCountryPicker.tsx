@@ -173,7 +173,7 @@ const createStyles = (colors: ColorPalette) =>
     },
     closeIcon: { color: colors.text },
     hint: {
-      fontSize: 11,
+      fontSize: 13,
       color: colors.textMuted,
       marginBottom: spacing.md,
       fontFamily: fonts.mono,

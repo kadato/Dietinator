@@ -254,7 +254,7 @@ export default function ManualEntryScreen() {
           keyboardDismissMode="on-drag"
           keyboardShouldPersistTaps="handled"
         >
-          <Text style={styles.label}>{isQuickAdd ? "Name (optional)" : "Name"}</Text>
+          <Text style={styles.label}>Name</Text>
           <Input
             size="md"
             variant="outline"
@@ -270,7 +270,7 @@ export default function ManualEntryScreen() {
               value={name}
               onChangeText={setName}
               placeholder={isQuickAdd ? "Birthday cake" : "Homemade soup"}
-              accessibilityLabel={isQuickAdd ? "Food name (optional)" : "Food name"}
+              accessibilityLabel="Food name"
               returnKeyType="next"
               enterKeyHint="next"
               blurOnSubmit={false}
@@ -322,7 +322,7 @@ export default function ManualEntryScreen() {
             />
           </Box>
 
-          <Text style={styles.label}>Note (optional)</Text>
+          <Text style={styles.label}>Note</Text>
           <Input
             size="md"
             variant="outline"
@@ -362,12 +362,7 @@ export default function ManualEntryScreen() {
           <Fab icon="arrow-left" tone="surface" onPress={safeBack} accessibilityLabel="Go back" />
         }
         right={
-          <Fab
-            icon="check"
-            onPress={handleSave}
-            disabled={saving}
-            accessibilityLabel="Add to diary"
-          />
+          <Fab icon="check" onPress={handleSave} disabled={saving} accessibilityLabel="Log entry" />
         }
       />
     </KeyboardAvoidingView>

@@ -144,8 +144,6 @@ export function CreateOptionsModal({ visible, mealType, date, onClose }: Props) 
                 color: colors.textMuted,
                 fontFamily: fonts.mono,
                 fontVariant: ["tabular-nums"],
-                textTransform: "uppercase",
-                letterSpacing: 0.4,
               }}
             >
               What would you like to log or create?
@@ -209,8 +207,6 @@ export function CreateOptionsModal({ visible, mealType, date, onClose }: Props) 
                           color: colors.textMuted,
                           fontFamily: fonts.mono,
                           fontVariant: ["tabular-nums"],
-                          textTransform: "uppercase",
-                          letterSpacing: 0.4,
                         }}
                       >
                         {option.description}

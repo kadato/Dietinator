@@ -225,7 +225,7 @@ export const DailyImpactCard = memo(function DailyImpactCard({
           <View style={styles.headerIconBox}>
             <Feather name="bar-chart-2" size={14} color={colors.primary} />
           </View>
-          <Text style={styles.cardTitle}>Daily Budget Impact</Text>
+          <Text style={styles.cardTitle}>Daily budget impact</Text>
         </View>
       </View>
 
@@ -343,7 +343,7 @@ export const DailyImpactCard = memo(function DailyImpactCard({
           >
             <View style={styles.accordionLeft}>
               <Feather name="sun" size={14} color={colors.textMuted} aria-hidden />
-              <Text style={styles.accordionTitle}>Micronutrient and Sub-Macro Impact</Text>
+              <Text style={styles.accordionTitle}>Micronutrient and sub-macro impact</Text>
             </View>
             <Feather
               name={showMicros ? "chevron-up" : "chevron-down"}
@@ -695,13 +695,11 @@ const createStyles = (colors: ColorPalette) =>
     },
     accordionTitle: {
       flexShrink: 1,
-      fontSize: 11,
+      fontSize: 13,
       fontWeight: "700",
       color: colors.textMuted,
       fontFamily: fonts.mono,
       fontVariant: ["tabular-nums"],
-      textTransform: "uppercase",
-      letterSpacing: 0.4,
     },
     microsList: {
       gap: spacing.sm,

@@ -980,7 +980,7 @@ export default function TodayScreen() {
             color: colors.primary,
           }}
         >
-          TODAY FUEL
+          Calories today
         </Text>
         <Text
           size="sm"
@@ -1401,7 +1401,7 @@ export default function TodayScreen() {
                   </Box>
                 ))}
               </Box>
-              <Text size="2xs" style={{ fontFamily: fonts.mono, color: colors.textMuted }}>
+              <Text size="xs" style={{ fontFamily: fonts.mono, color: colors.textMuted }}>
                 Shortcuts work when no input is focused and no modal is open.
               </Text>
             </Pressable>

@@ -180,7 +180,7 @@ function RootNavigator() {
     )
   }
 
-  // Don't block render on auth/segments – render the stack and let the
+  // Don't block render on auth or segments. Render the stack and let the
   // redirect effect handle it. Blocking here caused a dead lock when
   // segments was still [] on first frame and router.replace hadn't fired yet.
   // Keeping a spinner here forever looked like a frozen splash.

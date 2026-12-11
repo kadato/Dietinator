@@ -120,8 +120,6 @@ function AiChatModalContent() {
         style={{
           color: colors.text,
           fontFamily: fonts.mono,
-          textTransform: "uppercase",
-          letterSpacing: 0.4,
         }}
       >
         How can I help you eat well?
@@ -135,8 +133,6 @@ function AiChatModalContent() {
           style={{
             color: colors.textMuted,
             fontFamily: fonts.mono,
-            textTransform: "uppercase",
-            letterSpacing: 0.4,
           }}
         >
           Try one of these
@@ -232,11 +228,9 @@ function AiChatModalContent() {
           style={{
             color: colors.text,
             fontFamily: fonts.mono,
-            textTransform: "uppercase",
-            letterSpacing: 0.4,
           }}
         >
-          AI Assistant needs setup
+          AI needs setup
         </Text>
         <Text
           size="xs"
@@ -273,7 +267,7 @@ function AiChatModalContent() {
             letterSpacing: 0.4,
           }}
         >
-          Setup
+          Open Settings
         </Text>
       </Pressable>
     </Box>

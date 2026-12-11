@@ -349,7 +349,7 @@ export default function MealBuilderScreen() {
     setSaving(true)
     try {
       await saveMeal({ id: mealId ?? undefined, name: name.trim(), items })
-      showSuccess(isEditing ? "Meal updated." : "Meal saved.", isEditing ? "Updated" : "Saved")
+      showSuccess("Meal saved.", "Saved")
       safeBack()
     } catch (error) {
       showError(error, "Could not save meal.")
@@ -697,10 +697,10 @@ export default function MealBuilderScreen() {
             {!searching && !isBlank && query.trim().length > 0 && results.length > 30 ? (
               <Text
                 size="xs"
-                className="py-2 text-center font-mono uppercase tracking-widest"
+                className="py-2 text-center font-mono"
                 style={{ color: colors.textMuted, fontFamily: fonts.mono }}
               >
-                First 30 - refine search.
+                First 30. Refine your search.
               </Text>
             ) : null}
             {!searching && !isBlank && query.trim().length > 0 && results.length === 0 ? (
@@ -829,7 +829,7 @@ export default function MealBuilderScreen() {
               saving && bottomStyles.dockSaveBtnDisabled,
             ]}
             accessibilityRole="button"
-            accessibilityLabel={isEditing ? "Save meal changes" : "Create meal"}
+            accessibilityLabel="Save meal"
             accessibilityState={{ disabled: saving }}
           >
             <Feather name="check" size={22} color={colors.onPrimary} />
@@ -864,7 +864,7 @@ const createBottomStyles = (colors: ColorPalette) =>
       alignItems: "center",
       gap: 6,
       zIndex: 10,
-      elevation: 5,
+      elevation: 0,
     },
     searchFab: {
       flex: 1,

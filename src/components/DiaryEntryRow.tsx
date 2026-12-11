@@ -160,7 +160,7 @@ const createStyles = (colors: ColorPalette) =>
       letterSpacing: 0.2,
     },
     note: {
-      fontSize: 12,
+      fontSize: 13,
       lineHeight: 16,
       color: colors.textMuted,
       fontFamily: fonts.mono,
@@ -182,7 +182,7 @@ const createStyles = (colors: ColorPalette) =>
       letterSpacing: 0.2,
     },
     kcalUnit: {
-      fontSize: 12,
+      fontSize: 13,
       fontWeight: "600",
       color: colors.textMuted,
       fontFamily: fonts.mono,

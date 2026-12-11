@@ -799,10 +799,10 @@ export default function LogMealScreen() {
             {activeTab === "frequent"
               ? isSearchingAll
                 ? count > 0
-                  ? `${count} RESULT${count === 1 ? "" : "S"}, SEARCHING MORE…`
-                  : `SEARCHING ALL FOODS FOR "${q.toUpperCase()}"…`
-                : `${count} RESULT${count === 1 ? "" : "S"} FOR "${q.toUpperCase()}"`
-              : `${count} MATCH${count === 1 ? "" : "ES"} IN ${activeTab.toUpperCase()}`}
+                  ? `${count} ${count === 1 ? "result" : "results"} for "${q}". Searching more…`
+                  : `Searching all foods for "${q}"…`
+                : `${count} ${count === 1 ? "result" : "results"} for "${q}"`
+              : `${count} ${count === 1 ? "match" : "matches"} in ${activeTab}`}
           </Text>
         </View>
         <Pressable
@@ -912,7 +912,7 @@ export default function LogMealScreen() {
                 <Text style={styles.loggedCollapsedPreviewMore}>
                   +{loggedEntries.length - 3} more
                 </Text>
-                <Text style={styles.loggedCollapsedPreviewMore}>tap to expand</Text>
+                <Text style={styles.loggedCollapsedPreviewMore}>Tap to expand</Text>
               </View>
             ) : null}
           </View>
@@ -1513,7 +1513,7 @@ const createStyles = (colors: ColorPalette) =>
       borderColor: colors.border,
     },
     tabLabel: {
-      fontSize: 10,
+      fontSize: 11,
       fontWeight: "700",
       fontFamily: fonts.mono,
       textTransform: "uppercase",
@@ -1549,7 +1549,7 @@ const createStyles = (colors: ColorPalette) =>
       alignItems: "center",
       gap: spacing.sm,
       zIndex: 10,
-      elevation: 5,
+      elevation: 0,
     },
     searchFab: {
       flex: 1,
@@ -1832,7 +1832,7 @@ const createStyles = (colors: ColorPalette) =>
       rowGap: 4,
       marginTop: 2.5,
     },
-    loggedSub: { fontSize: 12.5, color: colors.textMuted },
+    loggedSub: { fontSize: 13, color: colors.textMuted },
     miniChip: {
       paddingHorizontal: 5,
       paddingVertical: 1,
@@ -2011,15 +2011,13 @@ const createStyles = (colors: ColorPalette) =>
       minWidth: 0,
     },
     filterStatusText: {
-      fontSize: 10.5,
+      fontSize: 12,
       fontWeight: "700",
       fontFamily: fonts.mono,
-      textTransform: "uppercase",
-      letterSpacing: 0.4,
       flex: 1,
     },
     filterStatusClear: {
-      fontSize: 10.5,
+      fontSize: 11,
       fontWeight: "800",
       fontFamily: fonts.mono,
       textTransform: "uppercase",
@@ -2051,7 +2049,7 @@ const createStyles = (colors: ColorPalette) =>
       borderColor: colors.border,
     },
     reorderBtnText: {
-      fontSize: 12.5,
+      fontSize: 13,
       fontWeight: "700",
       color: colors.text,
     },

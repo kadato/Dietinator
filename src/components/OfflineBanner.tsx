@@ -50,9 +50,7 @@ export function OfflineBanner({ visible, message = "YAZIO offline - cached" }: P
           color: colors.text,
           fontFamily: fonts.mono,
           fontVariant: ["tabular-nums"],
-          textTransform: "uppercase",
-          letterSpacing: 0.4,
-          fontSize: 12,
+          fontSize: 13,
           lineHeight: 18,
           fontWeight: "700",
         }}

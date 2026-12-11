@@ -206,9 +206,8 @@ export function UpdateDialog({
                 style={{ color: colors.textMuted, fontFamily: fonts.mono, letterSpacing: 0.2 }}
               >
                 A new version of Dietinator is ready. Your diary, meals and settings stay on this
-                device. Updating never touches your data. On Android, the download is checked
-                against the release checksum, and the system verifies the app signature before
-                installing.
+                device. Updating never touches your data. On Android, the download is checked before
+                install.
               </Text>
 
               {release.notes?.trim() ? (
@@ -244,7 +243,7 @@ export function UpdateDialog({
                   className="mt-3"
                   style={{ color: colors.textMuted, fontFamily: fonts.mono }}
                 >
-                  This release has no Android APK attached yet.
+                  This release has no Android download yet.
                 </Text>
               ) : null}
             </ScrollView>

@@ -11,7 +11,7 @@ type IconName = string
 
 type Props = {
   icon: IconName
-  /** Icon family to render `icon` from. Defaults to Ionicons. */
+  /** Icon family to render `icon` from. Defaults to Feather. */
   IconComponent?: IconComponent
   onPress: () => void
   accessibilityLabel: string

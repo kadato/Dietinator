@@ -10,19 +10,19 @@ import { StatusBarGuard } from "@/components/StatusBarGuard"
 const SECTIONS: { heading: string; body: string }[] = [
   {
     heading: "What stays on this device",
-    body: "Diary entries, goals, and food cache live in SQLite on this device. Exports to JSON or CSV happen only when you tap export.",
+    body: "Diary entries, goals and saved foods stay on this device. Exports to JSON or CSV happen only when you tap export.",
   },
   {
     heading: "YAZIO login",
-    body: "If you sign in, the app stores your YAZIO email, API tokens, and password when you select remember me. The app stores secrets with expo-secure-store on native and with prefixed localStorage on web. The web fallback is weaker than the native keystore. Tokens go to YAZIO through a same-origin proxy and never to another third party.",
+    body: "If you sign in, the app stores your YAZIO email and tokens. It also stores your password when you choose remember me. On your phone, secrets stay in the system keychain. In a browser, they stay in browser storage, which protects them less. Tokens go only to YAZIO.",
   },
   {
     heading: "Retention and deletion",
-    body: "Data stays on this device. Sign out clears tokens.",
+    body: "Data stays on this device. Sign out clears your sign-in tokens.",
   },
   {
     heading: "Your rights",
-    body: "This is a personal tracker. To inspect data, open Settings and use export. To delete data, delete entries or reinstall.",
+    body: "This tracker is for you only. To see your data, open Settings and export it. To delete data, delete entries or reinstall the app.",
   },
 ]
 
@@ -49,7 +49,7 @@ export default function PrivacyScreen() {
             Privacy
           </Text>
           <Text
-            style={{ color: colors.textMuted, fontFamily: fonts.mono, fontSize: 12, marginTop: 8 }}
+            style={{ color: colors.textMuted, fontFamily: fonts.mono, fontSize: 13, marginTop: 8 }}
           >
             Last updated 2026-09-25.
           </Text>

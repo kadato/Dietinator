@@ -600,7 +600,7 @@ const createStyles = (colors: ColorPalette) =>
       letterSpacing: 0.4,
     },
     headerSubtitle: {
-      fontSize: 12,
+      fontSize: 13,
       color: colors.textMuted,
       fontFamily: fonts.mono,
       marginLeft: 2,
@@ -782,7 +782,7 @@ const createStyles = (colors: ColorPalette) =>
       justifyContent: "center",
     },
     emptyText: {
-      fontSize: 12,
+      fontSize: 13,
       lineHeight: 18,
       color: colors.textMuted,
       fontFamily: fonts.mono,

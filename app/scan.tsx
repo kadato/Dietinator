@@ -505,7 +505,7 @@ export default function ScanScreen() {
             {loading ? (
               <Box className="mt-6 flex-row items-center justify-center gap-2">
                 <ActivityIndicator color={colors.primary} />
-                <Text style={styles.overlayText}>Looking up {lastBarcode}...</Text>
+                <Text style={styles.overlayText}>Looking up {lastBarcode}…</Text>
               </Box>
             ) : null}
           </Box>
@@ -557,7 +557,7 @@ export default function ScanScreen() {
           {permission.canAskAgain === false ? (
             <>
               <Text style={styles.hint}>
-                Permission denied permanently. Allow the camera in system settings.
+                Camera permission is turned off. Allow it in system settings.
               </Text>
               <Button
                 size="lg"
@@ -619,7 +619,7 @@ export default function ScanScreen() {
   }
 
   const cameraActive = !results.length && !loading && !notFound && !mountError
-  // Keep the camera mounted behind the "Looking up..." overlay so the session
+  // Keep the camera mounted behind the "Looking up…" overlay so the session
   // does not flicker on every scan. Unmount only once results/not-found arrive.
   const showCamera = cameraActive || loading
 
@@ -970,7 +970,7 @@ const createStyles = (colors: ColorPalette) =>
       marginTop: spacing.sm,
       maxWidth: 280,
       fontFamily: fonts.mono,
-      fontSize: 12,
+      fontSize: 13,
     },
     overlay: {
       ...StyleSheet.absoluteFill,

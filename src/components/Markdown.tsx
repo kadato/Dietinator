@@ -324,7 +324,7 @@ function BlockContent({
     case "code":
       return (
         <Box
-          className="rounded-lg border px-3 py-2"
+          className="border px-3 py-2"
           style={{
             flexShrink: 1,
             borderWidth: borders.widthThin,
@@ -377,7 +377,7 @@ function BlockContent({
       // to fill the bubble when the table is narrow.
       return (
         <Box
-          className="overflow-hidden rounded-lg border"
+          className="overflow-hidden border"
           style={{ borderWidth: borders.widthThin, borderColor: colors.border }}
         >
           <ScrollView horizontal showsHorizontalScrollIndicator={false}>

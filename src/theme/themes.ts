@@ -18,7 +18,7 @@ export const darkColors: ColorPalette = {
   warning: "#e0af68",
   onWarning: "#1a1b26",
   border: "#6b739c",
-  // Vibrant, colorblind-safe macro and meal palette, Wong and Okabe-Ito.
+  // Saturated, colorblind-safe macro and meal palette, Wong and Okabe-Ito.
   // Blue for protein and breakfast, amber for carbs and lunch, vermillion for
   // fat and dinner remain distinct under deuteranopia, protanopia, or
   // tritanopia. Snack keeps a teal that is luminance-separated from the three.

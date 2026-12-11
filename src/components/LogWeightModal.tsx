@@ -121,7 +121,7 @@ export function LogWeightModal({ visible, initialDateKey, onClose, onSaved }: Pr
       onClose()
       onSaved?.()
     } catch (error) {
-      setError(getErrorMessage(error, "Could not save weight."))
+      setError(getErrorMessage(error, "Could not log weight."))
     } finally {
       setSaving(false)
     }
@@ -219,7 +219,7 @@ export function LogWeightModal({ visible, initialDateKey, onClose, onSaved }: Pr
             />
           </Box>
 
-          <Text style={styles.label}>Note (optional)</Text>
+          <Text style={styles.label}>Note</Text>
           <TextInput
             value={note}
             onChangeText={(text) => {
@@ -230,7 +230,7 @@ export function LogWeightModal({ visible, initialDateKey, onClose, onSaved }: Pr
             placeholder="Morning fasted, post-workout"
             placeholderTextColor={colors.textMuted}
             maxLength={120}
-            accessibilityLabel="Note (optional)"
+            accessibilityLabel="Note"
             style={styles.noteInput}
           />
 
@@ -350,7 +350,7 @@ export function LogWeightModal({ visible, initialDateKey, onClose, onSaved }: Pr
                 icon="check"
                 onPress={handleSave}
                 disabled={saving}
-                accessibilityLabel="Save weight"
+                accessibilityLabel="Log weight"
               />
             }
           />

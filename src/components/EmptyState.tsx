@@ -17,8 +17,8 @@ type Props = {
   /** Extra content below the message, for example a primary action button. */
   action?: ReactNode
   /**
-   * Large is default. 64px soft icon circle with a bold title,
-   * used for whole-list empty states. Compact is 44px circle icon with an
+   * Large is default. A 48px square icon well with a bold title, used for
+   * whole-list empty states. Compact uses a 44px square icon well with an
    * sm muted line, used inside cards.
    */
   variant?: "large" | "compact"

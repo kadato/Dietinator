@@ -105,14 +105,7 @@ type ComparisonTileProps = {
 function ComparisonTile({ icon, label, value, detail, accent }: ComparisonTileProps) {
   const { colors } = useTheme()
   return (
-    <Box
-      className="min-w-0 flex-1 gap-1 rounded-none border p-3"
-      style={{
-        backgroundColor: colors.surface,
-        borderWidth: borders.width,
-        borderColor: colors.border,
-      }}
-    >
+    <Box className="min-w-0 flex-1 gap-1 p-3">
       <Box className="flex-row items-center justify-between gap-1">
         <Text
           size="2xs"
@@ -492,7 +485,7 @@ export default function StatsScreen() {
 
   const weightChangeValue =
     weekComparison.thisWeek.weightChangeKg === null
-      ? "—"
+      ? "No data"
       : signedKg(weekComparison.thisWeek.weightChangeKg, settings.units)
 
   const weightChangeDetail =
@@ -534,7 +527,12 @@ export default function StatsScreen() {
           className={`w-full pb-2 ${isWide ? (isLarge ? "px-6" : "px-5") : "px-4"}`}
           style={{ paddingTop: spacing.md }}
         >
-          <Text size="2xl" bold style={{ color: colors.textOnBackground }}>
+          <Text
+            size="2xl"
+            bold
+            className="uppercase tracking-widest"
+            style={{ color: colors.textOnBackground, fontFamily: fonts.mono, letterSpacing: 0.04 }}
+          >
             Stats
           </Text>
         </Box>
@@ -666,14 +664,7 @@ export default function StatsScreen() {
 
                 <Box className={`mt-3 ${isWide ? "gap-3" : "gap-2"}`}>
                   <Box className={isWide ? "flex-row gap-3" : "flex-col gap-2"}>
-                    <Box
-                      className="min-w-0 flex-1 gap-1 rounded-none border p-3"
-                      style={{
-                        backgroundColor: colors.surface,
-                        borderWidth: borders.width,
-                        borderColor: colors.border,
-                      }}
-                    >
+                    <Box className="min-w-0 flex-1 gap-1 p-3">
                       <Box className="flex-row items-center justify-between gap-1">
                         <Text
                           size="2xs"
@@ -716,14 +707,7 @@ export default function StatsScreen() {
                         ) : null}
                       </Box>
                     </Box>
-                    <Box
-                      className="min-w-0 flex-1 gap-1 rounded-none border p-3"
-                      style={{
-                        backgroundColor: colors.surface,
-                        borderWidth: borders.width,
-                        borderColor: colors.border,
-                      }}
-                    >
+                    <Box className="min-w-0 flex-1 gap-1 p-3">
                       <Box className="flex-row items-center justify-between gap-1">
                         <Text
                           size="2xs"
@@ -775,14 +759,7 @@ export default function StatsScreen() {
                         />
                       </View>
                     </Box>
-                    <Box
-                      className="min-w-0 flex-1 gap-1 rounded-none border p-3"
-                      style={{
-                        backgroundColor: colors.surface,
-                        borderWidth: borders.width,
-                        borderColor: colors.border,
-                      }}
-                    >
+                    <Box className="min-w-0 flex-1 gap-1 p-3">
                       <Box className="flex-row items-center justify-between gap-1">
                         <Text
                           size="2xs"
@@ -796,7 +773,7 @@ export default function StatsScreen() {
                         <Feather name="target" size={12} color={colors.primary} />
                       </Box>
                       <Text size="xl" bold className="font-tabular" style={{ color: colors.text }}>
-                        {adherence.onTargetPct !== null ? `${adherence.onTargetPct}%` : "—"}
+                        {adherence.onTargetPct !== null ? `${adherence.onTargetPct}%` : "No data"}
                       </Text>
                       {adherence.onTargetPct !== null ? (
                         <View
@@ -832,7 +809,7 @@ export default function StatsScreen() {
                         </View>
                       ) : (
                         <Text size="2xs" className="font-mono" style={{ color: colors.textMuted }}>
-                          Log food to see hit rate
+                          Log food to see on-target days.
                         </Text>
                       )}
                     </Box>
@@ -882,7 +859,7 @@ export default function StatsScreen() {
                       value={
                         weekComparison.thisWeek.avgKcal !== null
                           ? formatThousands(weekComparison.thisWeek.avgKcal)
-                          : "—"
+                          : "No data"
                       }
                       detail={weekKcalDetail}
                       accent={colors.primary}
@@ -902,7 +879,7 @@ export default function StatsScreen() {
                       value={
                         weekComparison.thisWeek.avgWaterMl !== null
                           ? formatWaterAmount(weekComparison.thisWeek.avgWaterMl, settings.units)
-                          : "—"
+                          : "No data"
                       }
                       detail={weekWaterDetail}
                       accent={colors.water ?? colors.primary}
@@ -1011,25 +988,14 @@ export default function StatsScreen() {
                           </Text>
                         ) : null}
                       </Box>
-                      {goalProgress < 1 ? (
-                        <Text
-                          size="xs"
-                          bold
-                          className="font-tabular shrink-0"
-                          style={{ color: colors.text }}
-                        >
-                          {Math.round(goalProgress * 100)}%
-                        </Text>
-                      ) : (
-                        <Text
-                          size="xs"
-                          bold
-                          className="font-tabular shrink-0"
-                          style={{ color: colors.primary }}
-                        >
-                          Done
-                        </Text>
-                      )}
+                      <Text
+                        size="xs"
+                        bold
+                        className="font-tabular shrink-0"
+                        style={{ color: goalProgress >= 1 ? colors.primary : colors.text }}
+                      >
+                        {Math.round(goalProgress * 100)}%
+                      </Text>
                     </Box>
                     <View
                       className="w-full overflow-hidden rounded-none border"
@@ -1387,11 +1353,11 @@ export default function StatsScreen() {
                 {avgMacros ? (
                   <Box className="mt-3 border-t border-outline-100 pt-3">
                     <Text
-                      size="2xs"
+                      size="xs"
                       bold
                       numberOfLines={1}
-                      className="mb-2 font-mono uppercase tracking-widest"
-                      style={{ color: colors.textMuted, letterSpacing: 0.06 }}
+                      className="mb-2 font-mono"
+                      style={{ color: colors.textMuted }}
                     >
                       Average per logged day
                     </Text>

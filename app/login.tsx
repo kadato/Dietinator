@@ -115,8 +115,8 @@ export default function LoginScreen() {
         <Text
           size="sm"
           bold
-          className="text-center font-mono uppercase tracking-widest"
-          style={{ color: colors.textMuted, fontFamily: fonts.mono, letterSpacing: 0.06 }}
+          className="text-center font-mono"
+          style={{ color: colors.textMuted, fontFamily: fonts.mono }}
         >
           Preparing fresh demo data
         </Text>
@@ -224,14 +224,6 @@ export default function LoginScreen() {
               style={{ fontFamily: fonts.mono, letterSpacing: 0.06, color: colors.text }}
             >
               {isWide ? "Sign in" : "Dietinator"}
-            </Text>
-            <Text
-              size="xs"
-              bold
-              className="mt-2 hidden max-w-[340px] text-center font-mono uppercase tracking-widest"
-              style={{ letterSpacing: 0.08, color: colors.textMuted }}
-            >
-              Track calories.
             </Text>
           </Box>
 
@@ -520,15 +512,15 @@ export default function LoginScreen() {
                   className="mt-1 px-4 pb-4 leading-5"
                   style={{ color: colors.textMuted, fontFamily: fonts.mono }}
                 >
-                  In YAZIO app: sign out &gt; email login &gt; Forgot password.
+                  Open the YAZIO app. Sign out, choose email login, then tap Forgot password.
                 </Text>
               ) : null}
             </Card>
 
             <Text
               size="xs"
-              className="mt-4 px-2 text-center font-mono uppercase tracking-widest"
-              style={{ color: colors.textMuted, fontFamily: fonts.mono, letterSpacing: 0.06 }}
+              className="mt-4 px-2 text-center font-mono"
+              style={{ color: colors.textMuted, fontFamily: fonts.mono }}
             >
               Unofficial API. Personal use only. Stored on device.
             </Text>

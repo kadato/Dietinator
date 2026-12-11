@@ -102,7 +102,6 @@ export function ThemePicker({ visible, selected, onClose, onSelect }: Props) {
                 <Feather name="x" size={16} color={colors.textMuted} />
               </Pressable>
             </View>
-            <Text style={styles.subtitle}>Tap to apply</Text>
             <ScrollView
               style={styles.list}
               contentContainerStyle={styles.listContent}
@@ -209,15 +208,6 @@ const createStyles = (colors: ColorPalette) =>
       borderColor: colors.border,
       backgroundColor: colors.surfaceAlt,
     },
-    subtitle: {
-      fontSize: 11,
-      color: colors.textMuted,
-      fontFamily: fonts.mono,
-      letterSpacing: 0.03,
-      paddingHorizontal: spacing.lg,
-      paddingTop: spacing.sm,
-      paddingBottom: spacing.sm,
-    },
     list: {
       maxHeight: 420,
     },
@@ -230,7 +220,7 @@ const createStyles = (colors: ColorPalette) =>
       gap: 4,
     },
     groupLabel: {
-      fontSize: 10,
+      fontSize: 11,
       fontWeight: "700",
       color: colors.textMuted,
       fontFamily: fonts.mono,

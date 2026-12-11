@@ -130,8 +130,8 @@ export default function AiScreen() {
       <Text
         size={compact ? "lg" : "xl"}
         bold
-        className="mt-4 text-center font-mono uppercase tracking-widest"
-        style={{ fontFamily: fonts.mono, letterSpacing: 0.04, color: colors.text }}
+        className="mt-4 text-center font-mono"
+        style={{ fontFamily: fonts.mono, color: colors.text }}
       >
         How can I help you eat well?
       </Text>
@@ -140,8 +140,8 @@ export default function AiScreen() {
         <Text
           size="xs"
           bold
-          className="mb-2.5 text-center font-mono uppercase tracking-widest"
-          style={{ fontFamily: fonts.mono, letterSpacing: 0.08, color: colors.textMuted }}
+          className="mb-2.5 text-center font-mono"
+          style={{ fontFamily: fonts.mono, color: colors.textMuted }}
         >
           Try one of these
         </Text>
@@ -224,10 +224,10 @@ export default function AiScreen() {
         <Text
           size="sm"
           bold
-          className="font-mono uppercase tracking-widest"
-          style={{ fontFamily: fonts.mono, letterSpacing: 0.04, color: colors.text }}
+          className="font-mono"
+          style={{ fontFamily: fonts.mono, color: colors.text }}
         >
-          AI Assistant needs setup
+          AI needs setup
         </Text>
         <Text
           size="xs"
@@ -257,7 +257,7 @@ export default function AiScreen() {
           className="font-mono uppercase tracking-widest"
           style={{ color: colors.onWarning, fontFamily: fonts.mono, letterSpacing: 0.06 }}
         >
-          Setup
+          Open Settings
         </Text>
       </Pressable>
     </Box>
@@ -353,7 +353,9 @@ export default function AiScreen() {
       >
         <Box
           style={{
-            backgroundColor: colors.weight ?? colors.primary,
+            backgroundColor: colors.surface,
+            borderBottomWidth: borders.width,
+            borderColor: colors.border,
             paddingTop: 16,
           }}
           className="px-4 pb-3.5"
@@ -363,20 +365,20 @@ export default function AiScreen() {
               <Box
                 className="h-10 w-10 shrink-0 items-center justify-center rounded-none border"
                 style={{
-                  backgroundColor: withAlpha("#ffffff", 0.18),
+                  backgroundColor: withAlpha(colors.weight ?? colors.primary, 0.14),
                   borderWidth: borders.width,
                   borderColor: colors.border,
                   borderRadius: radii.none,
                 }}
               >
-                <Feather name="cpu" size={20} color={colors.onPrimary} />
+                <Feather name="cpu" size={20} color={colors.weight ?? colors.primary} />
               </Box>
               <Box className="min-w-0 justify-center">
                 <Text
                   size="md"
                   bold
                   className="font-mono uppercase tracking-widest"
-                  style={{ color: colors.onPrimary, fontFamily: fonts.mono, letterSpacing: 0.04 }}
+                  style={{ color: colors.text, fontFamily: fonts.mono, letterSpacing: 0.04 }}
                 >
                   Dietinator AI
                 </Text>
@@ -395,7 +397,7 @@ export default function AiScreen() {
                 className="h-10 w-10 items-center justify-center rounded-none border"
                 style={[
                   {
-                    backgroundColor: withAlpha("#ffffff", 0.18),
+                    backgroundColor: colors.surfaceAlt,
                     borderWidth: borders.width,
                     borderColor: colors.border,
                     borderRadius: radii.none,
@@ -403,7 +405,7 @@ export default function AiScreen() {
                   },
                 ]}
               >
-                <Feather name="trash-2" size={18} color={colors.onPrimary} />
+                <Feather name="trash-2" size={18} color={colors.textMuted} />
               </Pressable>
             </Box>
           </Box>
@@ -458,17 +460,6 @@ export default function AiScreen() {
                       style={{ fontFamily: fonts.mono, letterSpacing: 0.04, color: colors.text }}
                     >
                       Quick prompts
-                    </Text>
-                    <Text
-                      size="2xs"
-                      className="font-mono uppercase tracking-widest"
-                      style={{
-                        fontFamily: fonts.mono,
-                        letterSpacing: 0.06,
-                        color: colors.textMuted,
-                      }}
-                    >
-                      Tap to send
                     </Text>
                   </Box>
                 </Box>
@@ -622,7 +613,7 @@ export default function AiScreen() {
                       <Text
                         size="md"
                         bold
-                        className="mt-4 text-center font-mono uppercase tracking-widest"
+                        className="mt-4 text-center font-mono"
                         style={{ fontFamily: fonts.mono, color: colors.text }}
                       >
                         How can I help you eat well?

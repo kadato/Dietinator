@@ -112,7 +112,7 @@ const createStyles = (colors: ColorPalette) =>
       elevation: 0,
     },
     detailText: {
-      fontSize: 12,
+      fontSize: 13,
       color: colors.textMuted,
       fontFamily: fonts.mono,
       fontVariant: ["tabular-nums"],

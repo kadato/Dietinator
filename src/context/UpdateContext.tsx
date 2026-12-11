@@ -120,14 +120,14 @@ export function UpdateProvider({ children }: { children: React.ReactNode }) {
     if (!release) return
     const asset = getApkAsset(release)
     if (!asset?.downloadUrl) {
-      showWarning("This release has no Android APK attached.", "Download")
+      showWarning("This release has no Android download.", "Download")
       return
     }
     const checksumAsset = getApkChecksumAsset(release)
     if (!checksumAsset?.downloadUrl) {
       showError(
         new Error(
-          "This release does not publish a checksum, so it was not installed. Download it from GitHub instead.",
+          "This release cannot be checked before install. Download it from GitHub instead.",
         ),
         "Update",
       )
@@ -137,7 +137,7 @@ export function UpdateProvider({ children }: { children: React.ReactNode }) {
     // Outside Android we cannot install the APK in-app, so open the browser.
     if (!supportsInAppInstall()) {
       Linking.openURL(asset.downloadUrl).catch(() => undefined)
-      showInfo("The download starts in your browser. Install the APK when it finishes.", "Update")
+      showInfo("The download starts in your browser. Open it when it finishes.", "Update")
       return
     }
 
@@ -163,7 +163,7 @@ export function UpdateProvider({ children }: { children: React.ReactNode }) {
     const checksum = await checksumPromise
     try {
       if (!checksum) {
-        throw new Error("Could not load the release checksum. The update was not installed.")
+        throw new Error("Could not check the download. The update was not installed.")
       }
       assertApkChecksum(file, checksum)
     } catch (error) {

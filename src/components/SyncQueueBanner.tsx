@@ -54,9 +54,7 @@ export function SyncQueueBanner({ pendingCount, syncing = false, onSync }: Props
           color: colors.text,
           fontFamily: fonts.mono,
           fontVariant: ["tabular-nums"],
-          textTransform: "uppercase",
-          letterSpacing: 0.4,
-          fontSize: 12,
+          fontSize: 13,
           lineHeight: 18,
           fontWeight: "700",
         }}

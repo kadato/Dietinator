@@ -568,7 +568,7 @@ export default function AddFoodScreen() {
             )}
 
             <View style={styles.noteSection}>
-              <Text style={styles.sectionLabel}>Note (optional)</Text>
+              <Text style={styles.sectionLabel}>Note</Text>
               <TextInput
                 value={note}
                 onChangeText={setNote}
@@ -599,7 +599,7 @@ export default function AddFoodScreen() {
           <View style={[styles.portionCard, isKeyboardVisible && styles.portionCardKeyboard]}>
             <View style={styles.portionHeaderRow}>
               <Text style={styles.portionTitle} numberOfLines={1}>
-                Portion & Serving
+                Portion and serving
               </Text>
               <View style={styles.headerBadgeGroup}>
                 {isKeyboardVisible ? (
@@ -729,8 +729,8 @@ export default function AddFoodScreen() {
                 saving
                   ? "Saving…"
                   : isEditing
-                    ? `Update entry ${portionSummary?.countText ?? formatFoodAmount(Number(amount) || 0, unit)}`
-                    : `Add ${portionSummary?.countText ?? formatFoodAmount(Number(amount) || 0, unit)} to diary`
+                    ? `Save ${portionSummary?.countText ?? formatFoodAmount(Number(amount) || 0, unit)}`
+                    : `Log ${portionSummary?.countText ?? formatFoodAmount(Number(amount) || 0, unit)} to diary`
               }
               accessibilityState={{ disabled: saving }}
             >
@@ -739,8 +739,8 @@ export default function AddFoodScreen() {
                 {saving
                   ? "Saving…"
                   : isEditing
-                    ? `Update ${portionSummary?.countText ?? formatFoodAmount(Number(amount) || 0, unit)}`
-                    : `Add ${portionSummary?.countText ?? formatFoodAmount(Number(amount) || 0, unit)}`}
+                    ? `Save ${portionSummary?.countText ?? formatFoodAmount(Number(amount) || 0, unit)}`
+                    : `Log ${portionSummary?.countText ?? formatFoodAmount(Number(amount) || 0, unit)}`}
               </Text>
             </Pressable>
           </View>
@@ -806,7 +806,7 @@ const createStyles = (colors: ColorPalette) =>
       marginTop: 3,
     },
     subtitle: {
-      fontSize: 12,
+      fontSize: 13,
       color: colors.textMuted,
       fontFamily: fonts.mono,
     },
@@ -1086,7 +1086,7 @@ const createStyles = (colors: ColorPalette) =>
       fontFamily: fonts.mono,
     },
     glanceableCalloutSub: {
-      fontSize: 12,
+      fontSize: 13,
       fontWeight: "500",
       color: colors.textMuted,
       fontFamily: fonts.mono,
