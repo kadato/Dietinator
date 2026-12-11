@@ -180,7 +180,7 @@ export default function MealBuilderScreen() {
         const meal = await getMealById(mealId)
         if (cancelled) return
         if (!meal) {
-          showError(new Error("Meal not found."), "It may have been deleted.")
+          showError(new Error("Meal not found."), "Meal not found. It may have been deleted.")
           safeBack()
           return
         }

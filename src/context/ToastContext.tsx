@@ -309,7 +309,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     (error: unknown, fallback?: string, title?: string) =>
       showToast({
         type: "error",
-        title: title ?? "Error",
+        title,
         message: getErrorMessage(error, fallback),
       }),
     [showToast],

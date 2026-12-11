@@ -204,7 +204,7 @@ export default function AddFoodScreen() {
       try {
         const entry = await getDiaryEntryById(entryId)
         if (!entry) {
-          showError(new Error("Entry not found."), "It may have been deleted.")
+          showError(new Error("Entry not found."), "Entry not found. It may have been deleted.")
           safeBack()
           return
         }
@@ -249,7 +249,10 @@ export default function AddFoodScreen() {
         }
       } catch {
         if (!cancelled) {
-          showError(new Error("Could not load food details"), "Try again or pick another item.")
+          showError(
+            new Error("Could not load food details"),
+            "Could not load food details. Try again or pick another item.",
+          )
         }
       } finally {
         if (!cancelled) setLoadingFood(false)
@@ -295,7 +298,10 @@ export default function AddFoodScreen() {
         }
       } catch {
         if (!cancelled) {
-          showError(new Error("Could not load food details"), "Try again or pick another item.")
+          showError(
+            new Error("Could not load food details"),
+            "Could not load food details. Try again or pick another item.",
+          )
         }
       } finally {
         if (!cancelled) setLoadingFood(false)
