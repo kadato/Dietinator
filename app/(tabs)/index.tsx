@@ -113,6 +113,14 @@ export default function TodayScreen() {
   // the YAZIO import can take seconds. A load for a previous date must never
   // paint its entries under the date the user has since selected.
   const loadTokenRef = useRef(0)
+  // One delayed retry after a failed background import, see load() below.
+  // The timer fires after load() returns, so it goes through this ref
+  // instead of closing over load itself.
+  const importRetryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const loadRef = useRef<
+    | ((options?: { quiet?: boolean; force?: boolean; autoRetried?: boolean }) => Promise<void>)
+    | null
+  >(null)
   // If the app is left open overnight, keep following "today" as long as the
   // user was looking at today. A deliberately picked past day stays put.
   const lastKnownTodayRef = useRef(toDateKey())
@@ -149,9 +157,13 @@ export default function TodayScreen() {
   }, [])
 
   const load = useCallback(
-    async (options?: { quiet?: boolean; force?: boolean }) => {
+    async (options?: { quiet?: boolean; force?: boolean; autoRetried?: boolean }) => {
       const token = ++loadTokenRef.current
       const isCurrent = () => loadTokenRef.current === token
+      if (importRetryTimerRef.current) {
+        clearTimeout(importRetryTimerRef.current)
+        importRetryTimerRef.current = null
+      }
       // 1. Local first. The diary renders from SQLite before any network is
       //  touched. Stale nutrient values are refined in the background below.
       let list: DiaryEntry[]
@@ -230,6 +242,19 @@ export default function TodayScreen() {
           const updated = await getDiaryEntriesForDate(dateKey, { remote: false })
           if (isCurrent()) setEntries(updated)
         }
+        if (result.error && !options?.autoRetried && isCurrent()) {
+          // Retry once, quietly, in a few seconds instead of leaving the
+          // offline banner up until the user pulls to refresh. A cold start
+          // on the phone often loses the first YAZIO round-trip while the
+          // network stack wakes. The token check drops the retry when a
+          // newer load (date change, refocus) has already replaced this one.
+          importRetryTimerRef.current = setTimeout(() => {
+            importRetryTimerRef.current = null
+            if (loadTokenRef.current === token) {
+              void loadRef.current?.({ quiet: true, force: true, autoRetried: true })
+            }
+          }, 5000)
+        }
         if (result.error && !options?.quiet) {
           showWarning(result.error, "YAZIO import")
         } else if (!options?.quiet && result.failed > 0) {
@@ -246,6 +271,10 @@ export default function TodayScreen() {
     },
     [authenticated, dateKey, setYazioAvailable, showError, showWarning],
   )
+
+  useEffect(() => {
+    loadRef.current = load
+  }, [load])
 
   useFocusEffect(
     useCallback(() => {
@@ -267,6 +296,12 @@ export default function TodayScreen() {
   // Background pushes finish after the focus load, so refresh the pending
   // count when the queue changes instead of polling it.
   useEffect(() => subscribeToSyncQueue(() => void refreshPendingSync()), [refreshPendingSync])
+
+  useEffect(() => {
+    return () => {
+      if (importRetryTimerRef.current) clearTimeout(importRetryTimerRef.current)
+    }
+  }, [])
 
   // `keyboardVisible` only feeds the web arrow-key guard below. Subscribing on
   // native re-rendered the whole diary on every keyboard toggle for a state
