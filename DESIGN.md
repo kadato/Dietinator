@@ -6,7 +6,7 @@ name: Dietinator
 description: Field terminal for solo nutrition - sharp, square, mono, one-thumb ledger - provenance seed b9619c3c pinned brief beats roll
 colors:
 primary: "#0b57d0"
-primary-dark: "#7aa2f7"
+primary-dark: "#90b4ff"
 primary-strong: "#0044cc"
 primary-strong-dark: "#7dcfff"
 primary-muted: "#0f172a"
@@ -25,15 +25,15 @@ text-on-background: "#0f172a"
 text-on-background-dark: "#c0caf5"
 border: "#0f172a"
 border-dark: "#6b739c"
-breakfast: "#0369a1"
+breakfast: "#035a8a"
 breakfast-dark: "#8db8ff"
 lunch: "#92400e"
 lunch-dark: "#FFB020"
-dinner: "#be123c"
-dinner-dark: "#ff92a6"
-snack: "#0f766e"
+dinner: "#9f1239"
+dinner-dark: "#ff9dac"
+snack: "#0e6e66"
 snack-dark: "#2EC4B6"
-water: "#0e7490"
+water: "#0c6a85"
 water-dark: "#38bdf8"
 weight: "#6d28d9"
 weight-dark: "#c4b5fd"
@@ -198,7 +198,7 @@ Full palette. Neutrals carry the page. Each meal and macro owns a card and bar. 
 
 - **Display.** Display uses 800, clamp 28 to 32, 1.0, 0. Use display for app name on login and empty terminal prompts only. Display stays uppercase.
 - **Headline.** Headline uses 700, 16, 1.2, 0. Use headline for section headers `MEALS` and `TODAY` with `MON` in uppercase tracking 0.04.
-- **Title.** Title uses 700, 14, 1.3, 0.04. Use title for meal labels `BRKF LUNCH DINR SNCK`, card titles, and dock keys.
+- **Title.** Title uses 700, 14, 1.3, 0.04. Use title for meal labels `Breakfast`, `Lunch`, `Dinner` and `Snacks`, card titles, and dock keys.
 - **Body.** Body uses 400, 14, 1.5, 0. Use body for forms, row names, and helper copy. Measure 65 to 75ch because containers cap at 720.
 - **Label.** Label uses 700, 11, 0.08, uppercase. Use label for chips, badges, chart ticks, and tab labels at 10 to 11, always uppercase with wide tracking.
 - **Mono.** Mono uses 700, 12, 1.4, 0. Use mono for every changing number. Ring 28, row kcal 16, bar 14, stepper 19.
@@ -207,16 +207,17 @@ Full palette. Neutrals carry the page. Each meal and macro owns a card and bar. 
 
 **The tabular numbers rule.** Any numeral that updates is mono tabular. Body text never carries the remaining budget. The ring 22 or 28 mapped to 22 on grid, row 16, and bar 14 all use mono with `font-variant-numeric: tabular-nums`.
 **The 11px grid rule.** For pixel-perfect results, set the font size to increments of 11px. Never use 13, 15, or 17 for tabular data. Use 11, 22, 33 and step weight to show hierarchy. The grid keeps Departure Mono crisp at 11 and layers 700 weight for emphasis instead of half-pixel size.
+**The label size rule.** Sizes under 13px are for labels only, meaning short uppercase words, chips, ticks and tabular data. Prose, helper text and banner sentences use 13px or more. Uppercase transforms apply to labels of about three words at most. Longer text keeps sentence case.
 
 ## Layout
 
-Graph-paper grid, thumb-first. `breakpointMedium` is 600. `breakpointWide` is 900. `breakpointLarge` is 1280. `maxWidthContent` is 720. `maxWidthWide` is 1100. `maxWidthXl` is 1280. `maxWidthNarrow` is 420. `sideTabWidth` is 120, drawn at 104. `tabBarHeight` is 56 plus safe area on phones, 48 compact. Spacing scale is tight. `xs` is 4, `sm` is 8, `md` is 12, `lg` is 16, `xl` is 24, and `2xl` is 32. Space is tight inside groups and generous between groups. More space sits above a heading than below the heading.
+Graph-paper grid, thumb-first. `breakpointMedium` is 600. `breakpointWide` is 900. `breakpointLarge` is 1280. `breakpointXl` is 1440. `maxWidthContent` is 720. `maxWidthWide` is 1160. `maxWidthXl` is 1360. `maxWidthNarrow` is 420. `sideTabWidth` is 96, drawn at 84. `tabBarHeight` is 56 plus safe area on phones, 48 compact. Spacing scale is tight. `xs` is 4, `sm` is 8, `md` is 12, `lg` is 16, `xl` is 24, and `2xl` is 32. Space is tight inside groups and generous between groups. More space sits above a heading than below the heading.
 
-`PageContainer` centers the page at `maxWidthContent` on phones and `maxWidthWide` at 900. It grows to `maxWidthXl` 1280 at 1280, so the diary never sits as a narrow column in a sea of grid. The container uses `p-4` at base, `px-6` on wide, and `px-8` on large. On narrow, the scroll reserves `pb-40` to clear the dock and the tab bar. At 900 the Today view splits into two flex columns at 0.95 and 1.05 with a 16 gap. The gap grows to 24 at 1280 with a subtle 1px vertical rule between columns and a sticky left summary, so the budget stays visible while you scroll meals. Meals wrap at 48 percent basis and 280 minimum, with gap 2 on wide and gap 3 on large. Topology stays the same as before, but sheets are square and ruled.
+`PageContainer` centers the page at `maxWidthContent` on phones and `maxWidthWide` at 900. It grows to `maxWidthXl` 1360 at 1440, so the diary never sits as a narrow column in a sea of grid. The container uses `p-4` at base, `px-6` on wide, and `px-8` on large. On narrow, the scroll reserves `pb-40` to clear the dock and the tab bar. At 900 the Today view splits into two flex columns at 0.95 and 1.05 with a 16 gap. The gap grows to 24 at 1280 with a subtle 1px vertical rule between columns and a sticky left summary, so the budget stays visible while you scroll meals. Meals wrap at 48 percent basis and 280 minimum, with gap 2 on wide and gap 3 on large. Topology stays the same as before, but sheets are square and ruled.
 
-**Modern big screen.** Tailwind screens map to the same breakpoints with `sm` 600, `md` 900, `lg` 1280, and `xl` 1536. At 900 the stats view uses a 2-column grid. Consistency spans full width. Weight, calories, macros, and water tile 2 by 2, with gap 4 growing to 6 at large. Settings hub on large shows a 2 or 3 column tile grid with active state. The drilldown on wide shows a horizontal tab row for quick switching without losing context. Login on large shows a 96 icon, field-terminal copy, and three 11px chips with `OFFLINE GRID MONO` before the 440 form.
+**Modern big screen.** Tailwind screens map to the same breakpoints with `sm` 600, `md` 900, `lg` 1280, and `xl` 1536. At 900 the stats view uses a 2-column grid. Consistency spans full width. Weight, calories, macros, and water tile 2 by 2, with gap 4 growing to 6 at large. Settings hub on large shows a 2 or 3 column tile grid with active state. The drilldown on wide shows a horizontal tab row for quick switching without losing context. Login on large shows a 72 icon and the 440 form.
 
-One-hand dock. On phones a fixed row sits above the tab bar at `insets.bottom` plus 64 plus 10. The row uses left and right 12, flex row gap 8, and four squares flex 1 min 56 tall for Breakfast, Lunch, Dinner, and Snack with each 52 square. It adds a 56 square primary water quick add at the end. Hit targets are 48 minimum. Thumb arc stays centered. Labels `BRKF` and similar use 10 mono wide.
+One-hand dock. On phones a fixed row sits above the tab bar at `insets.bottom` plus 64 plus 10. The row uses left and right 12, flex row gap 8, and four squares flex 1 min 56 tall for Breakfast, Lunch, Dinner, and Snack with each 52 square. It adds a 56 square primary water quick add at the end. Hit targets are 48 minimum. Thumb arc stays centered. Labels use the full meal name and stay on one line.
 
 **The gutter consistency rule.** Settings defines the gutter with `12px` `spacing.md` on `PageContainer` `default` `720`. Every main surface mirrors that `12px` inset. `add-food`, `log-meal`, `manual-entry`, `meal-builder`, `scan`, and `stats` all use `p-3` and `12px`, never `narrow` `420` waste on `500px` tablets. Today is the one exception that spends the entire space. `PageContainer` `default` `720` with `p-2` `8px` on small phones lets meal cards stretch `366` to `374` and read larger. Wide keeps `px-6`. No page may reintroduce a centered `420` column on medium.
 
@@ -247,7 +248,7 @@ Sharp and square. All radii are `0`. Cards, buttons, inputs, tabs, pills, bars, 
 ### Buttons
 
 - **Shape.** Shape is square `0` with `1.5px` rule. Padding is `12 16` at md and `10 12` at sm. Radius stays `0`.
-- **Primary.** Ink fill is `#9a3412` on light with white mono label, and invert `#7aa2f7` on dark with `#1a1b26` label. Hover goes to `#7c2d12` on light and `#ffffff` on dark. Active uses `scale 0.98`.
+- **Primary.** Ink fill is `#0b57d0` on light with white mono label, and `#90b4ff` on dark with `#1a1b26` label. Hover and pressed depth use the strong fill `#0044cc` on light and `#7dcfff` on dark. Active uses `scale 0.98`.
 - **Ghost.** Ghost uses surface fill with `1.5px` ink rule and ink label.
 - **Icon.** Icons use Ionicons at 18 to 22 with square stroke, not round.
 
@@ -261,6 +262,7 @@ Sharp and square. All radii are `0`. Cards, buttons, inputs, tabs, pills, bars, 
 - **Corner style.** Corners are `0` everywhere.
 - **Background.** Background is `surface` sheet with `1.5px` ink rule and no shadow.
 - **Internal padding.** Padding is `12` tight and `16` comfortable. Ledger header band uses `surfaceAlt` with 1.5px below rule.
+- **Nesting.** Sections nest one card level. Inside a card, use divider rules and flat rows, not bordered boxes inside bordered boxes.
 
 ### Inputs and fields
 
@@ -304,7 +306,7 @@ Search sits next to scan on the right. `FabCluster` puts search and scan on the 
 
 ### Bottom one-hand dock
 
-Four flex squares at 56 tall use `1.5px` ink rule and surface fill. Icons are 18 mono black. Labels use 9 mono `BRKF LUNCH DINR SNCK` uppercase 0.06 tracking. The row adds a primary water square 56 with ink invert. Gap is 8 with thumb arc centered and pointerEvents box-none.
+Four flex squares at 56 tall use `1.5px` ink rule and surface fill. Icons are 18 mono black. Labels use the full meal name in mono uppercase 0.06 tracking. The row adds a primary water square 56 with ink invert. Gap is 8 with thumb arc centered and pointerEvents box-none.
 
 ### Segmented control
 
@@ -331,5 +333,5 @@ Square minus and plus at 36 or 48 use `1.5px` ink rule and surface fill. Central
 - Shadow anything. Use no `soft-2`, no `0 8 24`, and no blur.
 - Tint header weight with teal scatter. Ink is the header weight. Color stays only for data where needed.
 - Hide focus. The `1.5px` square outline at `1px` offset is not optional.
-- Rely on color for meal identity. Labels `BRKF` and similar carry the ledger, not hue.
+- Rely on color for meal identity. Meal name labels carry the ledger, not hue.
 - Trap content behind the dock. Scroll reserves `pb-40` on phones.

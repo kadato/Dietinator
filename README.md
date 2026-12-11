@@ -14,9 +14,9 @@ Dietinator is a local-first calorie tracker. Diary entries live in SQLite on you
 
 <div align="center">
 
-[![Live Demo - Try in browser](https://img.shields.io/badge/Live%20Demo-Try%20in%20browser-2dd4bf?style=for-the-badge)](https://dietinator.pages.dev/?demo=1)
+[![Live Demo - Try in browser](https://img.shields.io/badge/Live%20Demo-Try%20in%20browser-0b57d0?style=for-the-badge)](https://dietinator.pages.dev/?demo=1)
 
-No install, no account. Tap **Explore the demo** on the login screen.
+No install, no account. Tap **Try the demo** on the login screen.
 
 </div>
 
@@ -26,7 +26,7 @@ No install, no account. Tap **Explore the demo** on the login screen.
 
 <div align="center">
 
-[![Download Dietinator for Android](https://img.shields.io/badge/Download-Dietinator%20Android%20APK-0d9488?style=for-the-badge&logo=android&logoColor=white)](https://github.com/kadato/Dietinator/releases/latest/download/Dietinator-Android.apk)
+[![Download Dietinator for Android](https://img.shields.io/badge/Download-Dietinator%20Android%20APK-0b57d0?style=for-the-badge&logo=android&logoColor=white)](https://github.com/kadato/Dietinator/releases/latest/download/Dietinator-Android.apk)
 
 </div>
 
@@ -89,15 +89,15 @@ Every `v*` tag builds a signed APK via `.github/workflows/release.yml`. On first
 
 ## Features
 
-- **Local-first diary.** The app writes to `diary_entries` in `expo-sqlite` with WAL. The diary works fully offline. The food cache keeps past searches.
+- **Local-first diary.** Entries stay on your device and work fully offline. Past searches stay saved on the device.
 - **Dashboard.** The dashboard shows a calorie ring, macro bars, and meal sections. It supports water and weight quick-add, copy of the previous day, and pull to refresh from YAZIO when you are online.
 - **Food search.** The search debounces YAZIO lookups. It shows category icons, favorites, and recents. It remembers serving sizes and amounts. Steppers support hold repeat. You see live budget impact before you save.
-- **Meals.** The builder stores reusable combos with auto nutrition math. Quick Add stores direct kcal and macros. Each meal has a budget and inline entry edit.
+- **Meals.** The builder stores meals you reuse, with totals worked out. Quick add stores direct calories and macros. Each meal has a budget, and you can edit its entries in place.
 - **Barcode.** The camera scans EAN and UPC on device with cache lookup. The scan is limited on web.
 - **Weight and water.** You log water with presets. You track weight with BMI and trend charts.
 - **Micronutrients.** The dashboard and food detail show fiber, sugar, saturated fat, sodium, potassium, calcium, and iron.
-- **AI assistant.** Turn it on in Settings. It supports OpenAI, OpenRouter, OpenCode, Ollama, and any OpenAI-compatible endpoint. It streams answers. It runs tools against your local SQLite. It asks before destructive writes. It keeps history in SQLite. Read [Dietinator architecture](ARCHITECTURE.md) for the MCP endpoint at `/mcp`.
-- **Backup and export.** Export JSON or CSV. Back up and restore the full SQLite file. You start every export and restore.
+- **AI assistant.** Turn it on in Settings. It supports OpenAI, OpenRouter, OpenCode, Ollama, and any OpenAI-compatible endpoint. It streams answers. It runs tools against your diary. It asks before destructive writes. Chat history stays on this device. Read [Dietinator architecture](ARCHITECTURE.md) for the MCP endpoint at `/mcp`.
+- **Backup and export.** Export JSON or CSV. Back up and restore everything in one file. You start every export and restore.
 - **Demo mode.** `/?demo=1` loads sample data. You need no account. Themes follow the system, or you pick light or dark manually.
 
 ## Tech stack

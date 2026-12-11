@@ -42,9 +42,9 @@ The diary never waits for the network. Every log writes locally first. Sync queu
 
 ## Brand commitments
 
-Name Dietinator. Current identity is Teal Precision with primary `#115e59` light and `#2dd4bf` dark, surfaces `#ffffff` and `#e8eaee` light and `#1a1a1e` and `#26262c` dark, backgrounds `#f4f5f7` and `#121215`, danger and warning tokens, and meal accents with breakfast teal, lunch orange, dinner pink, and snack yellow with tints cleared to 4.5 to 1 for labels on chips. Type is Plus Jakarta Sans for UI and JetBrains Mono tabular for numbers, with Geist as secondary fallback. Tone today is quiet, precise, and system-like. The system may evolve warmer and bolder when a warmer story strengthens the product, while contrast and legibility invariants stay.
+Name Dietinator. Current identity is the field terminal. Primary is `#0b57d0` in light mode and `#90b4ff` in dark mode. Paper is `#f1f5f9` with ink `#0f172a` in light mode, and `#1a1b26` with `#c0caf5` in dark mode. Every corner is square and every sheet carries a 1.5px ink rule. Meal and macro colors clear 4.5 to 1 as text on their own tinted wells. Type is Departure Mono everywhere, with tabular numbers. Tone is quiet, precise and fast.
 
-Evidence paths: `src/theme.ts`, `global.css`, `tailwind.config.js`, `app.json` adaptive icon `#0d9488`, `assets/icon.png`, screenshots in `docs/screenshots`.
+Evidence paths: `src/theme/tokens.ts`, `src/theme/themes.ts`, `global.css`, `tailwind.config.js`, `app.json` adaptive icon `#1a1b26`, `assets/icon.png`, screenshots in `docs/screenshots`.
 
 ## Evidence on hand
 
