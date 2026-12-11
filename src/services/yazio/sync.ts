@@ -238,9 +238,11 @@ async function fetchDailyData(date: string): Promise<{
 
   try {
     const unitEnergy = await getYazioEnergyUnit()
-    const summary = await yazio.user.getDailySummary({
-      date: toYazioApiDate(date),
-    })
+    const summary = await withRetry(() =>
+      yazio.user.getDailySummary({
+        date: toYazioApiDate(date),
+      }),
+    )
     const meals = summary.meals
     return {
       mealGoals: {
@@ -446,16 +448,26 @@ export async function importDiaryFromYazio(
   const yazio = await ensureYazioClient()
   if (!yazio) return empty
 
-  const dailyPromise = fetchDailyData(date)
   let mealGoals: MealGoals = {}
+  let dailyPromise: ReturnType<typeof fetchDailyData> | null = null
 
   try {
-    const [daily, consumed, existingIds, deletedIds, unitEnergy] = await Promise.all([
-      dailyPromise,
-      yazio.user.getConsumedItems({ date: toYazioApiDate(date) }),
+    // Warm auth and the profile first, on their own. On a cold start the
+    // stored token is usually expired, and the yazio client re-authenticates
+    // on every call without sharing one refresh: firing the profile, the
+    // daily summary and the consumed items together races several token
+    // requests, and one loser fails the whole import. Awaiting the profile
+    // (already single-flight, and warmed at boot) leaves one caller to
+    // refresh the token; the rest reuse it.
+    const [existingIds, deletedIds, unitEnergy] = await Promise.all([
       diaryDb.getYazioItemIdsForDate(date),
       diaryDb.getDeletedYazioItemIds(),
       getYazioEnergyUnit(),
+    ])
+    dailyPromise = fetchDailyData(date)
+    const [daily, consumed] = await Promise.all([
+      dailyPromise,
+      withRetry(() => yazio.user.getConsumedItems({ date: toYazioApiDate(date) })),
     ])
     mealGoals = daily.mealGoals
     const summary = daily.summary
@@ -549,7 +561,9 @@ export async function importDiaryFromYazio(
     }
     return result
   } catch (err) {
-    const daily = await dailyPromise.catch(() => ({ mealGoals: {}, summary: null }))
+    const daily = dailyPromise
+      ? await dailyPromise.catch(() => ({ mealGoals: {}, summary: null }))
+      : { mealGoals: {}, summary: null }
     mealGoals = daily.mealGoals
     const message = err instanceof Error ? err.message : "Could not reach YAZIO."
     const result: DiaryImportResult = { ...empty, mealGoals, error: message }
@@ -587,7 +601,7 @@ async function fetchGoalsPatchFromYazio(date: string): Promise<Partial<AppSettin
 
   try {
     const [goals, profile, unitEnergy] = await Promise.all([
-      yazio.user.getGoals({ date: toYazioApiDate(date) }),
+      withRetry(() => yazio.user.getGoals({ date: toYazioApiDate(date) })),
       getYazioProfile(),
       getYazioEnergyUnit(),
     ])

@@ -45,7 +45,7 @@ export async function getYazioProfile(): Promise<YazioProfileSlice | null> {
     const yazio = await ensureYazioClient()
     if (!yazio) return null
     try {
-      const profile = await yazio.user.get()
+      const profile = await withRetry(() => yazio.user.get())
       cachedProfile = {
         unit_energy: profile.unit_energy ?? "kcal",
         food_database_country: profile.food_database_country || profile.country || "DE",

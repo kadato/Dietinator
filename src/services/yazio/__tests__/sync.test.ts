@@ -10,7 +10,7 @@ import * as foodCacheDb from "@/db/food-cache"
 import * as waterDb from "@/db/water"
 import { getDatabase } from "@/db/database"
 import { getSettings } from "@/db/settings"
-import { ensureYazioClient } from "../client"
+import { ensureYazioClient, getYazioEnergyUnit } from "../client"
 import { getFoodRemote } from "../foods"
 
 const mockWithTransaction = jest.fn(async (fn: () => Promise<void>) => fn())
@@ -58,11 +58,22 @@ jest.mock("../foods", () => ({
 
 jest.mock("@/utils/retry", () => {
   const actual = jest.requireActual("@/utils/retry")
-  return { ...actual, withRetry: jest.fn((fn: () => Promise<unknown>) => fn()) }
+  // Retry once, with no backoff delay, so transient-failure tests stay fast.
+  // The real policy (attempts, delays, retriable statuses) is covered in
+  // src/utils/__tests__/retry.test.ts.
+  const withRetry = jest.fn(async (fn: () => Promise<unknown>) => {
+    try {
+      return await fn()
+    } catch {
+      return fn()
+    }
+  })
+  return { ...actual, withRetry }
 })
 
 const mockSettings = getSettings as jest.Mock
 const mockEnsure = ensureYazioClient as jest.Mock
+const mockEnergyUnit = getYazioEnergyUnit as jest.Mock
 const mockFood = getFoodRemote as jest.Mock
 
 const entry = (overrides = {}) => ({
@@ -245,6 +256,47 @@ describe("importDiaryFromYazio water", () => {
     expect(mockWithTransaction).toHaveBeenCalledTimes(1)
     expect(diaryDb.addDiaryEntry).toHaveBeenCalledTimes(2)
     expect(foodCacheDb.saveFoodToCache).toHaveBeenCalledTimes(1)
+  })
+
+  it("warms the profile before the consumed-items call and retries a transient failure", async () => {
+    jest.clearAllMocks()
+    mockEnergyUnit.mockResolvedValue("kcal")
+    const summary = {
+      meals: {
+        breakfast: { energy_goal: 500 },
+        lunch: { energy_goal: 600 },
+        dinner: { energy_goal: 600 },
+        snack: { energy_goal: 300 },
+      },
+      steps: 0,
+      water_intake: 0,
+      goals: { water: 2500 },
+      user: { current_weight: null },
+    }
+    const getConsumedItems = jest
+      .fn()
+      .mockRejectedValueOnce(new Error("Network request failed"))
+      .mockResolvedValue({
+        products: [],
+        simple_products: [],
+        recipe_portions: [],
+      })
+    mockEnsure.mockResolvedValue({
+      user: {
+        getDailySummary: jest.fn().mockResolvedValue(summary),
+        getConsumedItems,
+      },
+    })
+
+    const res = await importDiaryFromYazio("2026-08-11", { force: true })
+
+    expect(res.error).toBeUndefined()
+    expect(getConsumedItems).toHaveBeenCalledTimes(2)
+    // The profile warm-up (which refreshes an expired token) must finish
+    // before the daily and consumed calls start, so they cannot race it.
+    expect(mockEnergyUnit.mock.invocationCallOrder[0]).toBeLessThan(
+      getConsumedItems.mock.invocationCallOrder[0],
+    )
   })
 })
 
