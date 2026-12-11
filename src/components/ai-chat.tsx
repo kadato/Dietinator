@@ -27,6 +27,41 @@ import { Text } from "@ui/text"
  * separately, so new chat UI goes here, never in a second copy.
  */
 
+const TOOL_LABELS: Record<string, string> = {
+  get_today_summary: "Checked today",
+  get_diary: "Read diary",
+  get_diary_stats: "Read diary stats",
+  get_water: "Read water",
+  get_weight: "Read weight",
+  get_meals: "Read meals",
+  get_favorite_foods: "Read favorites",
+  get_goals: "Read goals",
+  get_settings: "Read settings",
+  get_health_summary: "Read health summary",
+  search_foods: "Searched foods",
+  log_food: "Logged food",
+  log_water: "Logged water",
+  log_weight: "Logged weight",
+  log_meal: "Logged meal",
+  save_meal: "Saved meal",
+  update_food_entry: "Updated entry",
+  delete_food_entry: "Deleted entry",
+  delete_water: "Deleted water",
+  delete_weight: "Deleted weight",
+  delete_meal: "Deleted meal",
+  toggle_favorite: "Updated favorite",
+  set_goals: "Updated goals",
+  set_units: "Updated units",
+  set_profile: "Updated profile",
+}
+
+function toolLabel(name: string): string {
+  const known = TOOL_LABELS[name]
+  if (known) return known
+  const words = name.replaceAll("_", " ")
+  return words.charAt(0).toUpperCase() + words.slice(1)
+}
+
 export function ChatToolChips({ toolCalls }: { toolCalls: AiChatMessage["tool_calls"] }) {
   const { colors } = useTheme()
   if (!toolCalls?.length) return null
@@ -49,7 +84,7 @@ export function ChatToolChips({ toolCalls }: { toolCalls: AiChatMessage["tool_ca
             className="font-mono uppercase tracking-widest"
             style={{ color: colors.text, fontFamily: fonts.mono, letterSpacing: 0.06 }}
           >
-            {call.name}
+            {toolLabel(call.name)}
           </Text>
         </Box>
       ))}
