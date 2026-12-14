@@ -959,7 +959,7 @@ export default function TodayScreen() {
       }}
     >
       <Box
-        className={`flex-row items-center justify-between gap-2 ${narrow ? "px-3 py-2.5" : "px-4 py-3"}`}
+        className={`flex-row items-center justify-end gap-2 ${narrow ? "px-3 py-2.5" : "px-4 py-3"}`}
         style={{
           backgroundColor: `${colors.primary}14`,
           borderBottomWidth: borders.width,
@@ -967,21 +967,6 @@ export default function TodayScreen() {
           minHeight: narrow ? 46 : 52,
         }}
       >
-        <Text
-          size="sm"
-          bold
-          numberOfLines={1}
-          className="shrink-0"
-          maxFontSizeMultiplier={1.8}
-          style={{
-            fontFamily: fonts.mono,
-            fontSize: narrow ? 12 : undefined,
-            letterSpacing: narrow ? 0.04 : 0.08,
-            color: colors.primary,
-          }}
-        >
-          Calories today
-        </Text>
         <Text
           size="sm"
           bold
