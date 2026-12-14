@@ -39,6 +39,18 @@ export default function Root({ children }: PropsWithChildren) {
           }}
         />
         {/*
+          Capture `beforeinstallprompt` before the JS bundle loads, so an
+          event fired at page load is not lost before React mounts.
+          src/utils/web-install.ts adopts the stored event, clears it after
+          use, and hides the custom install row until a mechanism exists.
+        */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html:
+              "try{window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();try{window.__dietinatorDeferredInstallPrompt=e}catch(_){}})}catch(e){}",
+          }}
+        />
+        {/*
           Departure Mono is loaded at runtime via src/utils/web-fonts.web.ts
           using the CSS Font Loading API with the Metro-hashed asset URL.
           Do not hardcode /assets/fonts/...otf here. The export writes the

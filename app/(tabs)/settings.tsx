@@ -49,6 +49,7 @@ import {
 import { fetchAvailableModels, testProviderConnection } from "@/services/ai/openai-client"
 import type { AiProviderId, AiProviderSettings, AppSettings } from "@/types"
 import { PageContainer } from "@/components/PageContainer"
+import { InstallAppSection } from "@/components/InstallAppSection"
 import { SettingsSection } from "@/components/SettingsSection"
 import { NumberStepper } from "@/components/NumberStepper"
 import { FoodDatabaseCountryPicker } from "@/components/FoodDatabaseCountryPicker"
@@ -1865,6 +1866,8 @@ const DeviceSettings = memo(function DeviceSettings({
           }
         />
       </SettingsSection>
+
+      <InstallAppSection />
 
       <SettingsSection title="Updates">
         <SettingsRow

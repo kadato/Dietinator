@@ -21,6 +21,7 @@ import { useBundledTerminalFont } from "@/utils/web-fonts"
 import { GestureHandlerRootView } from "react-native-gesture-handler"
 import { SafeAreaProvider } from "react-native-safe-area-context"
 import { hideWebShell, registerWebServiceWorker } from "@/utils/web-shell"
+import { initWebInstall } from "@/utils/web-install"
 import { fonts, type ColorPalette } from "@/theme"
 import { GluestackUIProvider } from "@ui/gluestack-ui-provider"
 import { applyFontPatch } from "@/utils/font-patch"
@@ -217,6 +218,9 @@ export default function RootLayout() {
     // Register the service worker for offline support and instant repeat loads.
     // RootNavigator calls hideWebShell() once `ready` becomes true.
     registerWebServiceWorker()
+    // Capture `beforeinstallprompt` from app start, not only when the
+    // Settings install row mounts. The event is single-use per firing.
+    initWebInstall()
     const t = setTimeout(() => {
       hideSplashOnce()
       hideWebShell()
