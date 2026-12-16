@@ -42,6 +42,25 @@ export async function getCalorieHistory(fromDateKey: string): Promise<DailyKcal[
 
 export type DailyMacros = { date: string; protein: number; carbs: number; fat: number }
 
+/**
+ * Dates from `fromDateKey` through today that hold at least one positive
+ * calorie entry. Streak math only needs the set of logged days, not a year
+ * of summed totals.
+ */
+export async function getLoggedDates(fromDateKey: string): Promise<string[]> {
+  const db = await getDatabase()
+  const rows = await db.getAllAsync<{ date: string }>(
+    `SELECT date
+     FROM diary_entries
+     WHERE date >= ? AND date <= ?
+     GROUP BY date
+     HAVING SUM(kcal) > 0
+     ORDER BY date ASC`,
+    [fromDateKey, toDateKey()],
+  )
+  return rows.map((row) => row.date)
+}
+
 export type DailyWater = { date: string; ml: number }
 
 /** Per-day water totals from the water log, oldest first, from `fromDateKey` on. */

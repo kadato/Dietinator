@@ -33,12 +33,16 @@ export function computeAdherence(history: DailyTotal[], goal: number): Adherence
 }
 
 /**
- * Consecutive days with a logged entry, counted backwards from today. A day
- * without any entry breaks the streak; an unlogged today still counts the run
- * that ends yesterday (the streak is not dead until today is over).
+ * Consecutive days with a logged entry, counted backwards from today, given
+ * the dates that already have intake. A day without any entry breaks the
+ * streak; an unlogged today still counts the run that ends yesterday (the
+ * streak is not dead until today is over).
  */
-export function computeLogStreak(history: DailyTotal[], todayKey: string = toDateKey()): number {
-  const logged = new Set(history.filter((day) => day.kcal > 0).map((day) => day.date))
+export function computeLogStreakFromDates(
+  loggedDates: Iterable<string>,
+  todayKey: string = toDateKey(),
+): number {
+  const logged = new Set(loggedDates)
   if (logged.size === 0) return 0
 
   let cursor = logged.has(todayKey) ? todayKey : shiftDateKey(todayKey, -1)
@@ -48,4 +52,16 @@ export function computeLogStreak(history: DailyTotal[], todayKey: string = toDat
     cursor = shiftDateKey(cursor, -1)
   }
   return streak
+}
+
+/**
+ * Consecutive days with a logged entry, counted backwards from today. A day
+ * without any entry breaks the streak; an unlogged today still counts the run
+ * that ends yesterday (the streak is not dead until today is over).
+ */
+export function computeLogStreak(history: DailyTotal[], todayKey: string = toDateKey()): number {
+  return computeLogStreakFromDates(
+    history.filter((day) => day.kcal > 0).map((day) => day.date),
+    todayKey,
+  )
 }

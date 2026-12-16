@@ -1,4 +1,4 @@
-import { computeAdherence, computeLogStreak } from "../adherence"
+import { computeAdherence, computeLogStreak, computeLogStreakFromDates } from "../adherence"
 
 describe("computeAdherence", () => {
   const history = [
@@ -55,5 +55,24 @@ describe("computeLogStreak", () => {
   it("returns 0 without any logged days", () => {
     expect(computeLogStreak([], "2026-08-11")).toBe(0)
     expect(computeLogStreak(history, "2026-08-01")).toBe(0)
+  })
+})
+
+describe("computeLogStreakFromDates", () => {
+  it("counts consecutive logged dates ending today", () => {
+    expect(
+      computeLogStreakFromDates(["2026-08-09", "2026-08-10", "2026-08-11"], "2026-08-11"),
+    ).toBe(3)
+  })
+
+  it("keeps yesterday's run when today is not logged yet", () => {
+    expect(computeLogStreakFromDates(["2026-08-09", "2026-08-10"], "2026-08-11")).toBe(2)
+  })
+
+  it("breaks on a gap and returns 0 with no dates", () => {
+    expect(
+      computeLogStreakFromDates(["2026-08-08", "2026-08-10", "2026-08-11"], "2026-08-11"),
+    ).toBe(2)
+    expect(computeLogStreakFromDates([], "2026-08-11")).toBe(0)
   })
 })

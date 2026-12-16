@@ -1,6 +1,11 @@
 import { getDatabase } from "@/db/database"
 import { toDateKey } from "@/utils/date"
-import { getCalorieHistory, getDailyNutritionHistory, getWaterHistory } from "../stats"
+import {
+  getCalorieHistory,
+  getDailyNutritionHistory,
+  getLoggedDates,
+  getWaterHistory,
+} from "../stats"
 
 jest.mock("@/db/database", () => ({
   getDatabase: jest.fn(),
@@ -68,6 +73,30 @@ describe("getCalorieHistory", () => {
   })
 })
 
+describe("getLoggedDates", () => {
+  beforeEach(() => {
+    jest.clearAllMocks()
+  })
+
+  it("returns distinct logged dates with positive intake up to today", async () => {
+    const db = createMockDb()
+    db.getAllAsync.mockResolvedValue([{ date: "2026-08-09" }, { date: "2026-08-11" }])
+    const dates = await getLoggedDates("2026-08-01")
+
+    const [sql, params] = db.getAllAsync.mock.calls[0]
+    expect(sql).toContain("GROUP BY date")
+    expect(sql).toContain("HAVING SUM(kcal) > 0")
+    expect(sql).toContain("ORDER BY date ASC")
+    expect(params).toEqual(["2026-08-01", toDateKey()])
+    expect(dates).toEqual(["2026-08-09", "2026-08-11"])
+  })
+
+  it("returns an empty list when nothing was logged", async () => {
+    createMockDb()
+    expect(await getLoggedDates("2026-08-01")).toEqual([])
+  })
+})
+
 describe("future-dated planning", () => {
   // A row dated after today is a planned meal, not a logged one. History reads
   // stop at today, so a plan never counts as intake, streak, or a logged day.
@@ -75,6 +104,7 @@ describe("future-dated planning", () => {
   it.each([
     ["getDailyNutritionHistory", getDailyNutritionHistory],
     ["getCalorieHistory", getCalorieHistory],
+    ["getLoggedDates", getLoggedDates],
     ["getWaterHistory", getWaterHistory],
   ])("%s caps history at today", async (_name, readHistory) => {
     const db = createMockDb()
