@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react"
 import {
+  ActivityIndicator,
+  AppState,
   Keyboard,
   Modal,
   Platform,
@@ -8,11 +10,12 @@ import {
   ScrollView,
   StyleSheet,
   View,
+  useWindowDimensions,
 } from "react-native"
-import { useFocusEffect, useRouter } from "expo-router"
-import { useSafeAreaInsets } from "react-native-safe-area-context"
-import { Feather, MaterialCommunityIcons } from "@expo/vector-icons"
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router"
+import { Feather } from "@expo/vector-icons"
 import { CalorieRing } from "@/components/CalorieRing"
+import { StreakKey } from "@/components/StreakKey"
 import { MacroBar } from "@/components/MacroBar"
 import { MealSection } from "@/components/MealSection"
 import { OfflineBanner } from "@/components/OfflineBanner"
@@ -24,9 +27,11 @@ import { CopyFromDateModal } from "@/components/CopyFromDateModal"
 import { LogWeightModal } from "@/components/LogWeightModal"
 import { LogWaterModal } from "@/components/LogWaterModal"
 import { MealSlotModal } from "@/components/MealSlotModal"
+import { Plate } from "@/components/Plate"
 import { Fab } from "@/components/Fab"
 import { FabCluster } from "@/components/FabCluster"
 import { useApp, useYazioAvailability } from "@/context/AppContext"
+import { useNetwork } from "@/context/NetworkContext"
 import { seedDemoSession } from "@/services/demo"
 import { logoutYazio } from "@/services/yazio/client"
 import {
@@ -49,8 +54,8 @@ import {
 import { countUnsyncedEntries } from "@/db/diary"
 import { getLatestWeightEntry, getRecentWeightEntries } from "@/db/weight"
 import { addWaterEntry, deleteWaterEntry, getWaterTotalForDate } from "@/db/water"
-import { getCalorieHistory } from "@/db/stats"
-import { computeLogStreak } from "@/utils/adherence"
+import { getLoggedDates } from "@/db/stats"
+import { computeLogStreakFromDates } from "@/utils/adherence"
 import { confirmAction } from "@/utils/confirm"
 import {
   shiftDateKey,
@@ -65,19 +70,26 @@ import { formatNumber, formatThousands } from "@/utils/format"
 import { MEAL_TYPES } from "@/utils/meals"
 import { useLayout } from "@/hooks/useLayout"
 import { useTheme } from "@/hooks/useTheme"
-import { spacing, layout, fonts, borders, radii } from "@/theme"
+import { spacing, layout, fonts, borders, radii, voltOf, onVoltOf } from "@/theme"
 import { Box } from "@ui/box"
 import { Text } from "@ui/text"
 import { Card } from "@ui/card"
 
+// Delays between quiet automatic retries after a failed YAZIO import. A cold
+// start on the phone often loses the first round-trip while the network stack
+// wakes; later retries cover a hung YAZIO endpoint or a slow reconnect.
+const IMPORT_RETRY_DELAYS_MS = [5000, 15000, 30000]
+
 export default function TodayScreen() {
   const router = useRouter()
+  const { todayAction } = useLocalSearchParams<{ todayAction?: string }>()
   const { settings, authenticated, isDemo, refreshSettings, refreshAuth } = useApp()
   const { yazioAvailable, setYazioAvailable } = useYazioAvailability()
+  const { isOnline } = useNetwork()
   const { showError, showWarning, showUndo, showSuccess } = useToast()
   const { colors } = useTheme()
-  const { isWide, isLarge, width } = useLayout()
-  const insets = useSafeAreaInsets()
+  const { isWide, isLarge, isXl, width } = useLayout()
+  const { height: windowHeight } = useWindowDimensions()
   // Phone metrics below the medium breakpoint, and sidebar metrics on wide
   // displays. On wide screens, the date chrome and hydration row sit inside
   // a ~380px sidebar, so they require compact sizing to avoid overflowing.
@@ -89,7 +101,7 @@ export default function TodayScreen() {
   const [dateKey, setDateKey] = useState(toDateKey())
   const [entries, setEntries] = useState<DiaryEntry[]>([])
   const [refreshing, setRefreshing] = useState(false)
-  const [importing, setImporting] = useState(false)
+  const [showImportProgress, setShowImportProgress] = useState(false)
   const [mealGoals, setMealGoals] = useState<MealGoals>({})
   const [summary, setSummary] = useState<YazioDailySummary | null>(null)
   const [pickerOpen, setPickerOpen] = useState(false)
@@ -117,10 +129,17 @@ export default function TodayScreen() {
   // The timer fires after load() returns, so it goes through this ref
   // instead of closing over load itself.
   const importRetryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const importProgressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const syncingQueueRef = useRef(false)
   const loadRef = useRef<
-    | ((options?: { quiet?: boolean; force?: boolean; autoRetried?: boolean }) => Promise<void>)
-    | null
+    ((options?: { quiet?: boolean; force?: boolean; attempt?: number }) => Promise<void>) | null
   >(null)
+  const focusedRef = useRef(false)
+  const importFailedRef = useRef(false)
+  const isOnlineRef = useRef(isOnline)
+  const previousOnlineRef = useRef(isOnline)
+  const yazioAvailableRef = useRef(yazioAvailable)
+  const dateKeyRef = useRef(dateKey)
   // If the app is left open overnight, keep following "today" as long as the
   // user was looking at today. A deliberately picked past day stays put.
   const lastKnownTodayRef = useRef(toDateKey())
@@ -156,14 +175,51 @@ export default function TodayScreen() {
     }
   }, [])
 
+  const handleSyncQueue = useCallback(
+    async (options?: { silent?: boolean }) => {
+      if (syncingQueueRef.current) return
+      syncingQueueRef.current = true
+      setSyncingQueue(true)
+      const silent = options?.silent === true
+      try {
+        const synced = await syncPendingEntries()
+        const remaining = await countUnsyncedEntries()
+        setPendingSync(remaining)
+        if (silent) return
+        if (synced > 0) {
+          showSuccess(synced === 1 ? "Synced 1 entry." : `Synced ${synced} entries.`, "Sync")
+        } else if (remaining > 0) {
+          showWarning("Still waiting. Check your connection and try again.", "Sync")
+        } else {
+          showSuccess("Everything is synced.", "Sync")
+        }
+      } catch (error) {
+        if (!silent) showError(error, "Could not sync entries.")
+      } finally {
+        syncingQueueRef.current = false
+        setSyncingQueue(false)
+      }
+    },
+    [showError, showSuccess, showWarning],
+  )
+
   const load = useCallback(
-    async (options?: { quiet?: boolean; force?: boolean; autoRetried?: boolean }) => {
+    async (options?: { quiet?: boolean; force?: boolean; attempt?: number }) => {
       const token = ++loadTokenRef.current
       const isCurrent = () => loadTokenRef.current === token
+      const attempt = options?.attempt ?? 0
       if (importRetryTimerRef.current) {
         clearTimeout(importRetryTimerRef.current)
         importRetryTimerRef.current = null
       }
+      if (importProgressTimerRef.current) {
+        clearTimeout(importProgressTimerRef.current)
+        importProgressTimerRef.current = null
+      }
+      // A new load always owns the progress indicator. Quiet loads stay dark
+      // until the round-trip crosses the 400ms threshold below, so a pending
+      // spinner from a superseded manual refresh cannot stick around.
+      setShowImportProgress(!options?.quiet)
       // 1. Local first. The diary renders from SQLite before any network is
       //  touched. Stale nutrient values are refined in the background below.
       let list: DiaryEntry[]
@@ -184,31 +240,35 @@ export default function TodayScreen() {
         setPendingSync(pending)
         // The streak depends only on which days up to today hold entries.
         // Cache per day plus today's entry count so tab focus never re-scans
-        // a year of calorie history just to repaint one number.
+        // a year of history just to repaint one number.
         const today = toDateKey()
         const cached = streakCacheRef.current
         const todayCount = dateKey === today ? list.length : undefined
         if (
+          dateKey !== today ||
           !cached ||
           cached.day !== today ||
           (todayCount !== undefined && todayCount !== cached.count)
         ) {
-          const calHistory = await getCalorieHistory(shiftDateKey(today, -365))
+          const loggedDates = await getLoggedDates(shiftDateKey(today, -365))
           if (!isCurrent()) return
-          setStreak(computeLogStreak(calHistory, today))
+          setStreak(computeLogStreakFromDates(loggedDates, today))
           streakCacheRef.current = { day: today, count: todayCount ?? -1 }
         }
       } catch (error) {
-        if (isCurrent()) showError(error, "Could not load diary for this day.")
+        if (isCurrent()) {
+          setShowImportProgress(false)
+          showError(error, "Could not load diary for this day.")
+        }
         return
       } finally {
         if (isCurrent()) setIsInitialLoading(false)
       }
 
       // 2. Background. Apply any changes external AI agents made through
-      //  the /mcp endpoint, web only, then refine stale nutrients and
-      //  import. Never blocks the render. Local rows painted first above,
-      //  and a quiet local re-read surfaces agent edits once applied.
+      //  the /mcp endpoint, web only, then import from YAZIO. Never blocks
+      //  the render. Local rows painted first above, and a quiet local
+      //  re-read surfaces agent edits once applied.
       await pullAgentChanges().catch(() => undefined)
       if (!isCurrent()) return
       try {
@@ -218,42 +278,71 @@ export default function TodayScreen() {
         // Local re-read is best-effort; the next focus reloads anyway.
       }
       if (!authenticated) {
-        if (isCurrent()) setImporting(false)
+        if (isCurrent()) setShowImportProgress(false)
         return
       }
       if (!isCurrent()) return
-      setImporting(true)
+      if (options?.quiet) {
+        // Background imports stay quiet on fast connections. Show progress
+        // only if the round-trip takes long enough to notice.
+        importProgressTimerRef.current = setTimeout(() => {
+          importProgressTimerRef.current = null
+          if (loadTokenRef.current === token) setShowImportProgress(true)
+        }, 400)
+      }
       try {
-        const refreshed = await getDiaryEntriesForDate(dateKey)
-        if (!isCurrent()) return
-        setEntries(refreshed)
         const result = await importDiaryFromYazio(dateKey, { force: options?.force })
         if (!isCurrent()) return
-        setMealGoals(result.mealGoals)
-        setSummary(result.summary)
-        // The import may have replaced the YAZIO water row for this date.
-        const updatedWater = await getWaterTotalForDate(dateKey)
+        const failed = Boolean(result.error)
+        const today = toDateKey()
+        const shouldRefreshStreak = !failed && result.imported > 0 && dateKey === today
+        // Read the post-import state once. The import already refreshed this
+        // date (and saved product details), so read SQLite without another
+        // remote enrichment pass. Failed imports skip the remote pass too
+        // while YAZIO is unreachable.
+        const [updatedEntries, updatedWater, loggedDates] = await Promise.all([
+          getDiaryEntriesForDate(dateKey, { remote: false }),
+          getWaterTotalForDate(dateKey),
+          shouldRefreshStreak ? getLoggedDates(shiftDateKey(today, -365)) : Promise.resolve(null),
+        ])
         if (!isCurrent()) return
-        setDayWaterMl(updatedWater)
-        setYazioAvailable(!result.error)
-        // Imports wrote to SQLite. A final local read with no network is the
-        // source of truth and also covers entries added while importing.
-        if (result.imported > 0 || result.failed > 0 || result.error) {
-          const updated = await getDiaryEntriesForDate(dateKey, { remote: false })
-          if (isCurrent()) setEntries(updated)
+        // Apply every post-import result in one batch so the diary repaints
+        // once and keeps the last known goals/summary when the import failed.
+        if (!failed) {
+          setMealGoals(result.mealGoals)
+          setSummary(result.summary)
         }
-        if (result.error && !options?.autoRetried && isCurrent()) {
-          // Retry once, quietly, in a few seconds instead of leaving the
-          // offline banner up until the user pulls to refresh. A cold start
-          // on the phone often loses the first YAZIO round-trip while the
-          // network stack wakes. The token check drops the retry when a
-          // newer load (date change, refocus) has already replaced this one.
-          importRetryTimerRef.current = setTimeout(() => {
-            importRetryTimerRef.current = null
-            if (loadTokenRef.current === token) {
-              void loadRef.current?.({ quiet: true, force: true, autoRetried: true })
-            }
-          }, 5000)
+        setEntries(updatedEntries)
+        setDayWaterMl(updatedWater)
+        if (loggedDates) {
+          setStreak(computeLogStreakFromDates(loggedDates, today))
+          streakCacheRef.current = { day: today, count: updatedEntries.length }
+        }
+        if (failed) {
+          importFailedRef.current = true
+          // Keep the first cold-start failure quiet while the device is online
+          // and a retry is queued, so a transient network blip does not flash
+          // the offline banner. Offline or repeated failures show it at once.
+          if (!isOnlineRef.current || attempt > 0 || !options?.quiet) {
+            setYazioAvailable(false)
+          }
+        } else {
+          importFailedRef.current = false
+          setYazioAvailable(true)
+        }
+        if (failed) {
+          // Retry quietly with backoff instead of leaving the banner up until
+          // the user pulls to refresh. The token check drops a pending retry
+          // when a newer load (date change, refocus) replaced this one.
+          const delay = IMPORT_RETRY_DELAYS_MS[attempt]
+          if (delay !== undefined) {
+            importRetryTimerRef.current = setTimeout(() => {
+              importRetryTimerRef.current = null
+              if (loadTokenRef.current === token && focusedRef.current) {
+                void loadRef.current?.({ quiet: true, force: true, attempt: attempt + 1 })
+              }
+            }, delay)
+          }
         }
         if (result.error && !options?.quiet) {
           showWarning(result.error, "YAZIO import")
@@ -266,7 +355,13 @@ export default function TodayScreen() {
       } catch {
         // Import errors are reported inside importDiaryFromYazio; never block the UI here.
       } finally {
-        if (isCurrent()) setImporting(false)
+        if (isCurrent()) {
+          if (importProgressTimerRef.current) {
+            clearTimeout(importProgressTimerRef.current)
+            importProgressTimerRef.current = null
+          }
+          setShowImportProgress(false)
+        }
       }
     },
     [authenticated, dateKey, setYazioAvailable, showError, showWarning],
@@ -276,22 +371,95 @@ export default function TodayScreen() {
     loadRef.current = load
   }, [load])
 
+  useEffect(() => {
+    isOnlineRef.current = isOnline
+  }, [isOnline])
+
+  useEffect(() => {
+    yazioAvailableRef.current = yazioAvailable
+  }, [yazioAvailable])
+
+  useEffect(() => {
+    dateKeyRef.current = dateKey
+  }, [dateKey])
+
   useFocusEffect(
     useCallback(() => {
+      focusedRef.current = true
       const today = toDateKey()
+      const clearRetry = () => {
+        if (importRetryTimerRef.current) {
+          clearTimeout(importRetryTimerRef.current)
+          importRetryTimerRef.current = null
+        }
+      }
       if (dateKey === lastKnownTodayRef.current && today !== lastKnownTodayRef.current) {
         // Follow midnight. The effect re-runs with the new dateKey and loads
         // the new day, so skip the stale load for yesterday.
         lastKnownTodayRef.current = today
         setDateKey(today)
-        return
+        return () => {
+          focusedRef.current = false
+          clearRetry()
+        }
       }
       lastKnownTodayRef.current = today
       startTransition(() => {
-        void load({ quiet: true })
+        const retryFailed = importFailedRef.current || !yazioAvailableRef.current
+        void load({ quiet: true, force: retryFailed })
       })
+      return () => {
+        focusedRef.current = false
+        clearRetry()
+      }
     }, [dateKey, load]),
   )
+
+  // Recover when connectivity returns: flush pending diary rows quietly and
+  // retry a failed import so the offline banner clears on its own, also when
+  // the app comes back to the foreground or the user pulls to refresh.
+  useEffect(() => {
+    const wasOnline = previousOnlineRef.current
+    previousOnlineRef.current = isOnline
+    if (!isOnline || wasOnline) return
+    if (focusedRef.current && (importFailedRef.current || !yazioAvailableRef.current)) {
+      void loadRef.current?.({ quiet: true, force: true })
+    }
+  }, [isOnline])
+
+  // Flush the outbound queue silently whenever connectivity is available and
+  // local rows are still waiting. This covers reconnect, cold start online
+  // after an offline session, and a new failed push without any taps/toasts.
+  useEffect(() => {
+    if (!isOnline || !authenticated || settings.yazio_sync_enabled !== 1 || pendingSync <= 0) {
+      return
+    }
+    // Defer past this effect so the silent sync does not synchronously queue
+    // state updates inside the effect body.
+    const syncTimer = setTimeout(() => {
+      void handleSyncQueue({ silent: true })
+    }, 0)
+    return () => clearTimeout(syncTimer)
+  }, [authenticated, handleSyncQueue, isOnline, pendingSync, settings.yazio_sync_enabled])
+
+  useEffect(() => {
+    let currentState = AppState.currentState
+    const subscription = AppState.addEventListener("change", (nextState) => {
+      const returning = currentState !== "active" && nextState === "active"
+      currentState = nextState
+      if (!returning || !focusedRef.current) return
+      const today = toDateKey()
+      if (dateKeyRef.current === lastKnownTodayRef.current && today !== lastKnownTodayRef.current) {
+        lastKnownTodayRef.current = today
+        setDateKey(today)
+        return
+      }
+      if (importFailedRef.current || !yazioAvailableRef.current) {
+        void loadRef.current?.({ quiet: true, force: true })
+      }
+    })
+    return () => subscription.remove()
+  }, [])
 
   // Background pushes finish after the focus load, so refresh the pending
   // count when the queue changes instead of polling it.
@@ -300,6 +468,7 @@ export default function TodayScreen() {
   useEffect(() => {
     return () => {
       if (importRetryTimerRef.current) clearTimeout(importRetryTimerRef.current)
+      if (importProgressTimerRef.current) clearTimeout(importProgressTimerRef.current)
     }
   }, [])
 
@@ -317,6 +486,20 @@ export default function TodayScreen() {
   }, [])
 
   const [showShortcuts, setShowShortcuts] = useState(false)
+
+  // Rail keys on wide screens land here: the tab bar navigates to Today
+  // with a todayAction param. Open the matching sheet once per param value
+  // (adjusted during render), and clear the param in an effect so a tab
+  // switch or remount does not reopen the sheet.
+  const [handledTodayAction, setHandledTodayAction] = useState(todayAction)
+  if (todayAction && todayAction !== handledTodayAction) {
+    setHandledTodayAction(todayAction)
+    if (todayAction.startsWith("log-food-")) setLogSlotOpen(true)
+    else if (todayAction.startsWith("shortcuts-")) setShowShortcuts(true)
+  }
+  useEffect(() => {
+    if (todayAction) router.setParams({ todayAction: undefined })
+  }, [todayAction, router])
 
   // Desktop affordance: left and right arrows page through diary days, the
   // same contract the chevron buttons offer. Web-only, inert while any modal
@@ -368,27 +551,6 @@ export default function TodayScreen() {
     },
     [dateKey, router],
   )
-
-  const handleSyncQueue = useCallback(async () => {
-    if (syncingQueue) return
-    setSyncingQueue(true)
-    try {
-      const synced = await syncPendingEntries()
-      const remaining = await countUnsyncedEntries()
-      setPendingSync(remaining)
-      if (synced > 0) {
-        showSuccess(synced === 1 ? "Synced 1 entry." : `Synced ${synced} entries.`, "Sync")
-      } else if (remaining > 0) {
-        showWarning("Still waiting. Check your connection and try again.", "Sync")
-      } else {
-        showSuccess("Everything is synced.", "Sync")
-      }
-    } catch (error) {
-      showError(error, "Could not sync entries.")
-    } finally {
-      setSyncingQueue(false)
-    }
-  }, [syncingQueue, showError, showSuccess, showWarning])
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true)
@@ -606,425 +768,429 @@ export default function TodayScreen() {
   const todayKey = toDateKey()
 
   const emptyDiaryCard = (arrow: "arrow-up" | "arrow-down") => (
-    <Box
-      className="mb-3 gap-2 overflow-hidden border px-4 py-3"
-      style={{
-        borderWidth: borders.width,
-        borderColor: colors.primary,
-        backgroundColor: `${colors.primary}10`,
-        borderRadius: radii.none,
-      }}
-    >
-      <Box className="flex-row items-center gap-2">
-        <Feather name={arrow} size={14} color={colors.primary} />
-        <Text
-          size="xs"
-          bold
-          className="flex-1"
-          style={{ fontFamily: fonts.mono, color: colors.text, letterSpacing: 0.04 }}
-        >
-          Log a meal
-        </Text>
-      </Box>
-      <Box className="mt-1 flex-row flex-wrap gap-2">
-        <Pressable
-          onPress={() => setLogSlotOpen(true)}
-          accessibilityRole="button"
-          accessibilityLabel="Log food to start diary"
-          className="flex-row items-center justify-center gap-1.5 px-4 active:opacity-80"
-          style={{
-            backgroundColor: colors.primary,
-            borderWidth: borders.width,
-            borderColor: colors.primary,
-            borderRadius: radii.none,
-            paddingVertical: 8,
-          }}
-        >
-          <Feather name="plus" size={14} color={colors.onPrimary} />
+    <Plate style={{ marginBottom: 12, marginRight: 4 }}>
+      <Box
+        className="gap-2 overflow-hidden border px-4 py-3"
+        style={{
+          borderWidth: borders.width,
+          borderColor: colors.primary,
+          backgroundColor: `${colors.primary}10`,
+          borderRadius: radii.none,
+        }}
+      >
+        <Box className="flex-row items-center gap-2">
+          <Feather name={arrow} size={14} color={colors.primary} />
           <Text
             size="xs"
             bold
+            className="flex-1"
+            style={{ fontFamily: fonts.mono, color: colors.text, letterSpacing: 0.04 }}
+          >
+            Log a meal
+          </Text>
+        </Box>
+        <Box className="mt-1 flex-row flex-wrap gap-2">
+          <Pressable
+            onPress={() => setLogSlotOpen(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Log food to start diary"
+            className="flex-row items-center justify-center gap-1.5 px-4 active:bg-background-100"
             style={{
-              color: colors.onPrimary,
-              fontFamily: fonts.mono,
-              textTransform: "uppercase",
-              letterSpacing: 0.06,
+              backgroundColor: colors.primary,
+              borderWidth: borders.width,
+              borderColor: colors.primary,
+              borderRadius: radii.none,
+              minHeight: 44,
+              paddingVertical: 8,
             }}
           >
-            Log food
-          </Text>
-        </Pressable>
-        <Pressable
-          onPress={() => void handleCopyYesterday()}
-          accessibilityRole="button"
-          accessibilityLabel="Copy yesterday's entries"
-          className="flex-row items-center justify-center gap-1.5 px-4 active:opacity-80"
+            <Feather name="plus" size={14} color={colors.onPrimary} />
+            <Text
+              size="xs"
+              bold
+              style={{
+                color: colors.onPrimary,
+                fontFamily: fonts.mono,
+                textTransform: "uppercase",
+                letterSpacing: 0.06,
+              }}
+            >
+              Log food
+            </Text>
+          </Pressable>
+          <Pressable
+            onPress={() => void handleCopyYesterday()}
+            accessibilityRole="button"
+            accessibilityLabel="Copy yesterday's entries"
+            className="flex-row items-center justify-center gap-1.5 px-4 active:bg-background-100"
+            style={{
+              backgroundColor: colors.surface,
+              borderWidth: borders.width,
+              borderColor: colors.border,
+              borderRadius: radii.none,
+              minHeight: 44,
+              paddingVertical: 8,
+            }}
+          >
+            <Feather name="copy" size={14} color={colors.primary} />
+            <Text
+              size="xs"
+              bold
+              style={{
+                color: colors.text,
+                fontFamily: fonts.mono,
+                textTransform: "uppercase",
+                letterSpacing: 0.06,
+              }}
+            >
+              Copy yesterday
+            </Text>
+          </Pressable>
+        </Box>
+      </Box>
+    </Plate>
+  )
+
+  const prevDayButton = (
+    <Pressable
+      onPress={() => setDateKeyTransition((d) => shiftDateKey(d, -1))}
+      accessibilityRole="button"
+      accessibilityLabel="Previous day"
+    >
+      {({ pressed }) => (
+        <Box
+          className="items-center justify-center"
           style={{
-            backgroundColor: colors.surface,
+            width: 44,
+            height: 52,
             borderWidth: borders.width,
             borderColor: colors.border,
             borderRadius: radii.none,
-            paddingVertical: 8,
+            backgroundColor: pressed ? `${colors.primary}20` : colors.surface,
+            opacity: isPending ? 0.7 : 1,
+            transform: pressed ? [{ translateX: 3 }, { translateY: 3 }] : undefined,
           }}
         >
-          <Feather name="copy" size={14} color={colors.primary} />
+          <Feather name="chevron-left" size={narrow ? 16 : compact ? 18 : 20} color={colors.text} />
+        </Box>
+      )}
+    </Pressable>
+  )
+
+  const dateButton = (
+    <Pressable
+      onPress={() => setPickerOpen(true)}
+      className="min-w-0 flex-1"
+      accessibilityRole="button"
+      accessibilityLabel={`${formatHeaderDate(dateKey)}. Tap to open calendar.`}
+    >
+      {({ pressed }) => (
+        <Box
+          className="w-full flex-row items-center justify-center"
+          style={{
+            height: 52,
+            paddingHorizontal: narrow ? 4 : compact ? 8 : 14,
+            gap: 5,
+            borderWidth: borders.width,
+            borderColor: colors.border,
+            borderRadius: radii.none,
+            backgroundColor: pressed ? colors.primaryStrong : colors.primary,
+            overflow: "hidden",
+            transform: pressed ? [{ translateX: 3 }, { translateY: 3 }] : undefined,
+          }}
+        >
+          {narrow ? null : (
+            <Feather name="calendar" size={compact ? 15 : 18} color={colors.onPrimary} />
+          )}
+          <Text
+            size={compact ? "xs" : "sm"}
+            bold
+            numberOfLines={1}
+            isTruncated={true}
+            className="truncate text-center"
+            style={{
+              color: colors.onPrimary,
+              fontSize: narrow ? 13 : compact ? 13 : 16,
+              flexShrink: 1,
+              textAlign: "center",
+              fontFamily: fonts.mono,
+              textTransform: "uppercase",
+              letterSpacing: narrow ? 0 : 0.04,
+              ...(Platform.OS === "web"
+                ? ({
+                    whiteSpace: "nowrap",
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                  } as never)
+                : {}),
+            }}
+          >
+            {compact ? formatCompactDate(dateKey) : formatHeaderDate(dateKey)}
+          </Text>
+        </Box>
+      )}
+    </Pressable>
+  )
+
+  const nextDayButton = (
+    <Pressable
+      onPress={() => setDateKeyTransition((d) => shiftDateKey(d, 1))}
+      accessibilityRole="button"
+      accessibilityLabel="Next day"
+    >
+      {({ pressed }) => (
+        <Box
+          className="items-center justify-center"
+          style={{
+            width: 44,
+            height: 52,
+            borderWidth: borders.width,
+            borderColor: colors.border,
+            borderRadius: radii.none,
+            backgroundColor: pressed ? `${colors.primary}20` : colors.surface,
+            opacity: isPending ? 0.7 : 1,
+            transform: pressed ? [{ translateX: 3 }, { translateY: 3 }] : undefined,
+          }}
+        >
+          <Feather
+            name="chevron-right"
+            size={narrow ? 16 : compact ? 18 : 20}
+            color={colors.text}
+          />
+        </Box>
+      )}
+    </Pressable>
+  )
+
+  const todayOrStreak =
+    dateKey !== todayKey ? (
+      <Pressable
+        onPress={() => setDateKeyTransition(todayKey)}
+        accessibilityRole="button"
+        accessibilityLabel="Back to today"
+        accessibilityHint="Shows the diary for today"
+      >
+        {({ pressed }) => (
+          <Box
+            className="flex-row items-center justify-center gap-1.5 px-2.5"
+            style={{
+              height: 52,
+              borderWidth: borders.width,
+              borderColor: colors.border,
+              borderRadius: radii.none,
+              backgroundColor: voltOf(colors),
+              transform: pressed ? [{ translateX: 3 }, { translateY: 3 }] : undefined,
+            }}
+          >
+            <Feather name="corner-up-left" size={compact ? 14 : 16} color={onVoltOf(colors)} />
+            <Text
+              size="2xs"
+              bold
+              className="font-mono uppercase tracking-widest"
+              style={{
+                color: onVoltOf(colors),
+                fontFamily: fonts.mono,
+                letterSpacing: 0.06,
+              }}
+            >
+              Today
+            </Text>
+          </Box>
+        )}
+      </Pressable>
+    ) : (
+      <StreakKey streak={streak} compact={compact} narrow={narrow} />
+    )
+
+  // On narrow phones the refresh key drops out of the bar: pull-to-refresh
+  // covers it, and the date label keeps its full width instead of truncating.
+  const refreshButton =
+    authenticated && !isDemo && !narrow ? (
+      <Pressable
+        onPress={() => load({ force: true })}
+        disabled={showImportProgress}
+        accessibilityRole="button"
+        accessibilityLabel="Refresh from YAZIO"
+        accessibilityState={{ busy: showImportProgress }}
+      >
+        {({ pressed }) => (
+          <Box
+            className="items-center justify-center"
+            style={{
+              width: 44,
+              height: 52,
+              borderWidth: borders.width,
+              borderColor: colors.border,
+              borderRadius: radii.none,
+              backgroundColor: pressed ? `${colors.primary}20` : colors.surface,
+              transform: pressed ? [{ translateX: 3 }, { translateY: 3 }] : undefined,
+            }}
+          >
+            {showImportProgress ? (
+              <ActivityIndicator size="small" color={colors.primary} />
+            ) : (
+              <Feather
+                name="download-cloud"
+                size={narrow ? 14 : compact ? 16 : 18}
+                color={colors.primary}
+              />
+            )}
+          </Box>
+        )}
+      </Pressable>
+    ) : null
+
+  const copyButton = (
+    <Pressable
+      onPress={() => setCopyPickerOpen(true)}
+      accessibilityRole="button"
+      accessibilityLabel="Copy from another date"
+    >
+      {({ pressed }) => (
+        <Box
+          className="items-center justify-center"
+          style={{
+            width: 44,
+            height: 52,
+            borderWidth: borders.width,
+            borderColor: colors.border,
+            borderRadius: radii.none,
+            backgroundColor: pressed ? `${colors.primary}20` : colors.surface,
+            transform: pressed ? [{ translateX: 3 }, { translateY: 3 }] : undefined,
+          }}
+        >
+          <Feather name="copy" size={narrow ? 14 : compact ? 16 : 18} color={colors.primary} />
+        </Box>
+      )}
+    </Pressable>
+  )
+
+  // Separated keys on every width: chevrons flank the date, the streak or
+  // back-to-today key sits beside it, and refresh/copy close the row. Each
+  // key carries its own border and plate, with an 8px gap between keys, so
+  // nothing reads as one merged strip and shadows never merge.
+  const dateChrome = (
+    <Box className="mb-3 flex-row gap-2">
+      <Plate>{prevDayButton}</Plate>
+      <Plate style={{ flex: 1, minWidth: 0 }}>{dateButton}</Plate>
+      <Plate>{nextDayButton}</Plate>
+      {todayOrStreak ? <Plate>{todayOrStreak}</Plate> : null}
+      {refreshButton ? <Plate>{refreshButton}</Plate> : null}
+      <Plate>{copyButton}</Plate>
+    </Box>
+  )
+
+  // Short windows shrink the square on wide screens so the summary column
+  // fits the visible height: the cap reserves roughly 834px for the banner,
+  // docked bar, date chrome, macro bars, and hydration cards around it.
+  // Below that the column scrolls internally with the date chrome pinned.
+  const baseSquareSize = isXl ? 256 : isLarge ? 232 : isWide ? 208 : width < 380 ? 176 : 184
+  const summarySquareSize = isWide
+    ? Math.min(baseSquareSize, Math.min(Math.max(windowHeight - 834, 132), 256))
+    : baseSquareSize
+
+  // Summary header is a stat band: solid primary chip, label, then the
+  // consumed/goal count. The 3px primary rule under it carries the band.
+  const summaryCard = (
+    <Plate style={{ marginBottom: 12, marginRight: 4 }}>
+      <Card
+        variant="elevated"
+        className="overflow-hidden border p-0"
+        style={{
+          borderWidth: borders.width,
+          borderColor: colors.border,
+          borderRadius: radii.none,
+        }}
+      >
+        <Box
+          className={`flex-row items-center gap-2 ${narrow ? "px-3 py-2" : "px-3.5 py-2.5"}`}
+          style={{
+            backgroundColor: colors.primary,
+            borderBottomWidth: 3,
+            borderBottomColor: colors.border,
+            minHeight: narrow ? 44 : 48,
+          }}
+        >
+          <Box
+            className="shrink-0 items-center justify-center rounded-none"
+            style={{
+              width: 28,
+              height: 28,
+              borderWidth: borders.width,
+              borderColor: colors.border,
+              borderRadius: radii.none,
+              backgroundColor: voltOf(colors),
+            }}
+          >
+            <Feather name="zap" size={15} color={onVoltOf(colors)} />
+          </Box>
           <Text
             size="xs"
             bold
-            style={{
-              color: colors.text,
-              fontFamily: fonts.mono,
-              textTransform: "uppercase",
-              letterSpacing: 0.06,
-            }}
+            className="shrink-0 font-mono uppercase"
+            style={{ color: colors.onPrimary, letterSpacing: 0.08 }}
           >
-            Copy yesterday
+            Calories
           </Text>
-        </Pressable>
-      </Box>
-    </Box>
-  )
-
-  const dateChrome = (
-    <Box
-      className={`mb-3 border ${narrow ? "px-2 py-2" : "px-3 py-3"}`}
-      style={{
-        borderWidth: borders.width,
-        borderColor: colors.border,
-        borderStyle: "solid",
-        borderRadius: radii.none,
-        backgroundColor: colors.surface,
-      }}
-    >
-      <View
-        className={`flex-row items-center ${narrow ? "gap-1" : compact ? "gap-1.5" : "gap-2.5"}`}
-      >
-        <Box
-          className={`min-w-0 flex-1 flex-row items-center ${narrow ? "gap-1" : compact ? "gap-1.5" : "gap-2.5"}`}
-        >
-          <Pressable
-            onPress={() => setDateKeyTransition((d) => shiftDateKey(d, -1))}
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityLabel="Previous day"
-          >
-            {({ pressed }) => (
-              <Box
-                className="items-center justify-center"
-                style={{
-                  width: narrow ? 32 : compact ? 38 : 42,
-                  height: narrow ? 34 : compact ? 38 : 42,
-                  borderWidth: borders.width,
-                  borderColor: colors.border,
-                  borderStyle: "solid",
-                  borderRadius: radii.none,
-                  backgroundColor: pressed ? `${colors.primary}20` : colors.surfaceAlt,
-                  opacity: isPending ? 0.7 : 1,
-                }}
-              >
-                <Feather
-                  name="chevron-left"
-                  size={narrow ? 16 : compact ? 18 : 20}
-                  color={colors.text}
-                />
-              </Box>
-            )}
-          </Pressable>
-
-          <Pressable
-            onPress={() => setPickerOpen(true)}
-            hitSlop={6}
-            className="min-w-0 flex-1"
-            accessibilityRole="button"
-            accessibilityLabel={`${formatHeaderDate(dateKey)}. Tap to open calendar.`}
-          >
-            {({ pressed }) => (
-              <Box
-                className="w-full flex-row items-center justify-center"
-                style={{
-                  height: narrow ? 34 : compact ? 38 : 42,
-                  paddingHorizontal: narrow ? 4 : compact ? 8 : 14,
-                  gap: 5,
-                  borderWidth: borders.width,
-                  borderColor: colors.border,
-                  borderStyle: "solid",
-                  borderRadius: radii.none,
-                  backgroundColor: pressed ? `${colors.primary}20` : colors.surfaceAlt,
-                  overflow: "hidden",
-                }}
-              >
-                {narrow ? null : (
-                  <Feather name="calendar" size={compact ? 14 : 17} color={colors.primary} />
-                )}
-                <Text
-                  size={compact ? "xs" : "sm"}
-                  bold
-                  numberOfLines={1}
-                  isTruncated={true}
-                  className="truncate text-center"
-                  style={{
-                    color: colors.text,
-                    fontSize: narrow ? 11 : compact ? 12 : 15,
-                    flexShrink: 1,
-                    textAlign: "center",
-                    fontFamily: fonts.mono,
-                    textTransform: "uppercase",
-                    letterSpacing: narrow ? 0 : 0.04,
-                    ...(Platform.OS === "web"
-                      ? ({
-                          whiteSpace: "nowrap",
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                        } as never)
-                      : {}),
-                  }}
-                >
-                  {compact ? formatCompactDate(dateKey) : formatHeaderDate(dateKey)}
-                </Text>
-              </Box>
-            )}
-          </Pressable>
-
-          <Pressable
-            onPress={() => setDateKeyTransition((d) => shiftDateKey(d, 1))}
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityLabel="Next day"
-          >
-            {({ pressed }) => (
-              <Box
-                className="items-center justify-center"
-                style={{
-                  width: narrow ? 32 : compact ? 38 : 42,
-                  height: narrow ? 34 : compact ? 38 : 42,
-                  borderWidth: borders.width,
-                  borderColor: colors.border,
-                  borderStyle: "solid",
-                  borderRadius: radii.none,
-                  backgroundColor: pressed ? `${colors.primary}20` : colors.surfaceAlt,
-                  opacity: isPending ? 0.7 : 1,
-                }}
-              >
-                <Feather
-                  name="chevron-right"
-                  size={narrow ? 16 : compact ? 18 : 20}
-                  color={colors.text}
-                />
-              </Box>
-            )}
-          </Pressable>
-
-          {dateKey !== todayKey ? (
-            <Pressable
-              onPress={() => setDateKeyTransition(todayKey)}
-              hitSlop={4}
-              accessibilityRole="button"
-              accessibilityLabel="Back to today"
-              accessibilityHint="Shows the diary for today"
-            >
-              {({ pressed }) => (
-                <Box
-                  className={`flex-row items-center justify-center ${narrow ? "gap-1 px-1.5" : "gap-1.5 px-2.5"}`}
-                  style={{
-                    height: narrow ? 34 : compact ? 38 : 42,
-                    borderWidth: borders.width,
-                    borderColor: colors.primary,
-                    borderStyle: "solid",
-                    borderRadius: radii.none,
-                    backgroundColor: pressed ? `${colors.primary}D9` : colors.primary,
-                  }}
-                >
-                  <Feather
-                    name="corner-up-left"
-                    size={narrow ? 12 : compact ? 14 : 16}
-                    color={colors.onPrimary}
-                  />
-                  <Text
-                    size="2xs"
-                    bold
-                    className="font-mono uppercase tracking-widest"
-                    style={{
-                      color: colors.onPrimary,
-                      fontFamily: fonts.mono,
-                      letterSpacing: 0.06,
-                    }}
-                  >
-                    Today
-                  </Text>
-                </Box>
-              )}
-            </Pressable>
-          ) : streak > 0 ? (
-            <Box
-              className={`flex-row items-center justify-center ${narrow ? "gap-1 px-1.5" : "gap-1.5 px-2.5"}`}
-              style={{
-                height: narrow ? 34 : compact ? 38 : 42,
-                borderWidth: borders.width,
-                borderColor: colors.border,
-                borderStyle: "solid",
-                borderRadius: radii.none,
-                backgroundColor: colors.warning,
-              }}
-              accessibilityRole="text"
-              accessibilityLabel={`${streak} day logging streak`}
-            >
-              <MaterialCommunityIcons
-                name="fire"
-                size={narrow ? 14 : compact ? 16 : 18}
-                color={colors.onWarning}
-              />
-              <Text
-                size={compact ? "xs" : "sm"}
-                bold
-                className="font-tabular leading-none"
-                style={{
-                  color: colors.onWarning,
-                  fontFamily: fonts.mono,
-                  fontWeight: "700",
-                }}
-              >
-                {streak}
-              </Text>
-            </Box>
-          ) : null}
-        </Box>
-
-        {authenticated && !isDemo ? (
-          <Pressable
-            onPress={() => load({ force: true })}
-            disabled={importing || refreshing}
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityLabel="Refresh from YAZIO"
-          >
-            {({ pressed }) => (
-              <Box
-                className="items-center justify-center"
-                style={{
-                  width: narrow ? 32 : compact ? 38 : 42,
-                  height: narrow ? 34 : compact ? 38 : 42,
-                  borderWidth: borders.width,
-                  borderColor: colors.border,
-                  borderStyle: "solid",
-                  borderRadius: radii.none,
-                  backgroundColor: pressed ? `${colors.primary}20` : colors.surfaceAlt,
-                }}
-              >
-                <Feather
-                  name="download-cloud"
-                  size={narrow ? 14 : compact ? 16 : 18}
-                  color={importing ? colors.textMuted : colors.primary}
-                />
-              </Box>
-            )}
-          </Pressable>
-        ) : null}
-        <Pressable
-          onPress={() => setCopyPickerOpen(true)}
-          hitSlop={8}
-          accessibilityRole="button"
-          accessibilityLabel="Copy from another date"
-        >
-          {({ pressed }) => (
-            <Box
-              className="items-center justify-center"
-              style={{
-                width: narrow ? 32 : compact ? 38 : 42,
-                height: narrow ? 34 : compact ? 38 : 42,
-                borderWidth: borders.width,
-                borderColor: colors.border,
-                borderStyle: "solid",
-                borderRadius: radii.none,
-                backgroundColor: pressed ? `${colors.primary}20` : colors.surfaceAlt,
-              }}
-            >
-              <Feather name="copy" size={narrow ? 14 : compact ? 16 : 18} color={colors.primary} />
-            </Box>
-          )}
-        </Pressable>
-      </View>
-    </Box>
-  )
-
-  const summaryCard = (
-    <Card
-      variant="elevated"
-      className="mb-3 overflow-hidden border p-0"
-      style={{
-        borderWidth: borders.width,
-        borderColor: colors.border,
-        borderRadius: radii.none,
-        borderTopWidth: 5,
-        borderTopColor: colors.primary,
-      }}
-    >
-      <Box
-        className={`flex-row items-center justify-end gap-2 ${narrow ? "px-3 py-2.5" : "px-4 py-3"}`}
-        style={{
-          backgroundColor: `${colors.primary}14`,
-          borderBottomWidth: borders.width,
-          borderBottomColor: colors.border,
-          minHeight: narrow ? 46 : 52,
-        }}
-      >
-        <Text
-          size="sm"
-          bold
-          className="font-tabular min-w-0 shrink text-right"
-          maxFontSizeMultiplier={1.8}
-          numberOfLines={1}
-          adjustsFontSizeToFit
-          minimumFontScale={0.7}
-          style={{
-            fontFamily: fonts.mono,
-            fontSize: narrow ? 12 : undefined,
-            letterSpacing: narrow ? 0.02 : 0.04,
-            color: colors.textMuted,
-          }}
-        >
-          {formatThousands(Math.round(totals.kcal))} /{" "}
-          {formatThousands(Math.round(settings.calorie_goal))} KCAL
-        </Text>
-      </Box>
-      <Box className="items-center px-4 pb-1 pt-5">
-        <CalorieRing
-          consumed={totals.kcal}
-          goal={settings.calorie_goal}
-          protein={totals.protein}
-          carbs={totals.carbs}
-          fat={totals.fat}
-          size={isLarge ? 224 : isWide ? 208 : width < 380 ? 200 : 208}
-          onSwipeLeft={() => setDateKeyTransition((d) => shiftDateKey(d, 1))}
-          onSwipeRight={() => setDateKeyTransition((d) => shiftDateKey(d, -1))}
-        />
-      </Box>
-
-      <MacroBar
-        protein={totals.protein}
-        carbs={totals.carbs}
-        fat={totals.fat}
-        proteinGoal={settings.protein_goal}
-        carbsGoal={settings.carbs_goal}
-        fatGoal={settings.fat_goal}
-      />
-
-      {summary && summary.steps > 0 ? (
-        <Box
-          className="flex-row items-center justify-center gap-2 border-t border-outline-200 px-4 py-3"
-          style={{ backgroundColor: `${colors.snack}12`, minHeight: 48 }}
-        >
-          <Feather name="activity" size={16} color={colors.snack} />
           <Text
             size="sm"
             bold
-            className="font-mono uppercase tracking-widest"
-            style={{ letterSpacing: 0.06, color: colors.snack }}
+            className="font-tabular min-w-0 flex-1 text-right"
+            maxFontSizeMultiplier={1.8}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.7}
+            style={{
+              fontFamily: fonts.mono,
+              fontSize: narrow ? 12 : undefined,
+              letterSpacing: narrow ? 0.02 : 0.04,
+              color: colors.onPrimary,
+            }}
           >
-            {formatThousands(summary.steps)} steps
+            {formatThousands(Math.round(totals.kcal))} /{" "}
+            {formatThousands(Math.round(settings.calorie_goal))} KCAL
           </Text>
         </Box>
-      ) : null}
-    </Card>
+        <Box className="items-center px-4 pb-0 pt-3">
+          <CalorieRing
+            consumed={totals.kcal}
+            goal={settings.calorie_goal}
+            protein={totals.protein}
+            carbs={totals.carbs}
+            fat={totals.fat}
+            size={summarySquareSize}
+            onSwipeLeft={() => setDateKeyTransition((d) => shiftDateKey(d, 1))}
+            onSwipeRight={() => setDateKeyTransition((d) => shiftDateKey(d, -1))}
+          />
+        </Box>
+
+        <MacroBar
+          protein={totals.protein}
+          carbs={totals.carbs}
+          fat={totals.fat}
+          proteinGoal={settings.protein_goal}
+          carbsGoal={settings.carbs_goal}
+          fatGoal={settings.fat_goal}
+        />
+
+        {summary && summary.steps > 0 ? (
+          <Box
+            className="flex-row items-center justify-center gap-2 border-t border-outline-200 px-4 py-3"
+            style={{ backgroundColor: `${colors.snack}12`, minHeight: 48 }}
+          >
+            <Feather name="activity" size={16} color={colors.snack} />
+            <Text
+              size="sm"
+              bold
+              className="font-mono uppercase tracking-widest"
+              style={{ letterSpacing: 0.06, color: colors.snack }}
+            >
+              {formatThousands(summary.steps)} steps
+            </Text>
+          </Box>
+        ) : null}
+      </Card>
+    </Plate>
   )
 
   const waterAccent = colors.water ?? colors.primary
@@ -1032,173 +1198,252 @@ export default function TodayScreen() {
 
   const stackHydration = width < 360
 
+  // Water and weight are stat cards (Physiquinator pattern): a tinted value
+  // band closed by a 3px accent rule, over a surfaceAlt label strip. The
+  // water quick-add lives in the strip as a solid plate segment.
+  const waterProgress = waterGoal > 0 ? Math.min(waterIntake / waterGoal, 1) : 0
   const hydrationRow = (
-    <Box
-      className={`mb-3 ${stackHydration ? "flex-col gap-2" : `flex-row ${compact ? "gap-2" : "gap-2.5"}`}`}
-    >
-      <Box
-        className={`min-w-0 flex-1 justify-between rounded-none border ${compact ? "gap-2 p-2" : "gap-2.5 p-2.5"}`}
-        style={{
-          borderWidth: borders.width,
-          borderColor: colors.border,
-          borderRadius: radii.none,
-          borderTopWidth: 4,
-          borderTopColor: waterAccent,
-          backgroundColor: `${waterAccent}14`,
-        }}
-      >
-        <Pressable
-          onPress={() => setLogWaterOpen(true)}
-          className="min-w-0 flex-row items-center gap-2 active:opacity-80"
-          accessibilityRole="button"
-          accessibilityHint="Opens water logging"
-        >
-          <Box
-            className="shrink-0 items-center justify-center rounded-none"
-            style={{
-              width: compact ? 38 : 44,
-              height: compact ? 38 : 44,
-              borderWidth: borders.width,
-              borderColor: colors.border,
-              borderRadius: radii.none,
-              backgroundColor: waterAccent,
-            }}
-          >
-            <Feather name="droplet" size={compact ? 16 : 18} color={colors.onPrimary} />
-          </Box>
-          <Box className="min-w-0 flex-1">
-            <Text
-              size="sm"
-              bold
-              numberOfLines={1}
-              className="font-tabular"
-              style={{ color: waterAccent }}
-            >
-              {formatWaterAmount(waterIntake, settings.units)}
-            </Text>
-            <Text
-              size="2xs"
-              numberOfLines={1}
-              className="font-mono uppercase tracking-widest"
-              style={{ color: colors.textMuted }}
-            >
-              {waterGoal > 0 ? `/ ${formatWaterAmount(waterGoal, settings.units)}` : "Water"}
-            </Text>
-          </Box>
-        </Pressable>
-        <Pressable
-          onPress={() => void handleQuickWater(250)}
-          hitSlop={6}
-          className="cursor-pointer flex-row items-center justify-center gap-1 rounded-none border px-2 hover:opacity-90 active:opacity-80"
+    <Box className={`mb-3 ${stackHydration ? "flex-col gap-3" : `flex-row gap-3`}`}>
+      <Plate style={stackHydration ? { minWidth: 0 } : { flex: 1, minWidth: 0 }}>
+        <Box
+          className="min-w-0 overflow-hidden rounded-none border p-0"
           style={{
-            minHeight: 36,
-            height: 36,
             borderWidth: borders.width,
             borderColor: colors.border,
-            backgroundColor: waterAccent,
             borderRadius: radii.none,
+            backgroundColor: colors.surface,
           }}
-          accessibilityRole="button"
-          accessibilityHint={`Quick adds ${formatWaterAmount(250, settings.units)} of water`}
         >
-          <Text
-            size="2xs"
-            bold
-            numberOfLines={1}
-            className="font-mono uppercase leading-none tracking-widest"
-            style={{ color: colors.onPrimary, letterSpacing: 0.06 }}
-          >
-            +
-            {settings.units === "imperial"
-              ? `${formatNumber(waterFromMl(250, settings.units))} fl oz`
-              : "250 ml"}
-          </Text>
-        </Pressable>
-      </Box>
-      <Pressable
-        onPress={() => setLogWeightOpen(true)}
-        className={`min-w-0 flex-1 cursor-pointer justify-between rounded-none border hover:bg-background-100 active:bg-background-100 ${compact ? "gap-2 p-2" : "gap-2.5 p-2.5"}`}
-        style={{
-          borderWidth: borders.width,
-          borderColor: colors.border,
-          borderRadius: radii.none,
-          borderTopWidth: 4,
-          borderTopColor: weightAccent,
-          backgroundColor: `${weightAccent}14`,
-        }}
-        accessibilityRole="button"
-        accessibilityLabel={
-          displayedWeight != null
-            ? `${formatWeight(displayedWeight, settings.units)} ${weightHistory.length > 1 ? `${weightHistory.length} WEIGH-INS` : weightHistory.length === 1 ? "1 WEIGH-IN" : "TAP TO LOG"}`
-            : "TAP TO LOG WEIGHT"
-        }
-      >
-        <View className="w-full flex-row items-center gap-2">
-          <Box
-            className="shrink-0 items-center justify-center rounded-none"
+          <Pressable
+            onPress={() => setLogWaterOpen(true)}
+            className="min-w-0 gap-2 px-2.5 py-2.5 active:bg-background-100"
             style={{
-              width: compact ? 38 : 44,
-              height: compact ? 38 : 44,
-              borderWidth: borders.width,
-              borderColor: colors.border,
-              borderRadius: radii.none,
-              backgroundColor: weightAccent,
+              backgroundColor: `${waterAccent}26`,
+              borderBottomWidth: 3,
+              borderBottomColor: waterAccent,
+              minHeight: 92,
+              justifyContent: "center",
             }}
+            accessibilityRole="button"
+            accessibilityHint="Opens water logging"
           >
-            <Feather name="activity" size={compact ? 16 : 18} color={colors.onPrimary} />
-          </Box>
-          <Box className="min-w-0 flex-1">
-            <Text
-              size="sm"
-              bold
-              numberOfLines={1}
-              className="font-tabular"
-              style={{ color: weightAccent }}
-            >
-              {displayedWeight != null ? formatWeight(displayedWeight, settings.units) : "-"}
-            </Text>
+            <View className="min-w-0 flex-row items-center gap-2">
+              <Box
+                className="shrink-0 items-center justify-center rounded-none"
+                style={{
+                  width: 36,
+                  height: 36,
+                  borderWidth: borders.width,
+                  borderColor: colors.border,
+                  borderRadius: radii.none,
+                  backgroundColor: waterAccent,
+                }}
+              >
+                <Feather name="droplet" size={17} color={colors.onPrimary} />
+              </Box>
+              <Box className="min-w-0 flex-1">
+                <Text
+                  size="md"
+                  bold
+                  numberOfLines={1}
+                  className="font-tabular"
+                  style={{ color: waterAccent }}
+                >
+                  {formatWaterAmount(waterIntake, settings.units)}
+                </Text>
+                <Text
+                  size="2xs"
+                  numberOfLines={1}
+                  className="font-mono uppercase tracking-widest"
+                  style={{ color: colors.textMuted }}
+                >
+                  {waterGoal > 0 ? `/ ${formatWaterAmount(waterGoal, settings.units)}` : "Water"}
+                </Text>
+              </Box>
+            </View>
+            {waterGoal > 0 ? (
+              <View
+                accessible={true}
+                accessibilityRole="progressbar"
+                accessibilityLabel="Water progress"
+                accessibilityValue={{
+                  min: 0,
+                  max: Math.round(waterGoal),
+                  now: Math.round(Math.max(0, waterIntake)),
+                }}
+                className="overflow-hidden rounded-none border"
+                style={{
+                  height: 9,
+                  borderWidth: borders.widthThin,
+                  borderColor: waterAccent,
+                  backgroundColor: `${waterAccent}1F`,
+                  borderRadius: radii.none,
+                }}
+              >
+                <View
+                  style={{
+                    width: `${waterProgress * 100}%`,
+                    height: "100%",
+                    backgroundColor: waterAccent,
+                  }}
+                />
+              </View>
+            ) : null}
+          </Pressable>
+          <View className="flex-row items-stretch" style={{ minHeight: 44 }}>
             <Text
               size="2xs"
+              bold
+              className="min-w-0 flex-1 px-2.5 py-3 font-mono uppercase"
               numberOfLines={1}
-              className="font-mono uppercase tracking-widest"
-              style={{ color: colors.textMuted, fontSize: 11, letterSpacing: 0.06 }}
+              style={{
+                color: colors.textMuted,
+                letterSpacing: 0.1,
+                backgroundColor: colors.surfaceAlt,
+              }}
+            >
+              Water
+            </Text>
+            <Pressable
+              onPress={() => void handleQuickWater(250)}
+              className="cursor-pointer items-center justify-center px-3 active:bg-background-100"
+              style={{
+                minHeight: 44,
+                backgroundColor: waterAccent,
+                borderRadius: radii.none,
+                borderLeftWidth: borders.width,
+                borderLeftColor: colors.border,
+              }}
+              accessibilityRole="button"
+              accessibilityHint={`Quick adds ${formatWaterAmount(250, settings.units)} of water`}
+            >
+              <Text
+                size="2xs"
+                bold
+                numberOfLines={1}
+                className="font-mono uppercase leading-none"
+                style={{ color: colors.onPrimary, letterSpacing: 0.06 }}
+              >
+                +
+                {settings.units === "imperial"
+                  ? `${formatNumber(waterFromMl(250, settings.units))} fl oz`
+                  : "250 ml"}
+              </Text>
+            </Pressable>
+          </View>
+        </Box>
+      </Plate>
+      <Plate style={stackHydration ? { minWidth: 0 } : { flex: 1, minWidth: 0 }}>
+        <Box
+          className="min-w-0 overflow-hidden rounded-none border p-0"
+          style={{
+            borderWidth: borders.width,
+            borderColor: colors.border,
+            borderRadius: radii.none,
+            backgroundColor: colors.surface,
+          }}
+        >
+          <Pressable
+            onPress={() => setLogWeightOpen(true)}
+            className="min-w-0 cursor-pointer gap-2 px-2.5 py-2.5 active:bg-background-100"
+            style={{
+              backgroundColor: `${weightAccent}26`,
+              borderBottomWidth: 3,
+              borderBottomColor: weightAccent,
+              minHeight: 92,
+              justifyContent: "center",
+            }}
+            accessibilityRole="button"
+            accessibilityLabel={
+              displayedWeight != null
+                ? `${formatWeight(displayedWeight, settings.units)} ${weightHistory.length > 1 ? `${weightHistory.length} WEIGH-INS` : weightHistory.length === 1 ? "1 WEIGH-IN" : "TAP TO LOG"}`
+                : "TAP TO LOG WEIGHT"
+            }
+          >
+            <View className="w-full flex-row items-center gap-2">
+              <Box
+                className="shrink-0 items-center justify-center rounded-none"
+                style={{
+                  width: 36,
+                  height: 36,
+                  borderWidth: borders.width,
+                  borderColor: colors.border,
+                  borderRadius: radii.none,
+                  backgroundColor: weightAccent,
+                }}
+              >
+                <Feather name="activity" size={17} color={colors.onPrimary} />
+              </Box>
+              <Box className="min-w-0 flex-1">
+                <Text
+                  size="md"
+                  bold
+                  numberOfLines={1}
+                  className="font-tabular"
+                  style={{ color: weightAccent }}
+                >
+                  {displayedWeight != null ? formatWeight(displayedWeight, settings.units) : "-"}
+                </Text>
+                {displayedWeight == null ? (
+                  <Text
+                    size="2xs"
+                    numberOfLines={1}
+                    className="font-mono uppercase tracking-widest"
+                    style={{ color: colors.textMuted, fontSize: 11, letterSpacing: 0.06 }}
+                  >
+                    Tap to log
+                  </Text>
+                ) : null}
+              </Box>
+            </View>
+            {weightHistory.length >= 2 ? (
+              <View className="flex-row items-end gap-1" style={{ height: 20 }}>
+                {(() => {
+                  const vals = weightHistory.slice(-7).map((w) => w.weight_kg)
+                  const min = Math.min(...vals)
+                  const max = Math.max(...vals)
+                  const range = max - min || 1
+                  return vals.map((v, i) => {
+                    const h = 5 + ((v - min) / range) * 13
+                    const isLast = i === vals.length - 1
+                    return (
+                      <View
+                        key={i}
+                        style={{
+                          flex: 1,
+                          height: h,
+                          backgroundColor: isLast ? weightAccent : `${weightAccent}55`,
+                          borderWidth: borders.widthThin,
+                          borderColor: isLast ? weightAccent : `${weightAccent}40`,
+                          borderRadius: radii.none,
+                        }}
+                      />
+                    )
+                  })
+                })()}
+              </View>
+            ) : null}
+          </Pressable>
+          <View
+            className="flex-row items-center"
+            style={{ minHeight: 44, backgroundColor: colors.surfaceAlt }}
+          >
+            <Text
+              size="2xs"
+              bold
+              className="min-w-0 flex-1 px-2.5 font-mono uppercase"
+              numberOfLines={1}
+              style={{ color: colors.textMuted, letterSpacing: 0.1 }}
             >
               {weightHistory.length >= 2
-                ? `${weightHistory.length} entries`
+                ? `Weight · ${weightHistory.length} entries`
                 : weightHistory.length === 1
-                  ? "1 weigh-in"
-                  : "Tap to log"}
+                  ? "Weight · 1 weigh-in"
+                  : "Weight · tap to log"}
             </Text>
-          </Box>
-        </View>
-        {weightHistory.length >= 2 ? (
-          <View className="flex-row items-end gap-1" style={{ height: 22 }}>
-            {(() => {
-              const vals = weightHistory.slice(-7).map((w) => w.weight_kg)
-              const min = Math.min(...vals)
-              const max = Math.max(...vals)
-              const range = max - min || 1
-              return vals.map((v, i) => {
-                const h = 6 + ((v - min) / range) * 14
-                const isLast = i === vals.length - 1
-                return (
-                  <View
-                    key={i}
-                    style={{
-                      flex: 1,
-                      height: h,
-                      backgroundColor: isLast ? weightAccent : `${weightAccent}55`,
-                      borderWidth: borders.widthThin,
-                      borderColor: isLast ? weightAccent : `${weightAccent}40`,
-                      borderRadius: radii.none,
-                    }}
-                  />
-                )
-              })
-            })()}
           </View>
-        ) : null}
-      </Pressable>
+        </Box>
+      </Plate>
     </Box>
   )
 
@@ -1217,32 +1462,56 @@ export default function TodayScreen() {
         onSync={() => void handleSyncQueue()}
       />
       <PageContainer variant={isWide ? "wide" : "default"} className="flex-1">
-        <ScrollView
-          refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              onRefresh={onRefresh}
-              tintColor={colors.primary}
-            />
-          }
-          contentContainerClassName={`w-full ${isWide ? (isLarge ? "p-6 pb-24" : "p-5 pb-20") : width < layout.breakpointMedium ? "max-w-[720px] self-center p-3 pb-24" : "max-w-[720px] self-center p-3 pb-56"}`}
-          style={{ paddingTop: spacing.xs }}
-        >
-          {isWide ? (
-            <Box className={`w-full flex-row items-start ${isLarge ? "gap-6" : "gap-5"}`}>
-              <Box
-                className={`${isLarge ? "w-[400px]" : "w-[380px]"} shrink-0 gap-4`}
-                style={
-                  isWide && Platform.OS === "web"
-                    ? ({ position: "sticky", top: 0, alignSelf: "flex-start" } as never)
-                    : undefined
-                }
+        {isWide ? (
+          // Wide screens: two independent scroll areas in a flex row that
+          // fills the container height. The left column pins the date
+          // chrome and scrolls its summary cards; the right column scrolls
+          // the meals. Heights come from layout, never viewport math, so
+          // nothing clips below the fold at short window heights.
+          <Box
+            className={`w-full flex-1 flex-row ${isLarge ? "gap-6" : "gap-5"}`}
+            style={{
+              paddingLeft: isLarge ? 24 : 20,
+              paddingRight: isLarge ? 24 : 20,
+              paddingTop: spacing.xs + (isLarge ? 24 : 20),
+            }}
+          >
+            <Box
+              className={`${
+                isXl ? "w-[480px]" : isLarge ? "w-[440px]" : "w-[400px]"
+              } shrink-0 gap-4`}
+              style={{ minHeight: 0 }}
+            >
+              {dateChrome}
+              <ScrollView
+                style={{ flex: 1 }}
+                contentContainerStyle={{
+                  gap: 16,
+                  paddingBottom: isLarge ? 24 : 20,
+                  paddingRight: 4,
+                }}
+                showsVerticalScrollIndicator={false}
               >
-                {dateChrome}
                 {summaryCard}
                 {hydrationRow}
-              </Box>
-              <Box className="min-w-0 flex-1">
+              </ScrollView>
+            </Box>
+            <Box className="min-w-0 flex-1" style={{ minHeight: 0 }}>
+              <ScrollView
+                refreshControl={
+                  <RefreshControl
+                    refreshing={refreshing}
+                    onRefresh={onRefresh}
+                    tintColor={colors.primary}
+                  />
+                }
+                style={{ flex: 1 }}
+                contentContainerStyle={{
+                  paddingBottom: isLarge ? 24 : 20,
+                  paddingRight: 4,
+                }}
+                showsVerticalScrollIndicator={false}
+              >
                 {entries.length === 0 && !isInitialLoading ? emptyDiaryCard("arrow-up") : null}
                 <Box
                   className={isLarge ? "gap-4" : "gap-3.5"}
@@ -1251,8 +1520,8 @@ export default function TodayScreen() {
                       ? ({
                           display: "grid",
                           gridTemplateColumns: isLarge
-                            ? "repeat(auto-fit, minmax(340px, 1fr))"
-                            : "repeat(auto-fit, minmax(320px, 1fr))",
+                            ? "repeat(auto-fit, minmax(320px, 1fr))"
+                            : "repeat(auto-fit, minmax(300px, 1fr))",
                           gap: isLarge ? 16 : 14,
                         } as never)
                       : undefined
@@ -1260,56 +1529,42 @@ export default function TodayScreen() {
                 >
                   {renderMealSections(true)}
                 </Box>
-              </Box>
+              </ScrollView>
             </Box>
-          ) : (
-            <>
-              {dateChrome}
-              {summaryCard}
-              {hydrationRow}
-              {entries.length === 0 && !isInitialLoading ? emptyDiaryCard("arrow-down") : null}
-              {/* Medium band (600-899): two meal columns fit, so sections
-                  share rows instead of stacking full width. The wrap parent
-                  is required: 48%-basis children do nothing in a column. */}
-              {width >= layout.breakpointMedium ? (
-                <Box className="w-full flex-row flex-wrap gap-2">{renderMealSections(true)}</Box>
-              ) : (
-                renderMealSections()
-              )}
-            </>
-          )}
-        </ScrollView>
+          </Box>
+        ) : (
+          <ScrollView
+            refreshControl={
+              <RefreshControl
+                refreshing={refreshing}
+                onRefresh={onRefresh}
+                tintColor={colors.primary}
+              />
+            }
+            contentContainerClassName={`w-full max-w-[720px] self-center p-3 ${
+              width < layout.breakpointMedium ? "pb-32" : "pb-56"
+            }`}
+            style={{ paddingTop: spacing.xs }}
+          >
+            {dateChrome}
+            {summaryCard}
+            {hydrationRow}
+            {entries.length === 0 && !isInitialLoading ? emptyDiaryCard("arrow-down") : null}
+            {/* Medium band (600-899): two meal columns fit, so sections
+                share rows instead of stacking full width. The wrap parent
+                is required: 48%-basis children do nothing in a column. */}
+            {width >= layout.breakpointMedium ? (
+              <Box className="w-full flex-row flex-wrap gap-2">{renderMealSections(true)}</Box>
+            ) : (
+              renderMealSections()
+            )}
+          </ScrollView>
+        )}
       </PageContainer>
 
-      {isWide && Platform.OS === "web" ? (
-        <Pressable
-          onPress={() => setShowShortcuts(true)}
-          accessibilityRole="button"
-          accessibilityLabel="Show keyboard shortcuts"
-          style={{
-            position: "absolute",
-            bottom: isLarge ? 96 : 88,
-            right: 24,
-            borderWidth: borders.width,
-            borderColor: colors.border,
-            backgroundColor: colors.surface,
-            paddingHorizontal: 12,
-            paddingVertical: 7,
-            flexDirection: "row",
-            alignItems: "center",
-            gap: 6,
-          }}
-        >
-          <Text
-            size="2xs"
-            bold
-            style={{ fontFamily: fonts.mono, letterSpacing: 0.06, color: colors.textMuted }}
-          >
-            ? Shortcuts
-          </Text>
-        </Pressable>
-      ) : null}
-
+      {/* Wide screens put Log food and Shortcuts in the rail (see
+          app/(tabs)/_layout.tsx), so no action sits over or below the
+          diary here. Phones keep the absolute FAB cluster. */}
       <Modal
         visible={showShortcuts}
         transparent
@@ -1436,10 +1691,10 @@ export default function TodayScreen() {
         onClose={() => setLogSlotOpen(false)}
       />
 
-      {!keyboardVisible ? (
+      {!keyboardVisible && !isWide ? (
         <FabCluster
-          bottomOffset={isWide ? (isLarge ? 28 : 24) : insets.bottom + 16}
-          insetX={isWide ? 24 : 12}
+          bottomOffset={20}
+          insetX={12}
           right={
             <Fab
               size="md"
