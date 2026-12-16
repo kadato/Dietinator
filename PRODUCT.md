@@ -42,7 +42,7 @@ The diary never waits for the network. Every log writes locally first. Sync queu
 
 ## Brand commitments
 
-Name Dietinator. Current identity is the field terminal. Primary is `#0b57d0` in light mode and `#90b4ff` in dark mode. Paper is `#f1f5f9` with ink `#0f172a` in light mode, and `#1a1b26` with `#c0caf5` in dark mode. Every corner is square and every sheet carries a 1.5px ink rule. Meal and macro colors clear 4.5 to 1 as text on their own tinted wells. Type is Departure Mono everywhere, with tabular numbers. Tone is quiet, precise and fast.
+Name Dietinator. Current identity is the field terminal. The default themes are the Tokyo Night pair: primary is `#2a5fc9` in Tokyo Night Light and `#7aa2f7` in Tokyo Night. Paper is `#d5d6db` with ink `#343b58` in light mode, and `#1a1b26` with `#c0caf5` in dark mode. Every corner is square and every sheet carries a 1.5px ink rule. Floating chrome (nav pill, FAB) sits on a hard plate shadow borrowed from Physiquinator; the volt plate is the one primary action per screen. Meal and macro colors clear 4.5 to 1 as text on their own tinted wells. Type is Departure Mono everywhere, with tabular numbers. Tone is quiet, precise and fast.
 
 Evidence paths: `src/theme/tokens.ts`, `src/theme/themes.ts`, `global.css`, `tailwind.config.js`, `app.json` adaptive icon `#1a1b26`, `assets/icon.png`, screenshots in `docs/screenshots`.
 

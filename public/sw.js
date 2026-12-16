@@ -6,11 +6,12 @@
  *   boots when offline. The local-first engine keeps working in SQLite.
  * - The YAZIO proxy (`/api/*`) always hits the network. Never cached.
  *
- * Single-user build. No version bump needed. Hard refresh clears the two
- * caches below. If you need to force a clean for a cached HTML that was
- * stored as wasm or font, change the names once or clear site data.
+ * Single-user build. v2 purges caches from builds where the Today actions
+ * floated over the diary. Hard refresh clears the two caches below. If you
+ * need to force a clean for a cached HTML that was stored as wasm or font,
+ * change the names once or clear site data.
  */
-const VERSION = 'dietinator';
+const VERSION = 'dietinator-v2';
 
 self.addEventListener('install', () => {
   self.skipWaiting();

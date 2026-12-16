@@ -5,43 +5,45 @@
 name: Dietinator
 description: Field terminal for solo nutrition - sharp, square, mono, one-thumb ledger - provenance seed b9619c3c pinned brief beats roll
 colors:
-primary: "#0b57d0"
-primary-dark: "#90b4ff"
-primary-strong: "#0044cc"
+primary: "#2a5fc9"
+primary-dark: "#7aa2f7"
+primary-strong: "#1e4ba3"
 primary-strong-dark: "#7dcfff"
-primary-muted: "#0f172a"
+primary-muted: "#5a638c"
 primary-muted-dark: "#bb9af7"
-background: "#f1f5f9"
+volt: "#ba5600"
+volt-dark: "#ff9e64"
+background: "#d5d6db"
 background-dark: "#1a1b26"
-surface: "#ffffff"
+surface: "#f3f4f9"
 surface-dark: "#24283b"
-surface-alt: "#e2e8f0"
-surface-alt-dark: "#292e42"
-text: "#0f172a"
+surface-alt: "#e2e4ee"
+surface-alt-dark: "#2d324a"
+text: "#343b58"
 text-dark: "#c0caf5"
-text-muted: "#475569"
-text-muted-dark: "#a9b1d6"
-text-on-background: "#0f172a"
+text-muted: "#444a6b"
+text-muted-dark: "#8c9cc4"
+text-on-background: "#343b58"
 text-on-background-dark: "#c0caf5"
-border: "#0f172a"
-border-dark: "#6b739c"
-breakfast: "#035a8a"
-breakfast-dark: "#8db8ff"
-lunch: "#92400e"
-lunch-dark: "#FFB020"
-dinner: "#9f1239"
-dinner-dark: "#ff9dac"
-snack: "#0e6e66"
-snack-dark: "#2EC4B6"
-water: "#0c6a85"
-water-dark: "#38bdf8"
-weight: "#6d28d9"
-weight-dark: "#c4b5fd"
-success: "#15803d"
-success-dark: "#4ade80"
-danger: "#be123c"
-danger-dark: "#ff7a8e"
-warning: "#92400e"
+border: "#343b58"
+border-dark: "#646e9b"
+breakfast: "#34548a"
+breakfast-dark: "#7aa2f7"
+lunch: "#8f5e15"
+lunch-dark: "#e0af68"
+dinner: "#8c4351"
+dinner-dark: "#f7768e"
+snack: "#33635c"
+snack-dark: "#9ece6a"
+water: "#00506b"
+water-dark: "#7dcfff"
+weight: "#5a1e9e"
+weight-dark: "#bb9af7"
+success: "#2f5a16"
+success-dark: "#9ece6a"
+danger: "#8a1a2e"
+danger-dark: "#f7768e"
+warning: "#8a5a00"
 warning-dark: "#e0af68"
 ink-grid: "rgba(15,23,42,0.035)"
 ink-grid-dark: "rgba(192,202,245,0.035)"
@@ -135,7 +137,9 @@ padding: "8px 6px"
 
 **Goal: the field terminal.**
 
-Dietinator works like a handheld field computer for your own body. It uses no soft paper, no pill buttons, and no floating shadows. Every surface is a sheet of graph paper. Light mode rules the sheet at 24px. Dark mode dots the void at 24px. A 1.5px ink rule edges each sheet. Radius stays at zero. The ledger reads like an instrument. Mono columns never jitter. Square keys fill the thumb arc. A single data accent appears only where the body count changes. The UI stays clean and fast with low header weight, so the diary stays legible between bites and with one hand on a crowded train.
+Dietinator works like a handheld field computer for your own body. It uses no soft paper, no pill buttons, and no soft shadows. Every surface is a sheet of graph paper. Light mode rules the sheet at 24px. Dark mode dots the void at 24px. A 1.5px ink rule edges each sheet. Radius stays at zero. The ledger reads like an instrument. Mono columns never jitter. Square keys fill the thumb arc. A single data accent appears only where the body count changes. The UI stays clean and fast with low header weight, so the diary stays legible between bites and with one hand on a crowded train.
+
+The default themes are the Tokyo Night pair: Tokyo Night Light `#d5d6db` paper with `#343b58` ink by day, Tokyo Night `#1a1b26` with `#c0caf5` ink by night. Meal and macro hues are the Tokyo Night syntax hues in each mode. Physicality comes from Physiquinator plates: main cards sit on one hard 3px offset sheet, and the FAB collapses onto its plate when pressed. The volt plate (`#ba5600` light, `#ff9e64` dark) is reserved for the one primary action on a screen.
 
 This system keeps product truth, content, function, and constraints. It drops the prior soft ledger. Task, state, and familiar controls outrank expression. The first viewport proves the mechanism immediately.
 
@@ -143,10 +147,10 @@ This system keeps product truth, content, function, and constraints. It drops th
 
 - Square strict. Every card, button, input, bar, and tab uses `0` radius with a 1.5px ink rule. Tinted chips use 1px interior rules, not glows.
 - Mono ledger. Departure Mono runs everywhere. Tabular numbers stay forced. Headings use uppercase at 0.04 to 0.08 tracking.
-- Paper grid system. Light mode draws a 24px graph on `#f1f5f9`. Dark mode draws a 24px dotted void on `#1a1b26` at `0.035` alpha. The system uses no gradients and no blur.
-- Slate ledger. Light paper is `#f1f5f9` with wells `#e2e8f0`, ink `#0f172a`, and primary `#0b57d0`. Vivid meals use `0369a1 92400e be123c 0f766e` with water `0e7490`, weight `6d28d9`, and success `15803d`. Macro colors hold 4.5 to 1. Dark Tokyo Night `#1a1b26` stays.
+- Paper grid system. Light mode draws a 24px graph on `#d5d6db`. Dark mode draws a 24px dotted void on `#1a1b26` at `0.035` alpha. The system uses no gradients and no blur.
+- Tokyo Night ledger. Light paper is `#d5d6db` with wells `#e2e4ee`, ink `#343b58`, and primary `#2a5fc9`. Meals use the Tokyo Night hues deepened for light: `34548a 8f5e15 8c4351 33635c` with water `00506b`, weight `5a1e9e`, and success `2f5a16`. Macro colors hold 4.5 to 1. Dark Tokyo Night `#1a1b26` stays.
 - Thumb-first density. Tight 4 to 12 rhythm. Generous separation sits between groups. The bottom dock holds 52 square keys for one-hand logging.
-- Flat authority. The system uses no shadows. Border weight and invert carry elevation. Pressed state uses `scale 0.98`, not lift.
+- Plate authority. No soft shadows anywhere. Cards sit on hard offset plates; border weight and invert carry hierarchy inside them.
 
 ## Colors
 
@@ -154,12 +158,13 @@ Full palette. Neutrals carry the page. Each meal and macro owns a card and bar. 
 
 ### Primary
 
-- **Ink.** The main fill uses #0b57d0 on light and #7aa2f7 on dark. Square primary buttons, active tab invert, and ledger rules use the fill. Light mode uses white `onPrimary` at 7.8 to 1. Dark mode uses `#1a1b26` on `#c0caf5` at 8.2 to 1.
-- **Ink strong.** The fill uses #0044cc on light and #7dcfff on dark. The strong fill carries hover and pressed depth.
+- **Ink.** The main fill uses #2a5fc9 on light and #7aa2f7 on dark (Tokyo Night pair). Square primary buttons, active tab invert, and ledger rules use the fill. Light mode uses white `onPrimary`. Dark mode uses `#1a1b26` on `#7aa2f7`.
+- **Ink strong.** The fill uses #1e4ba3 on light and #7dcfff on dark. The strong fill carries hover and pressed depth.
+- **Volt plate.** The fill uses #ba5600 on light and #ff9e64 on dark, with white and `#15161e` text. One volt plate per screen: the Log food FAB and the back-to-today key. Presets without a volt fall back to their warning hue via `voltOf()`.
 
 ### Secondary
 
-- **Paper grid.** The ground uses #f1f5f9 on light and #1a1b26 on dark at `0.035` alpha `--bg-grid`. Light mode adds wells `#e2e8f0`. The ground shows the 24px graph. The graph is the ledger ruling, not decoration.
+- **Paper grid.** The ground uses #d5d6db on light and #1a1b26 on dark at `0.035` alpha `--bg-grid`. Light mode adds wells `#e2e4ee`. The ground shows the 24px graph. The graph is the ledger ruling, not decoration.
 
 ### Tertiary
 
@@ -167,13 +172,13 @@ Full palette. Neutrals carry the page. Each meal and macro owns a card and bar. 
 
 ### Neutral
 
-- **Surface.** The fill uses #ffffff on light and #24283b on dark. Sheets, cards, and modals use the fill. Each sheet carries a 1.5px `#0f172a` rule on light and `#6b739c` on dark.
-- **Surface alt.** The fill uses #e2e8f0 on light and #292e42 on dark. Wells, tracks, and chip grounds use the fill. Bar track background uses the same fill.
-- **Ink.** Text uses #0f172a on light and #c0caf5 on dark. Body and numerals use the ink. Contrast is 15.8 to 1 on #ffffff and 4.6 to 1 for border on dark.
-- **Ink muted.** Text uses #475569 on light and #a9b1d6 on dark. Secondary labels and helper use the muted ink.
-- **Ink on background.** Text uses #0f172a on light and #c0caf5 on dark. Section titles on the grid ground use the ink.
-- **Line.** Lines use #0f172a on light and #6b739c on dark. Every card edge is 1.5px. Hairline stays only for inner chip rules at 1px.
-- **Alert.** Danger uses #9f1239 on light and #f7768e on dark and stays square. Warning uses #92400e on light and #e0af68 on dark and stays square. Progress over budget flips to danger ink with 12 percent tint. Alerts never glow.
+- **Surface.** The fill uses #f3f4f9 on light and #24283b on dark. Sheets, cards, and modals use the fill. Each sheet carries a 1.5px `#343b58` rule on light and `#646e9b` on dark.
+- **Surface alt.** The fill uses #e2e4ee on light and #2d324a on dark. Wells, tracks, and chip grounds use the fill. Bar track background uses the same fill.
+- **Ink.** Text uses #343b58 on light and #c0caf5 on dark. Body and numerals use the ink.
+- **Ink muted.** Text uses #444a6b on light and #8c9cc4 on dark. Secondary labels and helper use the muted ink.
+- **Ink on background.** Text uses #343b58 on light and #c0caf5 on dark. Section titles on the grid ground use the ink.
+- **Line.** Lines use #343b58 on light and #646e9b on dark. Every card edge is 1.5px. Hairline stays only for inner chip rules at 1px.
+- **Alert.** Danger uses #8a1a2e on light and #f7768e on dark and stays square. Warning uses #8a5a00 on light and #e0af68 on dark and stays square. Progress over budget flips to danger ink with 12 percent tint. Alerts never glow.
 
 ### Named rules
 
@@ -211,11 +216,11 @@ Full palette. Neutrals carry the page. Each meal and macro owns a card and bar. 
 
 ## Layout
 
-Graph-paper grid, thumb-first. `breakpointMedium` is 600. `breakpointWide` is 900. `breakpointLarge` is 1280. `breakpointXl` is 1440. `maxWidthContent` is 720. `maxWidthWide` is 1160. `maxWidthXl` is 1360. `maxWidthNarrow` is 420. `sideTabWidth` is 96, drawn at 84. `tabBarHeight` is 56 plus safe area on phones, 48 compact. Spacing scale is tight. `xs` is 4, `sm` is 8, `md` is 12, `lg` is 16, `xl` is 24, and `2xl` is 32. Space is tight inside groups and generous between groups. More space sits above a heading than below the heading.
+Graph-paper grid, thumb-first. `breakpointMedium` is 600. `breakpointWide` is 900. `breakpointLarge` is 1280. `breakpointXl` is 1440. `maxWidthContent` is 720. `maxWidthWide` is 1200. `maxWidthXl` is 1200. `maxWidthNarrow` is 420. `sideTabWidth` is 96, drawn at 84. `tabBarHeight` is 56 plus safe area on phones, 48 compact. Spacing scale is tight. `xs` is 4, `sm` is 8, `md` is 12, `lg` is 16, `xl` is 24, and `2xl` is 32. Space is tight inside groups and generous between groups. More space sits above a heading than below the heading.
 
-`PageContainer` centers the page at `maxWidthContent` on phones and `maxWidthWide` at 900. It grows to `maxWidthXl` 1360 at 1440, so the diary never sits as a narrow column in a sea of grid. The container uses `p-4` at base, `px-6` on wide, and `px-8` on large. On narrow, the scroll reserves `pb-40` to clear the dock and the tab bar. At 900 the Today view splits into two flex columns at 0.95 and 1.05 with a 16 gap. The gap grows to 24 at 1280 with a subtle 1px vertical rule between columns and a sticky left summary, so the budget stays visible while you scroll meals. Meals wrap at 48 percent basis and 280 minimum, with gap 2 on wide and gap 3 on large. Topology stays the same as before, but sheets are square and ruled.
+`PageContainer` centers the page at `maxWidthContent` on phones and `maxWidthWide` at 900. Every tab page shares one wide content width (`maxWidthWide` / `maxWidthXl` 1200) inside a 1364 shell (rail 96 + gap 20 + padding 48 + content 1200), so Today, Stats, Settings, and AI align to the same centered column at any width. The container uses `p-4` at base, `px-6` on wide, and `px-8` on large. On narrow, the Today scroll reserves `pb-32` to clear the FAB above the separated nav keys. At 900 the Today view splits into a fixed summary column (400px, 440px at 1280, 480px at 1440). The two columns scroll independently in a flex row that fills the container height, with the date chrome pinned above the left scroll area, so nothing clips below the fold at short window heights; the calorie square scales down with window height on wide screens (132px floor) so the summary column fits short windows and a flex meal column with a 20px gap (24px at 1280). Meals grid with auto-fit columns at 300px minimum (320px at large), so two meal cards share a row as soon as the column allows. On wide screens the Log food and Shortcuts keys live in the left rail below the tab keys (see Navigation), so the two diary columns fill the shell height and no action floats over or below a meal card; the rail keys navigate to Today with a `todayAction` param and Today opens the matching sheet, then clears the param. Phones keep the absolute FAB above the separated nav keys with the `pb-32` reserve. No scrollbar renders on web at any pointer type and no gutter is reserved (`global.css` hides them). Topology stays the same as before, but sheets are square and ruled.
 
-**Modern big screen.** Tailwind screens map to the same breakpoints with `sm` 600, `md` 900, `lg` 1280, and `xl` 1536. At 900 the stats view uses a 2-column grid. Consistency spans full width. Weight, calories, macros, and water tile 2 by 2, with gap 4 growing to 6 at large. Settings hub on large shows a 2 or 3 column tile grid with active state. The drilldown on wide shows a horizontal tab row for quick switching without losing context. Login on large shows a 72 icon and the 440 form.
+**Modern big screen.** Tailwind screens map to the same breakpoints with `sm` 600, `md` 900, `lg` 1280, and `xl` 1536. At 900 the stats view uses a 2-column grid. Consistency and Week over week span full width, with the four comparison tiles in a single row on wide. Weight, calories, macros, and water tile 2 by 2, using auto-fit minmax(440px, 1fr) at large (two across at the shared 1200 cap). Settings uses the same shared wide width as every tab page, so form steppers stay readable instead of stretching across the container. The drilldown on wide shows a horizontal tab row for quick switching without losing context. Login on large shows a 72 icon and the 440 form.
 
 One-hand dock. On phones a fixed row sits above the tab bar at `insets.bottom` plus 64 plus 10. The row uses left and right 12, flex row gap 8, and four squares flex 1 min 56 tall for Breakfast, Lunch, Dinner, and Snack with each 52 square. It adds a 56 square primary water quick add at the end. Hit targets are 48 minimum. Thumb arc stays centered. Labels use the full meal name and stay on one line.
 
@@ -225,19 +230,19 @@ One-hand dock. On phones a fixed row sits above the tab bar at `insets.bottom` p
 
 ## Elevation and depth
 
-Flat, never lifted. Rule weight and invert carry depth, not shadow.
+Cards sit on hard plates. Rule weight and invert carry hierarchy inside the card; the plate carries the card on the paper.
 
-Sheets at rest are paper or surface with a 1.5px ink rule and no blur. Pressed sheets invert or fill with `surfaceAlt`. The only elevation is the pressed scale from `0.92` to `0.98`.
+Sheets at rest are paper or surface with a 1.5px ink rule and no blur, offset onto a solid plate sheet in the border ink. Pressed sheets invert or fill with `surfaceAlt`. The FAB slides 3px onto its plate when pressed (`plates.md` in `src/theme/tokens.ts`, rendered by `src/components/Plate.tsx`) instead of scaling.
 
 ### Shadow vocabulary
 
-- **No shadows.** Every `shadow-soft` token is overridden to `none` and replaced with a border. If a component needs emphasis, the component uses a heavier 1.5px rule or an invert.
-- **Fab and dock.** Former lift `0 8 24 rgba` with `elevation 8` is removed and replaced with square 1.5px rule.
+- **No soft shadows.** Every `shadow-soft` token is overridden to `none`. Blur is a regression.
+- **Hard plate.** One solid sheet offset exactly 3px behind a card or key in the border ink (`plates` in `src/theme/tokens.ts`, `src/components/Plate.tsx`). Main diary cards, meal sections, food rows, stat cards, settings sections, and the toast sit on plates. Standalone keys on the paper (date keys, nav keys, log-meal tabs, bottom cluster keys, FAB) each sit on their own plate. Controls inside a plated card (chips, steppers, pills, icon wells) stay flat and bordered. That inner-flat, outer-plated split is the consistency rule; never plate a card inside a plated card.
 - **Popover.** Former `0 6 20 rgba` is removed and replaced with square 1.5px rule and no blur.
 
 ### Named rules
 
-**The flat-by-default rule.** No sheet floats. Borders mark sheets, invert marks selection, and scale marks press. A shadow is a regression.
+**The plate rule.** Soft shadow is a regression; a hard offset sheet is the system. One plate level deep: never plate a card inside a plated card.
 
 ## Shapes
 
@@ -248,7 +253,7 @@ Sharp and square. All radii are `0`. Cards, buttons, inputs, tabs, pills, bars, 
 ### Buttons
 
 - **Shape.** Shape is square `0` with `1.5px` rule. Padding is `12 16` at md and `10 12` at sm. Radius stays `0`.
-- **Primary.** Ink fill is `#0b57d0` on light with white mono label, and `#90b4ff` on dark with `#1a1b26` label. Hover and pressed depth use the strong fill `#0044cc` on light and `#7dcfff` on dark. Active uses `scale 0.98`.
+- **Primary.** Ink fill is `#2a5fc9` on light with white mono label, and `#7aa2f7` on dark with `#1a1b26` label. Hover and pressed depth use the strong fill `#1e4ba3` on light and `#7dcfff` on dark. The FAB uses the volt plate instead.
 - **Ghost.** Ghost uses surface fill with `1.5px` ink rule and ink label.
 - **Icon.** Icons use Ionicons at 18 to 22 with square stroke, not round.
 
@@ -260,7 +265,7 @@ Sharp and square. All radii are `0`. Cards, buttons, inputs, tabs, pills, bars, 
 ### Cards and containers
 
 - **Corner style.** Corners are `0` everywhere.
-- **Background.** Background is `surface` sheet with `1.5px` ink rule and no shadow.
+- **Background.** Background is `surface` sheet with `1.5px` ink rule on the 3px hard plate.
 - **Internal padding.** Padding is `12` tight and `16` comfortable. Ledger header band uses `surfaceAlt` with 1.5px below rule.
 - **Nesting.** Sections nest one card level. Inside a card, use divider rules and flat rows, not bordered boxes inside bordered boxes.
 
@@ -272,11 +277,11 @@ Sharp and square. All radii are `0`. Cards, buttons, inputs, tabs, pills, bars, 
 
 ### Navigation
 
-Left rail is 104 on wide with `1.5px` right rule. Items are 80 wide with `0` radius and `1.5px` rule when focused. Focused items invert background to ink with paper label. Inactive items use `textMuted` on transparent. Bottom bar is `64` with insets and `1.5px` top rule. Items flex 1 with `0` radius and active invert. Labels use 9 mono uppercase wide tracking. Brand mark is 44 square with `1.5px` rule and `12` percent tint.
+Left rail mirrors the mobile dock rotated vertical: separated keys on the paper over transparent ground, 8px gaps, each key 84 wide and 56 tall on its own hard plate with a 1.5px ink rule, a 20px icon in a 24 well over an 11px uppercase label. The brand stamp is a full-width primary key at the top. Inactive keys use the surface fill with muted ink, hovered keys take `surfaceAlt` with their destination hue rule, the focused key fills with its hue, and pressed keys slide onto their plates. Below the tabs, after a wider gap, sits the Log food volt key at 56 tall (plus icon, one volt plate), then the Shortcuts key at 48 tall on web only (help-circle icon, quiet surface fill). Both are buttons, not tabs: they navigate to Today with a `todayAction` param and Today opens the log or shortcuts sheet. The GitHub link follows as a quieter 48px key after a wider gap, with no divider rule. Mobile navigation is four separated keys floating on the paper: 12px insets on the sides and bottom plus safe area, 8px gaps, each key 56px tall with its own `1.5px` border and 4px plate. The active key fills with its tab hue (Today primary, AI weight violet, Stats success green, Settings warning); inactive keys use the surface fill. Labels stay visible at every width, 11px mono uppercase. Brand mark is 44 square with `1.5px` rule and `12` percent tint.
 
 ### Calorie gauge
 
-Square perimeter gauge, not a circle. Size is 132 default, 136 mobile, 150 wide. Track uses `surfaceAlt`. Macro segments run clockwise from the top-left corner at 10 stroke with sharp mitred corners and 1.5 gap. Center uses 28 mono extra bold tabular. Label uses 12 mono muted uppercase. The gauge and the container share the same square.
+Square perimeter gauge, not a circle. Size runs 176 to 208 by viewport. The `surfaceAlt` track sits inside a 1.5px ink frame, so the square reads at 0%. Macro segments run clockwise from the top-left corner at 10 stroke scaled by size, sharp mitred corners, with a 3px track gap between segments and a filled notch marking the start corner. Over goal, the frame and notch turn danger. Center stacks only the eaten count in mono extra bold tabular fit by text length (one or two digits get a taller cap plus a KCAL unit, so a lone slashed 0 reads as a number) over a LEFT or OVER line, then Adjust tomorrow when over. The card header band already carries consumed and goal, so the center never repeats them. The gauge and the container share the same square.
 
 ### Loading spinner
 
@@ -284,7 +289,19 @@ Square well with a full `surfaceAlt` track. One single edge carries the ink and 
 
 ### Tab dock for phones
 
-Height is 48 plus safe area with `1.5px` top rule. Icons are 18 in a 24 well with gap 2. Labels appear only at 480 and wider at 8px uppercase 0.08 tracking. Below 480, icons stand alone. No loose text sits on small screens. Active invert uses primary fill with paper icon.
+Four separated keys, 56 tall, 8px gaps, detached 12px from the sides and bottom (plus safe area), each on its own 3px plate. Icons are 20 in a 24 well. Labels always show at 11px uppercase 0.1 tracking. The active key fills with its own hue; inactive keys use the surface fill with `textMuted` content.
+
+### Date bar
+
+Separated keys at every width, 52 tall, 8px gaps, each key with its own border and 3px plate: previous day (44), date (flex, solid primary ground), next day (44), then the streak key or the volt back-to-today key, then refresh (dropped below 380px, where pull-to-refresh covers it) and copy. Never a merged strip: shared rules make cells crowd and merge their shadows. The compact date label (`Today`, `12/14`) keeps the text whole on narrow phones. The streak key (`src/components/StreakKey.tsx`) always renders on today: muted on `surfaceAlt` at 0, warning fill above 0, so the bar never jumps. Its slot is capped at 72 to 104 wide with `flexShrink` 0, the count steps down in size as digits grow (floor 11, thousands separated), and the count alone carries the key; the full phrase lives in the accessibility label. The date label absorbs the rest and never truncates while the streak fits its cap.
+
+### Demo banner
+
+On phones the demo strip runs edge to edge with icon and copy at the left and Reset plus Exit at the right. On wide screens it becomes a contained strip on its own hard plate, capped at the diary content width and aligned with the columns below, with icon, copy, and both keys packed to the left edge of a bordered surface sheet. Reset carries a primary tint fill with primary text, never the volt plate; Exit sits on the surface fill.
+
+### Stat cards
+
+The summary header, water, weight, and stats comparison tiles use the stat-card pattern: a value band in the accent tint closed by a 3px accent rule, over a `surfaceAlt` label strip. Water adds a thin progress track in its band; weight keeps its spark bars there.
 
 ### Meal section header
 
@@ -298,7 +315,7 @@ Every modal dismisses on backdrop tap and `Escape`. `ModalContainer` wide render
 
 ### Modal header
 
-Every functional dialog takes `ModalHeader` in `src/components/ModalHeader.tsx`. The header shows a 5px accent bar on the top edge, then a tinted band with a solid accent icon well, an accent title, and a muted subtitle. Water uses water cyan. Weight uses weight violet. Create and pickers use primary or the target meal color. Text inside dialogs never uses gluestack gray scales. Titles use ink. Secondary copy uses `textMuted`. Both use explicit styles, so contrast holds on native and web.
+Every functional dialog takes `ModalHeader` in `src/components/ModalHeader.tsx`. The header shows a 4px accent bar on the top edge, then a tinted band closed by a 3px accent rule, with a solid accent icon well, an accent title, and a muted subtitle that may wrap to two lines. Water uses water cyan. Weight uses weight violet. Create and pickers use primary or the target meal color. The date pickers keep their month row under the same bar and button sizes. Primary modal actions (Log, Copy, Today) use the volt plate at 52px; secondary keys are bordered surface keys at the same height. Dialog sheets sit on the 3px plate. Controls inside a sheet stay flat and bordered.
 
 ### Log meal FAB cluster
 
@@ -330,8 +347,8 @@ Square minus and plus at 36 or 48 use `1.5px` ink rule and surface fill. Central
 ### Do not
 
 - Round anything. Use no `3xl`, no `full`, and no `12` radius.
-- Shadow anything. Use no `soft-2`, no `0 8 24`, and no blur.
+- Shadow anything soft. Use no `soft-2`, no `0 8 24`, and no blur. Depth is the hard plate, one level deep.
 - Tint header weight with teal scatter. Ink is the header weight. Color stays only for data where needed.
 - Hide focus. The `1.5px` square outline at `1px` offset is not optional.
 - Rely on color for meal identity. Meal name labels carry the ledger, not hue.
-- Trap content behind the dock. Scroll reserves `pb-40` on phones.
+- Trap content behind the FAB. The Today scroll reserves `pb-32` on phones so the last meal clears the FAB above the nav keys.

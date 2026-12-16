@@ -62,6 +62,9 @@ async function captureAll() {
         .getByRole("button", { name: /calendar/i })
         .first()
         .waitFor({ timeout: 30000 })
+      // The calendar button can match during the demo splash. The seeded
+      // 35-day streak only exists once the diary itself has mounted.
+      await page.getByText("35", { exact: true }).first().waitFor({ timeout: 30000 })
       await page.evaluate(() => document.fonts?.ready)
       await page.waitForTimeout(1500)
       await page.screenshot({ path: join(OUT_DIR, `dashboard-${scheme}.png`) })
@@ -110,7 +113,7 @@ async function captureAll() {
       } else {
         await page.locator('[aria-label*="calories"]').first().click()
       }
-      await page.getByRole("button", { name: /Add.*to diary/ }).waitFor({ timeout: 15000 })
+      await page.getByRole("button", { name: /Log .*to diary/ }).waitFor({ timeout: 15000 })
       await page.evaluate(() => document.fonts?.ready)
       await page.waitForTimeout(1200)
       await page.screenshot({ path: join(OUT_DIR, `add-food-${scheme}.png`) })
