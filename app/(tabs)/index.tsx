@@ -1708,7 +1708,6 @@ export default function TodayScreen() {
             <Fab
               size="md"
               icon="plus"
-              label="Log food"
               onPress={() => setLogSlotOpen(true)}
               accessibilityLabel="Log food into diary"
             />
