@@ -1,6 +1,11 @@
 import { Platform } from "react-native"
 import * as SecureStore from "expo-secure-store"
-import { deleteSecureItem, getSecureItem, setSecureItem } from "../secure-storage"
+import {
+  deleteSecureItem,
+  getSecureItem,
+  resetSecureStoreAvailabilityCache,
+  setSecureItem,
+} from "../secure-storage"
 
 jest.mock("expo-secure-store", () => ({
   isAvailableAsync: jest.fn(),
@@ -25,6 +30,7 @@ describe("secure storage", () => {
 
   beforeEach(() => {
     jest.clearAllMocks()
+    resetSecureStoreAvailabilityCache()
     store.clear()
     Object.defineProperty(globalThis, "localStorage", {
       value: {
@@ -73,6 +79,7 @@ describe("secure storage", () => {
     expect(mockSet).toHaveBeenCalledWith("k", "v")
     await deleteSecureItem("k")
     expect(mockDelete).toHaveBeenCalledWith("k")
+    expect(mockIsAvailable).toHaveBeenCalledTimes(1)
   })
 
   it("falls back to null when SecureStore is unavailable", async () => {

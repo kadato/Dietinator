@@ -18,13 +18,34 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   })
 }
 
+// Availability cannot change during a native session, and boot reads several
+// keys in parallel. Share one check and remember a positive answer so each
+// read does not pay for another bridge round-trip. A failed check is retried
+// on the next call rather than latching the fallback path.
+let secureStoreAvailable = false
+let availabilityCheck: Promise<boolean> | null = null
+
 async function isSecureStoreAvailable(): Promise<boolean> {
   if (Platform.OS === "web") return false
-  try {
-    return await withTimeout(SecureStore.isAvailableAsync(), 800)
-  } catch {
-    return false
+  if (secureStoreAvailable) return true
+  if (!availabilityCheck) {
+    availabilityCheck = withTimeout(SecureStore.isAvailableAsync(), 800)
+      .then((available) => {
+        if (available) secureStoreAvailable = true
+        return available
+      })
+      .catch(() => false)
+      .finally(() => {
+        availabilityCheck = null
+      })
   }
+  return availabilityCheck
+}
+
+/** Clear the memoized availability check (tests only). */
+export function resetSecureStoreAvailabilityCache(): void {
+  secureStoreAvailable = false
+  availabilityCheck = null
 }
 
 export async function getSecureItem(key: string): Promise<string | null> {
