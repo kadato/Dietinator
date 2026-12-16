@@ -11,31 +11,40 @@ export const darkColors: ColorPalette = {
   primaryStrong: "#7dcfff",
   primaryMuted: "#bb9af7",
   onPrimary: "#1a1b26",
-  onPrimaryMuted: "#c0caf5",
+  // Secondary text on the primary fill (chat timestamps). Must stay dark
+  // against the light primary: #2b3350 clears 4.9:1 on #7aa2f7. The old
+  // #c0caf5 sat at 1.56:1 and was effectively invisible.
+  onPrimaryMuted: "#2b3350",
   primaryOverlay: "rgba(122,162,247,0.14)",
   text: "#c0caf5",
   textMuted: "#8c9cc4",
   textOnBackground: "#c0caf5",
-  danger: "#f7768e",
+  danger: "#f8859a",
   warning: "#e0af68",
   onWarning: "#1a1b26",
   volt: "#ff9e64",
   onVolt: "#15161e",
-  border: "#646e9b",
+  // Border clears 3:1 against surface and surfaceAlt (WCAG 1.4.11); the old
+  // #646e9b sat at 2.94/2.55 and card edges dissolved on the void.
+  border: "#7a84b8",
   // Tokyo Night syntax hues double as the meal/macro code: blue breakfast and
   // protein, gold lunch and carbs, rose dinner and fat, green snack and
-  // success. On the dark void they stay bright enough for text on tinted wells.
-  breakfast: "#7aa2f7",
+  // success. Breakfast, dinner, danger, and weight are lifted a step from the
+  // stock Tokyo hues so hue text clears 4.5:1 on its own 16% tint over the
+  // card surface; see src/theme/__tests__/contrast.test.ts.
+  breakfast: "#85a9f8",
   lunch: "#e0af68",
-  dinner: "#f7768e",
+  dinner: "#f8859a",
   snack: "#9ece6a",
   water: "#7dcfff",
-  weight: "#bb9af7",
+  weight: "#c0a2f8",
   success: "#9ece6a",
 }
 
-/** Tokyo Night Light, Dietinator's default light. Values mirror the
- *  `tokyo-night-light` VSCode preset so default and preset stay the same theme. */
+/** Tokyo Night Light, Dietinator's default light. Shares the
+ *  `tokyo-night-light` preset's grounds and hue family, but both palettes are
+ *  tuned separately to the contrast contract in
+ *  src/theme/__tests__/contrast.test.ts (their surfaces differ). */
 export const lightColors: ColorPalette = {
   background: "#d5d6db",
   surface: "#f3f4f9",
@@ -56,9 +65,11 @@ export const lightColors: ColorPalette = {
   onVolt: "#ffffff",
   border: "#343b58",
   // Deep prints of the Tokyo Night hues. Light-mode text on tinted wells needs
-  // AA contrast, so the bright dark-theme hues darken to these values.
+  // AA contrast, so the bright dark-theme hues darken to these values. Lunch
+  // is deepened past the stock light hue (#8f5e15 sat at 4.20:1 on its own
+  // 14% tint); #784f12 clears 4.5:1 on tints up to 20% and on the page ground.
   breakfast: "#34548a",
-  lunch: "#8f5e15",
+  lunch: "#784f12",
   dinner: "#8c4351",
   snack: "#33635c",
   water: "#00506b",

@@ -80,6 +80,7 @@ export {
   barTrackStyle,
   barHighlight,
   flat,
+  plateShadow,
 } from "./theme/helpers"
 export { presets as textPresets, monoTabular, monoUppercase } from "./theme/typography"
 export { borderBase, cardBase, wellBase, thinBorder } from "./theme/styles"

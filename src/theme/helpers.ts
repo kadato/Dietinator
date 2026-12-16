@@ -1,8 +1,19 @@
 import type { ColorPalette } from "./palette"
-import { borders, radii, tints, overlays } from "./tokens"
+import { borders, radii, tints, overlays, plates } from "./tokens"
 import { withAlpha } from "@/utils/color"
 
 export { borders, radii, tints, overlays }
+
+/**
+ * Hard plate shadow as an inline style, for surfaces that cannot take a
+ * <Plate> sibling (style-driven shells, pressed keys). Same 3px offset in
+ * the border ink everywhere. Prefer <Plate> for static cards and headers.
+ */
+export function plateShadow(colors: ColorPalette) {
+  return {
+    boxShadow: `${plates.md}px ${plates.md}px 0 ${colors.border}`,
+  } as const
+}
 
 /**
  * Shared chip / pill ground tint. Keeps the 14% rule in one place so

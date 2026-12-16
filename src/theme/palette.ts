@@ -7,7 +7,7 @@ export type ColorPalette = {
   primaryStrong: string
   primaryMuted: string
   onPrimary: string
-  /** Secondary text on primary surfaces, headers and bubbles, clears 4.5 to 1 in both themes. */
+  /** Secondary text on primary surfaces, headers and bubbles. Clears 4.5 to 1 on primary in both default themes; pinned by the contrast test. */
   onPrimaryMuted: string
   /** Translucent chip/avatar surface laid on top of primary backgrounds. */
   primaryOverlay: string

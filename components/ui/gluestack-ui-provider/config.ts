@@ -140,10 +140,11 @@ export const config = {
     "--color-outline-900": "20 22 30",
     "--color-outline-950": "15 16 22",
 
-    /* Background, Tokyo paper */
+    /* Background, Tokyo paper. 50 mirrors lightColors.surface and 100
+       mirrors surfaceAlt; pinned by src/theme/__tests__/contrast.test.ts. */
     "--color-background-0": "225 226 231",
-    "--color-background-50": "255 255 255",
-    "--color-background-100": "213 214 219",
+    "--color-background-50": "243 244 249",
+    "--color-background-100": "226 228 238",
     "--color-background-200": "169 177 214",
     "--color-background-300": "120 128 160",
     "--color-background-400": "90 100 140",

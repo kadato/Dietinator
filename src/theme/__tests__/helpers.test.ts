@@ -12,6 +12,7 @@ import {
   pressedStyle,
   barTrackStyle,
   barHighlight,
+  plateShadow,
   borders,
   radii,
   tints,
@@ -101,6 +102,10 @@ describe("theme helpers", () => {
     const style = pressedStyle(darkColors)
     expect(style.backgroundColor).toBe(darkColors.surfaceAlt)
     expect(style.opacity).toBe(0.9)
+  })
+
+  it("generates plateShadow from the plate token", () => {
+    expect(plateShadow(darkColors)).toEqual({ boxShadow: `3px 3px 0 ${darkColors.border}` })
   })
 
   it("generates barTrackStyle", () => {
