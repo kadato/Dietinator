@@ -96,9 +96,31 @@ export function clearYazioProfileCache(): void {
   profilePromise = null
 }
 
+/**
+ * The yazio client only caches a token after a call that started from the
+ * stored token. When the stored token has expired, every concurrent
+ * `authenticate()` starts its own password grant, and the losing request fails
+ * the whole import. Share one in-flight authenticate promise per client so the
+ * profile warm-up and the first diary or food request cannot race each other.
+ */
+function shareAuthRefresh(yazio: Yazio): Yazio {
+  const auth = (yazio as unknown as { auth?: { authenticate?: () => Promise<unknown> } }).auth
+  if (!auth || typeof auth.authenticate !== "function") return yazio
+  const authenticate = auth.authenticate.bind(auth)
+  let inFlight: Promise<unknown> | null = null
+  auth.authenticate = () => {
+    if (!inFlight) {
+      inFlight = authenticate().finally(() => {
+        inFlight = null
+      })
+    }
+    return inFlight
+  }
+  return yazio
+}
+
 export async function initYazioClient(): Promise<Yazio | null> {
-  const token = await getToken()
-  const credentials = await getCredentials()
+  const [token, credentials] = await Promise.all([getToken(), getCredentials()])
   if (!token && !credentials) {
     client = null
     return null
@@ -111,11 +133,11 @@ export async function initYazioClient(): Promise<Yazio | null> {
   // Pass BOTH when available: an expired cached token cannot be refreshed
   // without credentials (the yazio client re-auths from `credentials`).
   if (token && credentials) {
-    client = new Yazio({ token, credentials, onRefresh })
+    client = shareAuthRefresh(new Yazio({ token, credentials, onRefresh }))
   } else if (token) {
-    client = new Yazio({ token, onRefresh })
+    client = shareAuthRefresh(new Yazio({ token, onRefresh }))
   } else if (credentials) {
-    client = new Yazio({ credentials, onRefresh })
+    client = shareAuthRefresh(new Yazio({ credentials, onRefresh }))
   }
 
   return client
@@ -148,8 +170,9 @@ export async function loginWithCredentials(username: string, password: string): 
   const { ensureAccountDataIsolation } = await import("@/services/account")
   await ensureAccountDataIsolation(username)
   await saveCredentials({ username, password })
-  client = yazio
-  return yazio
+  const wrapped = shareAuthRefresh(yazio)
+  client = wrapped
+  return wrapped
 }
 
 export async function logoutYazio(): Promise<void> {
