@@ -18,7 +18,7 @@ export function useLayout(variant: LayoutVariant = "default") {
     const isWide = width >= layout.breakpointWide
     const isLarge = width >= layout.breakpointLarge
     const isXl = width >= layout.breakpointXl
-    // On large desktops the wide container grows to 1360 so the diary does
+    // On large desktops the wide container grows to the shared 1200 cap so the diary does
     // not sit as a narrow column in a sea of grid. Narrow and default keep
     // their caps for focused reading.
     const effectiveMax = isLarge && variant === "wide" ? layout.maxWidthXl : maxWidths[variant]

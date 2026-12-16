@@ -45,7 +45,17 @@ export type {
   ThemePreference,
   ThemeDefinition,
 } from "./theme/themes"
-export { spacing, borders, radii, tints, overlays, layout, fonts, typography } from "./theme/tokens"
+export {
+  spacing,
+  borders,
+  radii,
+  plates,
+  tints,
+  overlays,
+  layout,
+  fonts,
+  typography,
+} from "./theme/tokens"
 export {
   lightCssVars,
   darkCssVars,
@@ -56,6 +66,8 @@ export {
 export { vscodePresets } from "./theme/presets/vscode"
 export {
   chipTint,
+  voltOf,
+  onVoltOf,
   cardStyle,
   borderStyle,
   iconBoxStyle,

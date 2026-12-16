@@ -1,66 +1,69 @@
 import type { ColorPalette } from "./palette"
 import { vscodePresets } from "./presets/vscode"
 
+/** Tokyo Night (enkia/tokyo-night-vscode-theme), Dietinator's default dark.
+ *  Volt orange #ff9e64 is the solid action plate, borrowed from Physiquinator. */
 export const darkColors: ColorPalette = {
   background: "#1a1b26",
   surface: "#24283b",
-  surfaceAlt: "#292e42",
-  primary: "#90b4ff",
+  surfaceAlt: "#2d324a",
+  primary: "#7aa2f7",
   primaryStrong: "#7dcfff",
   primaryMuted: "#bb9af7",
   onPrimary: "#1a1b26",
-  onPrimaryMuted: "#24283b",
+  onPrimaryMuted: "#c0caf5",
   primaryOverlay: "rgba(122,162,247,0.14)",
   text: "#c0caf5",
-  textMuted: "#a9b1d6",
+  textMuted: "#8c9cc4",
   textOnBackground: "#c0caf5",
-  danger: "#ff7a8e",
+  danger: "#f7768e",
   warning: "#e0af68",
   onWarning: "#1a1b26",
-  border: "#6b739c",
-  // Saturated, colorblind-safe macro and meal palette, Wong and Okabe-Ito.
-  // Blue for protein and breakfast, amber for carbs and lunch, vermillion for
-  // fat and dinner remain distinct under deuteranopia, protanopia, or
-  // tritanopia. Snack keeps a teal that is luminance-separated from the three.
-  // Breakfast and dinner are lifted past the Okabe-Ito originals until they
-  // clear 4.5 to 1 as text on their own tinted chip wells.
-  breakfast: "#8db8ff",
-  lunch: "#FFB020",
-  dinner: "#ff9dac",
-  snack: "#2EC4B6",
-  water: "#38bdf8",
-  weight: "#c4b5fd",
-  success: "#4ade80",
+  volt: "#ff9e64",
+  onVolt: "#15161e",
+  border: "#646e9b",
+  // Tokyo Night syntax hues double as the meal/macro code: blue breakfast and
+  // protein, gold lunch and carbs, rose dinner and fat, green snack and
+  // success. On the dark void they stay bright enough for text on tinted wells.
+  breakfast: "#7aa2f7",
+  lunch: "#e0af68",
+  dinner: "#f7768e",
+  snack: "#9ece6a",
+  water: "#7dcfff",
+  weight: "#bb9af7",
+  success: "#9ece6a",
 }
 
+/** Tokyo Night Light, Dietinator's default light. Values mirror the
+ *  `tokyo-night-light` VSCode preset so default and preset stay the same theme. */
 export const lightColors: ColorPalette = {
-  background: "#f1f5f9",
-  surface: "#ffffff",
-  surfaceAlt: "#e2e8f0",
-  primary: "#0b57d0",
-  primaryStrong: "#0044cc",
-  primaryMuted: "#0f172a",
+  background: "#d5d6db",
+  surface: "#f3f4f9",
+  surfaceAlt: "#e2e4ee",
+  primary: "#2a5fc9",
+  primaryStrong: "#1e4ba3",
+  primaryMuted: "#5a638c",
   onPrimary: "#ffffff",
-  onPrimaryMuted: "#f1f5f9",
-  primaryOverlay: "rgba(11,87,208,0.14)",
-  text: "#0f172a",
-  textMuted: "#475569",
-  textOnBackground: "#0f172a",
-  danger: "#be123c",
-  warning: "#92400e",
+  onPrimaryMuted: "#e2e4ee",
+  primaryOverlay: "rgba(42,95,201,0.14)",
+  text: "#343b58",
+  textMuted: "#444a6b",
+  textOnBackground: "#343b58",
+  danger: "#8a1a2e",
+  warning: "#8a5a00",
   onWarning: "#ffffff",
-  border: "#0f172a",
-  // Vivid terminal: saturated but still 4.5 to 1 as text on white and on
-  // their own tinted wells. Sky for breakfast and protein, amber-brown for
-  // lunch and carbs, rose for dinner and fat, teal for snack. Water is cyan
-  // distinct from breakfast blue, weight is violet, success is green.
-  breakfast: "#035a8a",
-  lunch: "#92400e",
-  dinner: "#9f1239",
-  snack: "#0e6e66",
-  water: "#0c6a85",
-  weight: "#6d28d9",
-  success: "#15803d",
+  volt: "#ba5600",
+  onVolt: "#ffffff",
+  border: "#343b58",
+  // Deep prints of the Tokyo Night hues. Light-mode text on tinted wells needs
+  // AA contrast, so the bright dark-theme hues darken to these values.
+  breakfast: "#34548a",
+  lunch: "#8f5e15",
+  dinner: "#8c4351",
+  snack: "#33635c",
+  water: "#00506b",
+  weight: "#5a1e9e",
+  success: "#2f5a16",
 }
 
 export type BuiltinThemeName = "light" | "dark"

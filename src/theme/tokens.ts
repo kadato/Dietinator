@@ -21,6 +21,17 @@ export const radii = {
 } as const
 
 /**
+ * Hard plate shadow offset. One size everywhere: every plated card and key
+ * sits on the same 3px sheet, so shadows never compete. Press collapses it.
+ * Keep card margins OUTSIDE the Plate wrapper: a margin inside the wrapper
+ * stretches the shadow sheet across the whole margin as a thick band.
+ */
+export const plates = {
+  sm: 3,
+  md: 3,
+} as const
+
+/**
  * Chip tint alpha - centralizes the 14% rule so contrast can be tuned once.
  * Update here and every meal pill, budget badge and icon well follows.
  */
@@ -55,10 +66,10 @@ export const layout = {
   breakpointXl: 1440,
   maxWidthNarrow: 420,
   maxWidthContent: 720,
-  maxWidthWide: 1160,
-  maxWidthXl: 1360,
+  maxWidthWide: 1200,
+  maxWidthXl: 1200,
   /** Centered app shell for wide viewports so nothing rests on the screen edge. */
-  shellMaxWidth: 1440,
+  shellMaxWidth: 1364,
   shellPadding: 24,
   shellGap: 20,
   sideTabWidth: 96,

@@ -24,6 +24,8 @@ function varsForPalette(colors: ColorPalette, isDark: boolean): CssVarMap {
     "--app-danger": colors.danger,
     "--app-warning": colors.warning,
     "--app-on-primary": colors.onPrimary,
+    "--app-volt": colors.volt ?? colors.warning,
+    "--app-on-volt": colors.onVolt ?? colors.onWarning,
     "--meal-b": colors.breakfast,
     "--meal-l": colors.lunch,
     "--meal-d": colors.dinner,

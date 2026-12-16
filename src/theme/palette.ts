@@ -18,6 +18,10 @@ export type ColorPalette = {
   danger: string
   warning: string
   onWarning: string
+  /** Solid action plate fill (Physiquinator volt). Optional: presets fall back to warning. */
+  volt?: string
+  /** Text/icons on the volt fill. */
+  onVolt?: string
   border: string
   breakfast: string
   lunch: string

@@ -13,6 +13,16 @@ export function chipTint(accent: string, alpha: number = tints.chip): string {
   return withAlpha(accent, alpha)
 }
 
+/** Solid action plate fill. Presets without a volt fall back to their warning hue. */
+export function voltOf(colors: ColorPalette): string {
+  return colors.volt ?? colors.warning ?? colors.primary
+}
+
+/** Text on the volt plate. Falls back with `voltOf` so the pair stays matched. */
+export function onVoltOf(colors: ColorPalette): string {
+  return colors.onVolt ?? (colors.volt ? colors.onPrimary : colors.onWarning)
+}
+
 /**
  * Card / sheet chrome: surface + 1.5px ink rule, flat, no shadow.
  * Terminal depth is rule weight and invert, never lift.

@@ -11,7 +11,17 @@
 
 export type { ColorPalette, MealType } from "./palette"
 
-export { spacing, borders, radii, tints, overlays, layout, fonts, typography } from "./tokens"
+export {
+  spacing,
+  borders,
+  radii,
+  plates,
+  tints,
+  overlays,
+  layout,
+  fonts,
+  typography,
+} from "./tokens"
 
 export {
   darkColors,
@@ -33,6 +43,8 @@ export {
 
 export {
   chipTint,
+  voltOf,
+  onVoltOf,
   cardStyle,
   borderStyle,
   iconBoxStyle,

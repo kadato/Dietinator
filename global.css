@@ -60,65 +60,71 @@ textarea::placeholder {
  * map via var() so only one hex copy exists.
  */
 :root {
-  --app-background: #f1f5f9;
-  --app-surface: #ffffff;
-  --app-surface-alt: #e2e8f0;
-  --app-primary: #0b57d0;
-  --app-border: #0f172a;
-  --app-text: #0f172a;
-  --app-text-muted: #475569;
-  --app-danger: #be123c;
-  --app-warning: #92400e;
+  /* Tokyo Night Light - the default light palette. Mirror src/theme/themes.ts lightColors. */
+  --app-background: #d5d6db;
+  --app-surface: #f3f4f9;
+  --app-surface-alt: #e2e4ee;
+  --app-primary: #2a5fc9;
+  --app-border: #343b58;
+  --app-text: #343b58;
+  --app-text-muted: #444a6b;
+  --app-danger: #8a1a2e;
+  --app-warning: #8a5a00;
   --app-on-primary: #ffffff;
-  --meal-b: #035a8a;
-  --meal-l: #92400e;
-  --meal-d: #9f1239;
-  --meal-s: #0e6e66;
-  --app-water: #0c6a85;
-  --app-weight: #6d28d9;
-  --app-success: #15803d;
-  --bg-grid: rgba(15, 23, 42, 0.035);
-  --paper-grid: rgba(15, 23, 42, 0.035);
+  --app-volt: #ba5600;
+  --app-on-volt: #ffffff;
+  --meal-b: #34548a;
+  --meal-l: #8f5e15;
+  --meal-d: #8c4351;
+  --meal-s: #33635c;
+  --app-water: #00506b;
+  --app-weight: #5a1e9e;
+  --app-success: #2f5a16;
+  --bg-grid: rgba(52, 59, 88, 0.05);
+  --paper-grid: rgba(52, 59, 88, 0.05);
   --scrim: rgba(26, 27, 38, 0.65);
-  --bg: #f1f5f9;
-  --surface: #ffffff;
-  --surface-alt: #e2e8f0;
-  --ink: #0f172a;
-  --ink-muted: #475569;
-  --primary: #0b57d0;
+  --bg: #d5d6db;
+  --surface: #f3f4f9;
+  --surface-alt: #e2e4ee;
+  --ink: #343b58;
+  --ink-muted: #444a6b;
+  --primary: #2a5fc9;
   --on-primary: #ffffff;
-  --border: #0f172a;
+  --border: #343b58;
 }
 
 html.dark {
+  /* Tokyo Night - the default dark palette. Mirror src/theme/themes.ts darkColors. */
   --app-background: #1a1b26;
   --app-surface: #24283b;
-  --app-surface-alt: #292e42;
-  --app-primary: #90b4ff;
-  --app-border: #6b739c;
+  --app-surface-alt: #2d324a;
+  --app-primary: #7aa2f7;
+  --app-border: #646e9b;
   --app-text: #c0caf5;
-  --app-text-muted: #a9b1d6;
-  --app-danger: #ff7a8e;
+  --app-text-muted: #8c9cc4;
+  --app-danger: #f7768e;
   --app-warning: #e0af68;
   --app-on-primary: #1a1b26;
-  --meal-b: #8db8ff;
-  --meal-l: #ffb020;
-  --meal-d: #ff9dac;
-  --meal-s: #2ec4b6;
-  --app-water: #38bdf8;
-  --app-weight: #c4b5fd;
-  --app-success: #4ade80;
+  --app-volt: #ff9e64;
+  --app-on-volt: #15161e;
+  --meal-b: #7aa2f7;
+  --meal-l: #e0af68;
+  --meal-d: #f7768e;
+  --meal-s: #9ece6a;
+  --app-water: #7dcfff;
+  --app-weight: #bb9af7;
+  --app-success: #9ece6a;
   --bg-grid: rgba(192, 202, 245, 0.035);
   --paper-grid: rgba(192, 202, 245, 0.035);
   --scrim: rgba(26, 27, 38, 0.65);
   --bg: #1a1b26;
   --surface: #24283b;
-  --surface-alt: #292e42;
+  --surface-alt: #2d324a;
   --ink: #c0caf5;
-  --ink-muted: #a9b1d6;
-  --primary: #90b4ff;
+  --ink-muted: #8c9cc4;
+  --primary: #7aa2f7;
   --on-primary: #1a1b26;
-  --border: #6b739c;
+  --border: #646e9b;
 }
 
 html.theme-vscode-dark {
@@ -646,9 +652,7 @@ p,
   text-wrap: pretty;
 }
 
-/* Big screen: stabilize scrollbar and avoid layout shift */
 html {
-  scrollbar-gutter: stable;
   interpolate-size: allow-keywords;
 }
 
@@ -659,17 +663,17 @@ html {
 }
 
 /*
- * Hide scrollbars on coarse-pointer touch screens. Desktop keeps subtle native
- * scrollbars.
+ * No visible scrollbars anywhere. The ledger sheets scroll without chrome;
+ * a reserved gutter would leave a dead strip at the right edge.
  */
-@media (pointer: coarse) {
-  *::-webkit-scrollbar {
-    display: none;
-  }
-  * {
-    scrollbar-width: none;
-    -ms-overflow-style: none;
-  }
+*::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+* {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
 }
 
 /* Browser surfaces. Tokyo Night ink */

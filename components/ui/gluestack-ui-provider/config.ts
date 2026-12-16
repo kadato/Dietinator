@@ -20,8 +20,8 @@ export const config = {
     "--color-primary-100": "169 177 214",
     "--color-primary-200": "120 128 160",
     "--color-primary-300": "90 100 140",
-    "--color-primary-400": "52 84 138",
-    "--color-primary-500": "52 84 138",
+    "--color-primary-400": "42 95 201",
+    "--color-primary-500": "42 95 201",
     "--color-primary-600": "40 68 115",
     "--color-primary-700": "33 52 92",
     "--color-primary-800": "26 27 38",
@@ -162,8 +162,8 @@ export const config = {
     "--color-background-info": "235 248 254",
 
     /* Focus Ring Indicator, Tokyo ink */
-    "--color-indicator-primary": "52 84 138",
-    "--color-indicator-info": "52 84 138",
+    "--color-indicator-primary": "42 95 201",
+    "--color-indicator-info": "42 95 201",
     "--color-indicator-error": "140 67 81",
   }),
   dark: vars({
