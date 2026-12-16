@@ -26,23 +26,23 @@ text-muted-dark: "#8c9cc4"
 text-on-background: "#343b58"
 text-on-background-dark: "#c0caf5"
 border: "#343b58"
-border-dark: "#646e9b"
+border-dark: "#7a84b8"
 breakfast: "#34548a"
-breakfast-dark: "#7aa2f7"
-lunch: "#8f5e15"
+breakfast-dark: "#85a9f8"
+lunch: "#784f12"
 lunch-dark: "#e0af68"
 dinner: "#8c4351"
-dinner-dark: "#f7768e"
+dinner-dark: "#f8859a"
 snack: "#33635c"
 snack-dark: "#9ece6a"
 water: "#00506b"
 water-dark: "#7dcfff"
 weight: "#5a1e9e"
-weight-dark: "#bb9af7"
+weight-dark: "#c0a2f8"
 success: "#2f5a16"
 success-dark: "#9ece6a"
 danger: "#8a1a2e"
-danger-dark: "#f7768e"
+danger-dark: "#f8859a"
 warning: "#8a5a00"
 warning-dark: "#e0af68"
 ink-grid: "rgba(15,23,42,0.035)"
@@ -148,7 +148,7 @@ This system keeps product truth, content, function, and constraints. It drops th
 - Square strict. Every card, button, input, bar, and tab uses `0` radius with a 1.5px ink rule. Tinted chips use 1px interior rules, not glows.
 - Mono ledger. Departure Mono runs everywhere. Tabular numbers stay forced. Headings use uppercase at 0.04 to 0.08 tracking.
 - Paper grid system. Light mode draws a 24px graph on `#d5d6db`. Dark mode draws a 24px dotted void on `#1a1b26` at `0.035` alpha. The system uses no gradients and no blur.
-- Tokyo Night ledger. Light paper is `#d5d6db` with wells `#e2e4ee`, ink `#343b58`, and primary `#2a5fc9`. Meals use the Tokyo Night hues deepened for light: `34548a 8f5e15 8c4351 33635c` with water `00506b`, weight `5a1e9e`, and success `2f5a16`. Macro colors hold 4.5 to 1. Dark Tokyo Night `#1a1b26` stays.
+- Tokyo Night ledger. Light paper is `#d5d6db` with wells `#e2e4ee`, ink `#343b58`, and primary `#2a5fc9`. Meals use the Tokyo Night hues deepened for light: `34548a 784f12 8c4351 33635c` with water `00506b`, weight `5a1e9e`, and success `2f5a16`. Hue text holds 4.5 to 1 on its own tint over the card surface in both themes, pinned by `src/theme/__tests__/contrast.test.ts`.
 - Thumb-first density. Tight 4 to 12 rhythm. Generous separation sits between groups. The bottom dock holds 52 square keys for one-hand logging.
 - Plate authority. No soft shadows anywhere. Cards sit on hard offset plates; border weight and invert carry hierarchy inside them.
 
@@ -172,13 +172,13 @@ Full palette. Neutrals carry the page. Each meal and macro owns a card and bar. 
 
 ### Neutral
 
-- **Surface.** The fill uses #f3f4f9 on light and #24283b on dark. Sheets, cards, and modals use the fill. Each sheet carries a 1.5px `#343b58` rule on light and `#646e9b` on dark.
+- **Surface.** The fill uses #f3f4f9 on light and #24283b on dark. Sheets, cards, and modals use the fill. Each sheet carries a 1.5px `#343b58` rule on light and `#7a84b8` on dark.
 - **Surface alt.** The fill uses #e2e4ee on light and #2d324a on dark. Wells, tracks, and chip grounds use the fill. Bar track background uses the same fill.
 - **Ink.** Text uses #343b58 on light and #c0caf5 on dark. Body and numerals use the ink.
 - **Ink muted.** Text uses #444a6b on light and #8c9cc4 on dark. Secondary labels and helper use the muted ink.
 - **Ink on background.** Text uses #343b58 on light and #c0caf5 on dark. Section titles on the grid ground use the ink.
-- **Line.** Lines use #343b58 on light and #646e9b on dark. Every card edge is 1.5px. Hairline stays only for inner chip rules at 1px.
-- **Alert.** Danger uses #8a1a2e on light and #f7768e on dark and stays square. Warning uses #8a5a00 on light and #e0af68 on dark and stays square. Progress over budget flips to danger ink with 12 percent tint. Alerts never glow.
+- **Line.** Lines use #343b58 on light and #7a84b8 on dark, both clearing 3:1 against their grounds. Every card edge is 1.5px. Hairline stays only for inner chip rules at 1px.
+- **Alert.** Danger uses #8a1a2e on light and #f8859a on dark and stays square. Warning uses #8a5a00 on light and #e0af68 on dark and stays square. Progress over budget flips to danger ink with 12 percent tint. Alerts never glow.
 
 ### Named rules
 
@@ -237,12 +237,13 @@ Sheets at rest are paper or surface with a 1.5px ink rule and no blur, offset on
 ### Shadow vocabulary
 
 - **No soft shadows.** Every `shadow-soft` token is overridden to `none`. Blur is a regression.
-- **Hard plate.** One solid sheet offset exactly 3px behind a card or key in the border ink (`plates` in `src/theme/tokens.ts`, `src/components/Plate.tsx`). Main diary cards, meal sections, food rows, stat cards, settings sections, and the toast sit on plates. Standalone keys on the paper (date keys, nav keys, log-meal tabs, bottom cluster keys, FAB) each sit on their own plate. Controls inside a plated card (chips, steppers, pills, icon wells) stay flat and bordered. That inner-flat, outer-plated split is the consistency rule; never plate a card inside a plated card.
+- **Hard plate.** One solid sheet offset exactly 3px behind a card or key in the border ink (`plates` in `src/theme/tokens.ts`, `src/components/Plate.tsx`). Main diary cards, meal sections, food rows, stat cards, settings sections, dialogs, and the toast sit on plates. Standalone keys on the paper (date keys, nav keys, log-meal tabs, bottom cluster keys, FAB) each sit on their own plate. The plate renders two ways only: `<Plate>` for static surfaces, and `plateShadow()` in `src/theme/helpers.ts` where a style must carry the shadow itself (pressed keys, style-driven shells). No other box-shadow literals.
+- **Focal wells, commit keys, steppers, and fields.** Small controls inside a plated card (chips, pills, data-row icons) stay flat and bordered. Four kinds of inner control carry their own plate so they do not read flat: the icon well beside a title or subtitle (page, modal, and section headers, via `IconWell` and `ScreenHeader` in `src/components/`), the one primary commit key per footer or row (SAVE buttons, the log key on a meal row, modal primary actions), the plus and minus keys and center field of `NumberStepper`, and text inputs (the gluestack `Input` primitive plates itself; standalone fields use `plateShadow()`). Never plate a card inside a plated card.
 - **Popover.** Former `0 6 20 rgba` is removed and replaced with square 1.5px rule and no blur.
 
 ### Named rules
 
-**The plate rule.** Soft shadow is a regression; a hard offset sheet is the system. One plate level deep: never plate a card inside a plated card.
+**The plate rule.** Soft shadow is a regression; a hard offset sheet is the system. One plate level deep for cards: never plate a card inside a plated card. Focal title wells and primary commit keys are the only plated elements allowed inside a card.
 
 ## Shapes
 
@@ -315,7 +316,7 @@ Every modal dismisses on backdrop tap and `Escape`. `ModalContainer` wide render
 
 ### Modal header
 
-Every functional dialog takes `ModalHeader` in `src/components/ModalHeader.tsx`. The header shows a 4px accent bar on the top edge, then a tinted band closed by a 3px accent rule, with a solid accent icon well, an accent title, and a muted subtitle that may wrap to two lines. Water uses water cyan. Weight uses weight violet. Create and pickers use primary or the target meal color. The date pickers keep their month row under the same bar and button sizes. Primary modal actions (Log, Copy, Today) use the volt plate at 52px; secondary keys are bordered surface keys at the same height. Dialog sheets sit on the 3px plate. Controls inside a sheet stay flat and bordered.
+Every functional dialog takes `ModalHeader` in `src/components/ModalHeader.tsx`. The header shows a 4px accent bar on the top edge, then a tinted band closed by a 3px accent rule, with a solid accent icon well on its own hard plate, an accent title, and a muted subtitle that may wrap to two lines. Page headers take the same shape on the paper through `ScreenHeader`: a plated solid well, a 22px uppercase title, and a muted subtitle. Water uses water cyan. Weight uses weight violet. Create and pickers use primary or the target meal color. The date pickers keep their month row under the same bar and button sizes. Primary modal actions (Log, Copy, Today) use the volt plate at 52px; secondary keys are bordered surface keys at the same height. Dialog sheets sit on the 3px plate. Controls inside a sheet stay flat and bordered.
 
 ### Log meal FAB cluster
 
