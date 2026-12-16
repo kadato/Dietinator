@@ -144,4 +144,13 @@ describe("ensureFreshDemoSession", () => {
     mockDb()
     await expect(ensureFreshDemoSession()).resolves.toBe(true)
   })
+
+  it("uses pre-resolved auth instead of reading auth storage again", async () => {
+    mockGetSecureItem.mockResolvedValue(today)
+    await expect(
+      ensureFreshDemoSession({ activeAccountId: "user@example.com", loggedIn: true }),
+    ).resolves.toBe(false)
+    expect(mockGetActiveAccountId).not.toHaveBeenCalled()
+    expect(mockIsLoggedIn).not.toHaveBeenCalled()
+  })
 })

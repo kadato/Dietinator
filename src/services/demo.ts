@@ -784,9 +784,19 @@ export async function hasFreshDemoDataForToday(today: string = toDateKey()): Pro
  * - The function adopts legacy demo installs seeded before the stamp existed when
  *   they already cover today. Otherwise it reseeds them once.
  */
-export async function ensureFreshDemoSession(): Promise<boolean> {
+export async function ensureFreshDemoSession(resolved?: {
+  activeAccountId?: string | null
+  loggedIn?: boolean
+}): Promise<boolean> {
   try {
-    const [active, loggedIn] = await Promise.all([getActiveAccountId(), isLoggedIn()])
+    let active: string | null
+    let loggedIn: boolean
+    if (resolved?.activeAccountId !== undefined && resolved?.loggedIn !== undefined) {
+      active = resolved.activeAccountId
+      loggedIn = resolved.loggedIn
+    } else {
+      ;[active, loggedIn] = await Promise.all([getActiveAccountId(), isLoggedIn()])
+    }
     if (active !== "demo" || !loggedIn) return false
 
     if (isDemoQuery()) {

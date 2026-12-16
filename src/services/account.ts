@@ -68,13 +68,11 @@ async function restoreAccountData(accountId: string): Promise<void> {
           "height_cm",
           "target_weight_kg",
         ] as const
-        for (const col of cols) {
-          if (saved[col] !== undefined) {
-            await db.runAsync(
-              `UPDATE settings SET ${col} = ? WHERE id = 1`,
-              saved[col] as string | number,
-            )
-          }
+        const presentCols = cols.filter((col) => saved[col] !== undefined)
+        if (presentCols.length > 0) {
+          const assignments = presentCols.map((col) => `${col} = ?`).join(", ")
+          const values = presentCols.map((col) => saved[col] as string | number)
+          await db.runAsync(`UPDATE settings SET ${assignments} WHERE id = 1`, ...values)
         }
       } catch {}
     }
@@ -134,27 +132,40 @@ export async function ensureAccountDataIsolation(newAccountId: string): Promise<
   await setActiveAccountId(normalized)
 }
 
-/** Boot-time init: stamp the active account from existing auth without wiping. */
+/**
+ * Boot-time init: stamp the active account from existing auth without wiping.
+ * Callers that already read the active account and login flag can pass them to
+ * avoid repeating SecureStore reads on the boot path. Returns the active id.
+ */
 export async function initializeActiveAccountFromAuth(
   getCredentials: () => Promise<{ username: string } | null>,
   isLoggedIn: () => Promise<boolean>,
-): Promise<void> {
-  const existing = await getActiveAccountId()
-  if (existing) return
-  const loggedIn = await isLoggedIn()
-  if (!loggedIn) return
+  resolved?: { activeAccountId?: string | null; loggedIn?: boolean },
+): Promise<string | null> {
+  const existing =
+    resolved && resolved.activeAccountId !== undefined
+      ? resolved.activeAccountId
+      : await getActiveAccountId()
+  if (existing) return existing
+  const loggedIn = resolved?.loggedIn ?? (await isLoggedIn())
+  if (!loggedIn) return null
   const creds = await getCredentials()
   if (creds?.username?.trim()) {
-    await setActiveAccountId(normalizeAccountId(creds.username))
-  } else {
-    // Logged in without credentials is the demo account.
-    await setActiveAccountId("demo")
+    const id = normalizeAccountId(creds.username)
+    await setActiveAccountId(id)
+    return id
   }
+  // Logged in without credentials is the demo account.
+  await setActiveAccountId("demo")
+  return "demo"
 }
 
 /** Heal installs that leaked demo data before per-user tracking existed. */
-export async function healLeakedDemoDataIfNeeded(): Promise<void> {
-  const active = await getActiveAccountId()
+export async function healLeakedDemoDataIfNeeded(
+  resolvedActiveAccountId?: string | null,
+): Promise<void> {
+  const active =
+    resolvedActiveAccountId !== undefined ? resolvedActiveAccountId : await getActiveAccountId()
   if (!active || active === "demo") return
   try {
     if (await hasDemoData()) {

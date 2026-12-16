@@ -55,19 +55,21 @@ const AppActionsContext = createContext<AppActionsValue | null>(null)
 const ThemePreferenceContext = createContext<AppSettings["theme_preference"]>("system")
 const YazioAvailabilityContext = createContext<boolean>(true)
 
-async function resolveAuthState(): Promise<{ authenticated: boolean; isDemo: boolean }> {
-  const loggedIn = await isLoggedIn()
-  let demo = false
+async function resolveAuthState(): Promise<{
+  authenticated: boolean
+  isDemo: boolean
+  activeAccountId: string | null
+}> {
+  const [loggedIn, activeAccountId] = await Promise.all([
+    isLoggedIn(),
+    getActiveAccountId().catch(() => null),
+  ])
+  const demo = loggedIn && activeAccountId === "demo"
   if (loggedIn) {
-    try {
-      demo = (await getActiveAccountId()) === "demo"
-    } catch {
-      demo = false
-    }
     await setupClient()
     warmYazioProfile()
   }
-  return { authenticated: loggedIn, isDemo: demo }
+  return { authenticated: loggedIn, isDemo: demo, activeAccountId }
 }
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
@@ -97,6 +99,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     let settings = DEFAULT_SETTINGS
     let authenticated = false
     let isDemo = false
+    let resolvedAuth: { activeAccountId: string | null; loggedIn: boolean } | undefined
 
     const appendError = (err: unknown, fallback?: string) => {
       if (bootError !== null) return
@@ -120,22 +123,37 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (authRes.status === "fulfilled") {
       authenticated = authRes.value.authenticated
       isDemo = authRes.value.isDemo
+      resolvedAuth = {
+        activeAccountId: authRes.value.activeAccountId,
+        loggedIn: authRes.value.authenticated,
+      }
     } else {
       appendError(authRes.reason, "Boot step failed.")
     }
 
+    // Reuse the auth lookup from above instead of reading the same SecureStore
+    // keys again in each boot step.
+    let activeAccountId: string | null | undefined
     try {
-      await initializeActiveAccountFromAuth(getCredentials, isLoggedIn)
+      activeAccountId = await initializeActiveAccountFromAuth(
+        getCredentials,
+        isLoggedIn,
+        resolvedAuth,
+      )
     } catch (error) {
       appendError(error)
     }
     try {
-      await healLeakedDemoDataIfNeeded()
+      await healLeakedDemoDataIfNeeded(activeAccountId)
     } catch (error) {
       appendError(error)
     }
     try {
-      if (await ensureFreshDemoSession()) {
+      const demoLookup =
+        resolvedAuth && activeAccountId !== undefined
+          ? { activeAccountId, loggedIn: resolvedAuth.loggedIn }
+          : undefined
+      if (await ensureFreshDemoSession(demoLookup)) {
         settings = await getSettings()
       }
     } catch (error) {
