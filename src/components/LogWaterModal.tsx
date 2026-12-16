@@ -13,6 +13,7 @@ import { Feather } from "@expo/vector-icons"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { DatePickerModal } from "@/components/DatePickerModal"
 import { ModalHeader } from "@/components/ModalHeader"
+import { EmptyState } from "@/components/EmptyState"
 import { NumberStepper } from "@/components/NumberStepper"
 import { Fab } from "@/components/Fab"
 import { FabCluster } from "@/components/FabCluster"
@@ -362,33 +363,13 @@ export function LogWaterModal({ visible, initialDateKey, onClose, onSaved }: Pro
           ) : null}
 
           {entries.length === 0 ? (
-            <Box className="flex-1 items-center justify-center gap-2 py-10">
-              <Box
-                className="h-10 w-10 items-center justify-center rounded-none border"
-                style={{
-                  borderWidth: borders.width,
-                  borderColor: colors.border,
-                  borderRadius: radii.none,
-                  backgroundColor: colors.surfaceAlt,
-                  elevation: 0,
-                }}
-              >
-                <Feather name="droplet" size={20} color={colors.textMuted} />
-              </Box>
-              <Text
-                size="xs"
-                className="max-w-[260px] text-center"
-                style={{
-                  fontFamily: fonts.mono,
-                  fontVariant: ["tabular-nums"],
-                  textTransform: "uppercase",
-                  letterSpacing: 0.4,
-                  color: colors.textMuted,
-                }}
-              >
-                No water yet.
-              </Text>
-            </Box>
+            <EmptyState
+              icon="droplet"
+              iconColor={colors.water ?? colors.primary}
+              title="No water yet."
+              variant="compact"
+              className="flex-1 justify-center py-10"
+            />
           ) : (
             <Box className="mt-4">
               {entries.map((entry) => {

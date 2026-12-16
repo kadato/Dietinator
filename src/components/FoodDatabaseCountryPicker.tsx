@@ -19,7 +19,9 @@ import {
 } from "@/utils/food-database-country"
 import { useThemedStyles } from "@/hooks/useThemedStyles"
 import { useKeyboardHeight } from "@/hooks/useKeyboardVisible"
-import { spacing, fonts, type ColorPalette, borders, radii } from "@/theme"
+import { spacing, fonts, type ColorPalette, borders, radii, plateShadow } from "@/theme"
+import { useTheme } from "@/hooks/useTheme"
+import { IconWell } from "@/components/IconWell"
 
 type CountryOption = { code: string; label: string }
 
@@ -31,6 +33,7 @@ type Props = {
 }
 
 export function FoodDatabaseCountryPicker({ visible, selectedCode, onSelect, onClose }: Props) {
+  const { colors } = useTheme()
   const styles = useThemedStyles(createStyles)
   const insets = useSafeAreaInsets()
   const { keyboardHeight } = useKeyboardHeight()
@@ -71,7 +74,11 @@ export function FoodDatabaseCountryPicker({ visible, selectedCode, onSelect, onC
         ]}
       >
         <View style={styles.header}>
-          <Text style={styles.title}>Food database country</Text>
+          <IconWell icon="globe" accent={colors.primary} size={40} plated />
+          <View style={styles.headerText}>
+            <Text style={styles.title}>Food database country</Text>
+            <Text style={styles.hint}>YAZIO catalog</Text>
+          </View>
           <Pressable
             onPress={onClose}
             hitSlop={12}
@@ -82,7 +89,6 @@ export function FoodDatabaseCountryPicker({ visible, selectedCode, onSelect, onC
             <Feather name="x" size={22} color={styles.closeIcon.color} />
           </Pressable>
         </View>
-        <Text style={styles.hint}>YAZIO catalog</Text>
         <TextInput
           style={styles.search}
           placeholder="Search country…"
@@ -145,9 +151,13 @@ const createStyles = (colors: ColorPalette) =>
     header: {
       flexDirection: "row",
       alignItems: "center",
-      justifyContent: "space-between",
-      marginBottom: spacing.sm,
+      gap: spacing.md,
+      marginBottom: spacing.md,
       borderRadius: radii.none,
+    },
+    headerText: {
+      flex: 1,
+      minWidth: 0,
     },
     title: {
       fontSize: 16,
@@ -175,7 +185,7 @@ const createStyles = (colors: ColorPalette) =>
     hint: {
       fontSize: 13,
       color: colors.textMuted,
-      marginBottom: spacing.md,
+      marginTop: 2,
       fontFamily: fonts.mono,
       fontVariant: ["tabular-nums"],
       textTransform: "uppercase",
@@ -191,7 +201,7 @@ const createStyles = (colors: ColorPalette) =>
       color: colors.text,
       fontFamily: fonts.mono,
       fontVariant: ["tabular-nums"],
-      boxShadow: "none",
+      ...plateShadow(colors),
       elevation: 0,
     },
     searchPlaceholder: { color: colors.textMuted },

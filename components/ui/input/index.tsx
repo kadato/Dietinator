@@ -6,6 +6,8 @@ import { tva, withStyleContext, useStyleContext } from "@gluestack-ui/utils/nati
 import { cssInterop } from "nativewind"
 import type { VariantProps } from "@gluestack-ui/utils/nativewind-utils"
 import { PrimitiveIcon, UIIcon } from "@gluestack-ui/core/icon/creator"
+import { useTheme } from "@/hooks/useTheme"
+import { plateShadow } from "@/theme"
 
 const SCOPE = "INPUT"
 
@@ -30,7 +32,10 @@ cssInterop(PrimitiveIcon, {
 })
 
 const inputStyle = tva({
-  base: "border-background-300 flex-row overflow-hidden content-center data-[hover=true]:border-outline-400 data-[focus=true]:border-primary-500 data-[focus=true]:hover:border-primary-500 data-[disabled=true]:opacity-40 data-[disabled=true]:hover:border-background-300 items-center rounded-none border bg-background-50",
+  // No bg-background-50 here: the plated style below paints the theme surface
+  // directly. A class-resolved background can go transparent on native,
+  // which lets this input's own plate shadow show through the field.
+  base: "border-background-300 flex-row overflow-hidden content-center data-[hover=true]:border-outline-400 data-[focus=true]:border-primary-500 data-[focus=true]:hover:border-primary-500 data-[disabled=true]:opacity-50 data-[disabled=true]:hover:border-background-300 items-center rounded-none border",
 
   variants: {
     size: {
@@ -100,13 +105,20 @@ const inputFieldStyle = tva({
 type IInputProps = React.ComponentProps<typeof UIInput> &
   VariantProps<typeof inputStyle> & { className?: string }
 const Input = React.forwardRef<React.ComponentRef<typeof UIInput>, IInputProps>(function Input(
-  { className, variant = "outline", size = "md", ...props },
+  { className, variant = "outline", size = "md", style, ...props },
   ref,
 ) {
+  const { colors } = useTheme()
+  const plated = variant !== "underlined"
   return (
     <UIInput
       ref={ref}
       {...props}
+      style={[
+        plated ? plateShadow(colors) : null,
+        plated ? { backgroundColor: colors.surface } : null,
+        style,
+      ]}
       className={inputStyle({ variant, size, class: className })}
       context={{ variant, size }}
     />
@@ -172,9 +184,10 @@ type IInputFieldProps = React.ComponentProps<typeof UIInput.Input> &
   VariantProps<typeof inputFieldStyle> & { className?: string }
 
 const InputField = React.forwardRef<TextInput, IInputFieldProps>(function InputField(
-  { className, accessibilityLabel, ...props },
+  { className, accessibilityLabel, style, ...props },
   ref,
 ) {
+  const { colors } = useTheme()
   const { variant: parentVariant, size: parentSize } = useStyleContext(SCOPE)
   const hostRef = useRef<TextInput | React.ComponentProps<typeof UIInput.Input> | null>(null)
   const ariaLabel = accessibilityLabel ?? props["aria-label"]
@@ -198,6 +211,7 @@ const InputField = React.forwardRef<TextInput, IInputFieldProps>(function InputF
       }}
       {...props}
       aria-label={ariaLabel}
+      style={[{ color: colors.text }, style]}
       className={inputFieldStyle({
         parentVariants: {
           variant: parentVariant,

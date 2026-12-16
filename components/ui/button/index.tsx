@@ -8,8 +8,17 @@ import {
   type VariantProps,
 } from "@gluestack-ui/utils/nativewind-utils"
 import { cssInterop } from "nativewind"
-import { ActivityIndicator, Pressable, Text, View } from "react-native"
+import {
+  ActivityIndicator,
+  Pressable,
+  Text,
+  View,
+  type StyleProp,
+  type ViewStyle,
+} from "react-native"
 import { PrimitiveIcon, UIIcon } from "@gluestack-ui/core/icon/creator"
+import { useTheme } from "@/hooks/useTheme"
+import { plateShadow } from "@/theme"
 
 const SCOPE = "BUTTON"
 
@@ -37,7 +46,7 @@ cssInterop(PrimitiveIcon, {
 })
 
 const buttonStyle = tva({
-  base: "group/button rounded-none border bg-primary-500 flex-row items-center justify-center data-[focus-visible=true]:web:outline-none data-[focus-visible=true]:web:ring-2 data-[disabled=true]:opacity-40 gap-2 border-primary-500",
+  base: "group/button rounded-none border bg-primary-500 flex-row items-center justify-center data-[focus-visible=true]:web:outline-none data-[focus-visible=true]:web:ring-2 data-[disabled=true]:opacity-50 gap-2 border-primary-500",
   variants: {
     action: {
       primary:
@@ -277,14 +286,32 @@ const buttonGroupStyle = tva({
 })
 
 type IButtonProps = Omit<React.ComponentPropsWithoutRef<typeof UIButton>, "context"> &
-  VariantProps<typeof buttonStyle> & { className?: string }
+  VariantProps<typeof buttonStyle> & {
+    className?: string
+    /** Sit the key on the hard plate (3px offset in the border ink). */
+    plated?: boolean
+    style?: StyleProp<ViewStyle>
+  }
 
 const Button = React.forwardRef<React.ElementRef<typeof UIButton>, IButtonProps>(
-  ({ className, variant = "solid", size = "md", action = "primary", ...props }, ref) => {
+  (
+    {
+      className,
+      variant = "solid",
+      size = "md",
+      action = "primary",
+      plated = false,
+      style,
+      ...props
+    },
+    ref,
+  ) => {
+    const { colors } = useTheme()
     return (
       <UIButton
         ref={ref}
         {...props}
+        style={[style, plated ? { ...plateShadow(colors), marginRight: 3, marginBottom: 3 } : null]}
         className={buttonStyle({ variant, size, action, class: className })}
         context={{ variant, size, action }}
       />

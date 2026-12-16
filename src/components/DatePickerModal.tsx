@@ -126,29 +126,33 @@ export function DatePickerModal({ visible, dateKey, onSelect, onClose }: Props) 
                 }}
               />
               <View style={styles.monthRow}>
-                <Pressable
-                  onPress={() => shiftMonth(-1)}
-                  hitSlop={10}
-                  onPressIn={prevPress.onPressIn}
-                  onPressOut={prevPress.onPressOut}
-                  style={[styles.navBtn, prevPress.pressed && styles.navBtnPressed]}
-                  accessibilityRole="button"
-                  accessibilityLabel="Previous month"
-                >
-                  <Feather name="chevron-left" size={20} color={colors.text} />
-                </Pressable>
+                <Plate style={{ flexShrink: 0 }}>
+                  <Pressable
+                    onPress={() => shiftMonth(-1)}
+                    hitSlop={10}
+                    onPressIn={prevPress.onPressIn}
+                    onPressOut={prevPress.onPressOut}
+                    style={[styles.navBtn, prevPress.pressed && styles.navBtnPressed]}
+                    accessibilityRole="button"
+                    accessibilityLabel="Previous month"
+                  >
+                    <Feather name="chevron-left" size={20} color={colors.text} />
+                  </Pressable>
+                </Plate>
                 <Text style={styles.monthLabel}>{monthLabel}</Text>
-                <Pressable
-                  onPress={() => shiftMonth(1)}
-                  hitSlop={10}
-                  onPressIn={nextPress.onPressIn}
-                  onPressOut={nextPress.onPressOut}
-                  style={[styles.navBtn, nextPress.pressed && styles.navBtnPressed]}
-                  accessibilityRole="button"
-                  accessibilityLabel="Next month"
-                >
-                  <Feather name="chevron-right" size={20} color={colors.text} />
-                </Pressable>
+                <Plate style={{ flexShrink: 0 }}>
+                  <Pressable
+                    onPress={() => shiftMonth(1)}
+                    hitSlop={10}
+                    onPressIn={nextPress.onPressIn}
+                    onPressOut={nextPress.onPressOut}
+                    style={[styles.navBtn, nextPress.pressed && styles.navBtnPressed]}
+                    accessibilityRole="button"
+                    accessibilityLabel="Next month"
+                  >
+                    <Feather name="chevron-right" size={20} color={colors.text} />
+                  </Pressable>
+                </Plate>
               </View>
 
               <View style={styles.weekRow}>
@@ -200,19 +204,21 @@ export function DatePickerModal({ visible, dateKey, onSelect, onClose }: Props) 
                 })}
               </View>
 
-              <Pressable
-                onPressIn={todayPress.onPressIn}
-                onPressOut={todayPress.onPressOut}
-                style={[styles.todayBtn, todayPress.pressed && styles.todayBtnPressed]}
-                onPress={() => {
-                  onSelect(todayKey)
-                  onClose()
-                }}
-                accessibilityRole="button"
-                accessibilityLabel="Go to today"
-              >
-                <Text style={styles.todayText}>TODAY</Text>
-              </Pressable>
+              <Plate style={{ width: "100%", marginTop: spacing.md }}>
+                <Pressable
+                  onPressIn={todayPress.onPressIn}
+                  onPressOut={todayPress.onPressOut}
+                  style={[styles.todayBtn, todayPress.pressed && styles.todayBtnPressed]}
+                  onPress={() => {
+                    onSelect(todayKey)
+                    onClose()
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Go to today"
+                >
+                  <Text style={styles.todayText}>TODAY</Text>
+                </Pressable>
+              </Plate>
             </View>
           </Plate>
         </View>
@@ -328,7 +334,6 @@ const createStyles = (colors: ColorPalette) =>
       height: 52,
       alignItems: "center",
       justifyContent: "center",
-      marginTop: spacing.md,
       borderRadius: radii.none,
       borderWidth: borders.width,
       borderColor: colors.border,

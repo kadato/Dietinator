@@ -14,7 +14,7 @@ import { borders, radii } from "@/theme"
  */
 
 const switchStyle = tva({
-  base: "web:cursor-pointer data-[disabled=true]:opacity-40",
+  base: "web:cursor-pointer data-[disabled=true]:opacity-50",
   variants: {
     size: {
       sm: "scale-75",

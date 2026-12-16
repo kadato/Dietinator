@@ -14,7 +14,8 @@ import { Feather } from "@expo/vector-icons"
 import { useThemedStyles } from "@/hooks/useThemedStyles"
 import { useTheme } from "@/hooks/useTheme"
 import { usePressedState } from "@/hooks/usePressedState"
-import { spacing, fonts, type ColorPalette, borders, radii } from "@/theme"
+import { spacing, fonts, type ColorPalette, borders, radii, plateShadow } from "@/theme"
+import { mixColors } from "@/utils/color"
 
 type NumberStepperProps = {
   value: string
@@ -261,7 +262,7 @@ const createStyles = (colors: ColorPalette) =>
       backgroundColor: colors.surfaceAlt,
       borderWidth: borders.width,
       borderColor: colors.border,
-      boxShadow: "none",
+      ...plateShadow(colors),
       elevation: 0,
     },
     btnSm: { width: 44, height: 44, borderRadius: radii.none },
@@ -286,7 +287,7 @@ const createStyles = (colors: ColorPalette) =>
       fontVariant: ["tabular-nums"],
       textTransform: "uppercase",
       letterSpacing: 0.4,
-      boxShadow: "none",
+      ...plateShadow(colors),
       elevation: 0,
     },
     inputSm: {
@@ -306,7 +307,9 @@ const createStyles = (colors: ColorPalette) =>
     },
     inputFocused: {
       borderColor: colors.primary,
-      backgroundColor: `${colors.primary}0D`,
+      // Opaque blend: a translucent tint here composites over this field's
+      // own plate shadow and the focused field turns navy.
+      backgroundColor: mixColors(colors.surface, colors.primary, 0.05),
     },
     inputWrap: {
       flexDirection: "row",
@@ -318,7 +321,7 @@ const createStyles = (colors: ColorPalette) =>
       borderRadius: radii.none,
       borderWidth: borders.width,
       borderColor: colors.border,
-      boxShadow: "none",
+      ...plateShadow(colors),
       elevation: 0,
     },
     inputWrapSm: {
@@ -330,7 +333,7 @@ const createStyles = (colors: ColorPalette) =>
     },
     inputWrapFocused: {
       borderColor: colors.primary,
-      backgroundColor: `${colors.primary}0D`,
+      backgroundColor: mixColors(colors.surface, colors.primary, 0.05),
     },
     inputInner: {
       flexShrink: 0,

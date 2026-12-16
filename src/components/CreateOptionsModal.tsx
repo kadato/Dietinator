@@ -13,7 +13,7 @@ import type { ColorPalette } from "@/theme"
 import type { MealType } from "@/types"
 import { Box } from "@ui/box"
 import { Text } from "@ui/text"
-import { fonts, borders, radii } from "@/theme"
+import { fonts, borders, radii, overlays } from "@/theme"
 
 type CreateOption = {
   id: string
@@ -90,7 +90,7 @@ export function CreateOptionsModal({ visible, mealType, date, onClose }: Props) 
       <View
         style={{
           flex: 1,
-          backgroundColor: "rgba(0,0,0,0.5)",
+          backgroundColor: overlays.backdrop,
           justifyContent: isMedium ? "center" : "flex-end",
           alignItems: "center",
           paddingHorizontal: 20,

@@ -5,6 +5,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { useTheme } from "@/hooks/useTheme"
 import { useThemedStyles } from "@/hooks/useThemedStyles"
 import { borders, fonts, radii, spacing } from "@/theme"
+import { Plate } from "@/components/Plate"
+import { IconWell } from "@/components/IconWell"
 import { listThemes } from "@/theme/themes"
 import type { ColorPalette } from "@/theme"
 
@@ -89,72 +91,77 @@ export function ThemePicker({ visible, selected, onClose, onSelect }: Props) {
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <Pressable style={styles.backdrop} onPress={onClose}>
         <View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, spacing.lg) }]}>
-          <Pressable onPress={(e) => e.stopPropagation()} style={styles.card}>
-            <View style={styles.header}>
-              <Text style={styles.title}>Choose theme</Text>
-              <Pressable
-                onPress={onClose}
-                hitSlop={8}
-                style={styles.closeBtn}
-                accessibilityRole="button"
-                accessibilityLabel="Close theme picker"
-              >
-                <Feather name="x" size={16} color={colors.textMuted} />
-              </Pressable>
-            </View>
-            <ScrollView
-              style={styles.list}
-              contentContainerStyle={styles.listContent}
-              keyboardShouldPersistTaps="handled"
-            >
-              {orderedGroups.map(([group, items]) => (
-                <View key={group} style={styles.group}>
-                  <Text style={styles.groupLabel}>{group.toUpperCase()}</Text>
-                  {items.map((t) => {
-                    const isSelected = selected === t.name
-                    const palette: ColorPalette | undefined = t.colors
-                    return (
-                      <Pressable
-                        key={t.name}
-                        onPress={() => {
-                          onSelect(t.name)
-                          onClose()
-                        }}
-                        style={[
-                          styles.option,
-                          isSelected && {
-                            backgroundColor: colors.surfaceAlt,
-                            borderColor: colors.primary,
-                          },
-                        ]}
-                        accessibilityRole="button"
-                        accessibilityState={{ selected: isSelected }}
-                        accessibilityLabel={`Select ${t.label} theme`}
-                      >
-                        <View style={styles.optionLeft}>
-                          {palette ? <Swatch colors={palette} /> : null}
-                          <View style={styles.optionTextWrap}>
-                            <Text
-                              style={[
-                                styles.optionLabel,
-                                { color: isSelected ? colors.primary : colors.text },
-                                isSelected && { fontWeight: "700" },
-                              ]}
-                            >
-                              {t.label}
-                            </Text>
-                          </View>
-                        </View>
-                        {isSelected ? (
-                          <Feather name="check" size={14} color={colors.primary} />
-                        ) : null}
-                      </Pressable>
-                    )
-                  })}
+          <Plate style={{ maxHeight: "100%" }}>
+            <Pressable onPress={(e) => e.stopPropagation()} style={styles.card}>
+              <View style={styles.header}>
+                <View style={styles.headerTitle}>
+                  <IconWell icon="eye" accent={colors.primary} size={36} plated />
+                  <Text style={styles.title}>Choose theme</Text>
                 </View>
-              ))}
-            </ScrollView>
-          </Pressable>
+                <Pressable
+                  onPress={onClose}
+                  hitSlop={8}
+                  style={styles.closeBtn}
+                  accessibilityRole="button"
+                  accessibilityLabel="Close theme picker"
+                >
+                  <Feather name="x" size={16} color={colors.textMuted} />
+                </Pressable>
+              </View>
+              <ScrollView
+                style={styles.list}
+                contentContainerStyle={styles.listContent}
+                keyboardShouldPersistTaps="handled"
+              >
+                {orderedGroups.map(([group, items]) => (
+                  <View key={group} style={styles.group}>
+                    <Text style={styles.groupLabel}>{group.toUpperCase()}</Text>
+                    {items.map((t) => {
+                      const isSelected = selected === t.name
+                      const palette: ColorPalette | undefined = t.colors
+                      return (
+                        <Pressable
+                          key={t.name}
+                          onPress={() => {
+                            onSelect(t.name)
+                            onClose()
+                          }}
+                          style={[
+                            styles.option,
+                            isSelected && {
+                              backgroundColor: colors.surfaceAlt,
+                              borderColor: colors.primary,
+                            },
+                          ]}
+                          accessibilityRole="button"
+                          accessibilityState={{ selected: isSelected }}
+                          accessibilityLabel={`Select ${t.label} theme`}
+                        >
+                          <View style={styles.optionLeft}>
+                            {palette ? <Swatch colors={palette} /> : null}
+                            <View style={styles.optionTextWrap}>
+                              <Text
+                                style={[
+                                  styles.optionLabel,
+                                  { color: isSelected ? colors.primary : colors.text },
+                                  isSelected && { fontWeight: "700" },
+                                ]}
+                              >
+                                {t.label}
+                              </Text>
+                            </View>
+                          </View>
+                          {isSelected ? (
+                            <Feather name="check" size={14} color={colors.primary} />
+                          ) : null}
+                        </Pressable>
+                      )
+                    })}
+                  </View>
+                ))}
+              </ScrollView>
+            </Pressable>
+          </Plate>
         </View>
       </Pressable>
     </Modal>
@@ -180,6 +187,13 @@ const createStyles = (colors: ColorPalette) =>
       borderRadius: radii.none,
       overflow: "hidden",
       maxHeight: "100%",
+    },
+    headerTitle: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: spacing.sm,
+      flex: 1,
+      minWidth: 0,
     },
     header: {
       flexDirection: "row",

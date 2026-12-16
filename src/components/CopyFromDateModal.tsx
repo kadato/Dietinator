@@ -231,29 +231,33 @@ export function CopyFromDateModal({
               />
               <View style={{ padding: spacing.md, flex: 1, minHeight: 0 }}>
                 <View style={styles.monthRow}>
-                  <Pressable
-                    onPress={() => shiftMonth(-1)}
-                    hitSlop={10}
-                    onPressIn={prevPress.onPressIn}
-                    onPressOut={prevPress.onPressOut}
-                    style={[styles.navBtn, prevPress.pressed && styles.navBtnPressed]}
-                    accessibilityRole="button"
-                    accessibilityLabel="Previous month"
-                  >
-                    <Feather name="chevron-left" size={20} color={colors.text} />
-                  </Pressable>
+                  <Plate style={{ flexShrink: 0 }}>
+                    <Pressable
+                      onPress={() => shiftMonth(-1)}
+                      hitSlop={10}
+                      onPressIn={prevPress.onPressIn}
+                      onPressOut={prevPress.onPressOut}
+                      style={[styles.navBtn, prevPress.pressed && styles.navBtnPressed]}
+                      accessibilityRole="button"
+                      accessibilityLabel="Previous month"
+                    >
+                      <Feather name="chevron-left" size={20} color={colors.text} />
+                    </Pressable>
+                  </Plate>
                   <Text style={styles.monthLabel}>{monthLabel}</Text>
-                  <Pressable
-                    onPress={() => shiftMonth(1)}
-                    hitSlop={10}
-                    onPressIn={nextPress.onPressIn}
-                    onPressOut={nextPress.onPressOut}
-                    style={[styles.navBtn, nextPress.pressed && styles.navBtnPressed]}
-                    accessibilityRole="button"
-                    accessibilityLabel="Next month"
-                  >
-                    <Feather name="chevron-right" size={20} color={colors.text} />
-                  </Pressable>
+                  <Plate style={{ flexShrink: 0 }}>
+                    <Pressable
+                      onPress={() => shiftMonth(1)}
+                      hitSlop={10}
+                      onPressIn={nextPress.onPressIn}
+                      onPressOut={nextPress.onPressOut}
+                      style={[styles.navBtn, nextPress.pressed && styles.navBtnPressed]}
+                      accessibilityRole="button"
+                      accessibilityLabel="Next month"
+                    >
+                      <Feather name="chevron-right" size={20} color={colors.text} />
+                    </Pressable>
+                  </Plate>
                 </View>
 
                 <View style={styles.weekRow}>
@@ -497,78 +501,82 @@ export function CopyFromDateModal({
                 </View>
 
                 <View style={styles.actions}>
-                  <Pressable
-                    onPress={onClose}
-                    onPressIn={cancelPress.onPressIn}
-                    onPressOut={cancelPress.onPressOut}
-                    className="flex-1 items-center justify-center"
-                    style={[
-                      {
-                        height: 52,
-                        borderWidth: borders.width,
-                        borderColor: colors.border,
-                        backgroundColor: colors.surface,
-                        borderRadius: radii.none,
-                      },
-                      cancelPress.pressed && {
-                        transform: [{ translateX: 3 }, { translateY: 3 }],
-                      },
-                    ]}
-                    accessibilityRole="button"
-                    accessibilityLabel="Cancel copy"
-                  >
-                    <Text
-                      style={{
-                        fontFamily: fonts.mono,
-                        fontWeight: "700",
-                        fontSize: 13,
-                        letterSpacing: 0.06,
-                        textTransform: "uppercase",
-                        color: colors.text,
-                      }}
+                  <Plate style={{ flex: 1 }}>
+                    <Pressable
+                      onPress={onClose}
+                      onPressIn={cancelPress.onPressIn}
+                      onPressOut={cancelPress.onPressOut}
+                      className="flex-1 items-center justify-center"
+                      style={[
+                        {
+                          height: 52,
+                          borderWidth: borders.width,
+                          borderColor: colors.border,
+                          backgroundColor: colors.surface,
+                          borderRadius: radii.none,
+                        },
+                        cancelPress.pressed && {
+                          transform: [{ translateX: 3 }, { translateY: 3 }],
+                        },
+                      ]}
+                      accessibilityRole="button"
+                      accessibilityLabel="Cancel copy"
                     >
-                      Cancel
-                    </Text>
-                  </Pressable>
-                  <Pressable
-                    onPress={() => {
-                      if (!canCopy) return
-                      onCopy(selected, selectedIds)
-                      onClose()
-                    }}
-                    onPressIn={copyPress.onPressIn}
-                    onPressOut={copyPress.onPressOut}
-                    disabled={!canCopy}
-                    className="flex-1 items-center justify-center"
-                    style={[
-                      {
-                        height: 52,
-                        borderWidth: borders.width,
-                        borderColor: colors.border,
-                        backgroundColor: canCopy ? voltOf(colors) : colors.surfaceAlt,
-                        borderRadius: radii.none,
-                        opacity: canCopy ? 1 : 0.5,
-                      },
-                      copyPress.pressed && {
-                        transform: [{ translateX: 3 }, { translateY: 3 }],
-                      },
-                    ]}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Copy ${selectedCount} items to ${formatDisplayDate(targetDateKey)}`}
-                  >
-                    <Text
-                      style={{
-                        fontFamily: fonts.mono,
-                        fontWeight: "700",
-                        fontSize: 13,
-                        letterSpacing: 0.06,
-                        textTransform: "uppercase",
-                        color: canCopy ? onVoltOf(colors) : colors.textMuted,
+                      <Text
+                        style={{
+                          fontFamily: fonts.mono,
+                          fontWeight: "700",
+                          fontSize: 13,
+                          letterSpacing: 0.06,
+                          textTransform: "uppercase",
+                          color: colors.text,
+                        }}
+                      >
+                        Cancel
+                      </Text>
+                    </Pressable>
+                  </Plate>
+                  <Plate style={{ flex: 1 }} offset={canCopy ? 3 : 0}>
+                    <Pressable
+                      onPress={() => {
+                        if (!canCopy) return
+                        onCopy(selected, selectedIds)
+                        onClose()
                       }}
+                      onPressIn={copyPress.onPressIn}
+                      onPressOut={copyPress.onPressOut}
+                      disabled={!canCopy}
+                      className="flex-1 items-center justify-center"
+                      style={[
+                        {
+                          height: 52,
+                          borderWidth: borders.width,
+                          borderColor: colors.border,
+                          backgroundColor: canCopy ? voltOf(colors) : colors.surfaceAlt,
+                          borderRadius: radii.none,
+                          opacity: canCopy ? 1 : 0.5,
+                        },
+                        copyPress.pressed && {
+                          transform: [{ translateX: 3 }, { translateY: 3 }],
+                        },
+                      ]}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Copy ${selectedCount} items to ${formatDisplayDate(targetDateKey)}`}
                     >
-                      {selectedCount > 0 ? `Copy ${selectedCount}` : "Copy"}
-                    </Text>
-                  </Pressable>
+                      <Text
+                        style={{
+                          fontFamily: fonts.mono,
+                          fontWeight: "700",
+                          fontSize: 13,
+                          letterSpacing: 0.06,
+                          textTransform: "uppercase",
+                          color: canCopy ? onVoltOf(colors) : colors.textMuted,
+                        }}
+                      >
+                        {selectedCount > 0 ? `Copy ${selectedCount}` : "Copy"}
+                      </Text>
+                    </Pressable>
+                  </Plate>
                 </View>
               </View>
             </View>

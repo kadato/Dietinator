@@ -14,7 +14,8 @@ import { getApkAsset } from "@/services/updates"
 import { Markdown } from "@/components/Markdown"
 import { useEscapeToClose } from "@/hooks/useEscapeToClose"
 import { useTheme } from "@/hooks/useTheme"
-import { spacing, fonts, borders, radii } from "@/theme"
+import { spacing, fonts, borders, radii, plateShadow } from "@/theme"
+import { IconWell } from "@/components/IconWell"
 import { Box } from "@ui/box"
 import { Text } from "@ui/text"
 import { Button, ButtonSpinner, ButtonText } from "@ui/button"
@@ -122,7 +123,7 @@ export function UpdateDialog({
               borderColor: colors.border,
               overflow: "hidden",
               flexShrink: 1,
-              boxShadow: "none",
+              ...plateShadow(colors),
               elevation: 0,
             }}
           >
@@ -130,25 +131,13 @@ export function UpdateDialog({
               className="flex-row items-center gap-3 px-5 pb-3"
               style={{ paddingTop: spacing.lg }}
             >
-              <Box
-                className="h-11 w-11 items-center justify-center bg-primary-500/15"
-                style={{
-                  borderWidth: borders.width,
-                  borderColor: colors.border,
-                  borderRadius: radii.none,
-                  backgroundColor: `${colors.primary}14`,
-                  boxShadow: "none",
-                  elevation: 0,
-                }}
-              >
-                <Feather name="download" size={22} color={colors.primary} />
-              </Box>
+              <IconWell icon="download" accent={colors.primary} size={44} plated />
               <Box className="min-w-0 flex-1">
                 <Text
                   size="xl"
-                  bold
                   className=""
                   style={{
+                    fontWeight: "700",
                     color: colors.text,
                     fontFamily: fonts.mono,
                     textTransform: "uppercase",
@@ -283,6 +272,7 @@ export function UpdateDialog({
                 {apk ? (
                   <Button
                     size="md"
+                    plated
                     className="min-w-0 flex-1"
                     onPress={onDownload}
                     isDisabled={downloading}

@@ -5,6 +5,8 @@ import { useTheme } from "@/hooks/useTheme"
 import { useLayout } from "@/hooks/useLayout"
 import { Box } from "@ui/box"
 import { Text } from "@ui/text"
+import { Plate } from "@/components/Plate"
+import { IconWell } from "@/components/IconWell"
 
 type IconName = ComponentProps<typeof Feather>["name"]
 
@@ -45,16 +47,11 @@ export function EmptyState({
   if (variant === "compact") {
     return (
       <Box className={`items-center px-6 py-8 ${className}`}>
-        <Box
-          className="h-11 w-11 items-center justify-center rounded-none border"
-          style={{ backgroundColor: colors.surfaceAlt }}
-        >
-          <Feather name={icon} size={20} color={tint} />
-        </Box>
+        <IconWell icon={icon} accent={tint} size={44} tone="surface" plated />
         <Text
           size="sm"
           className="mt-3 max-w-[420px] text-center leading-5"
-          style={{ color: colors.textMuted }}
+          style={{ color: colors.text, fontWeight: "700" }}
         >
           {title}
         </Text>
@@ -72,26 +69,14 @@ export function EmptyState({
     )
   }
 
-  return (
-    <Box
-      className={`items-center px-6 pb-6 ${className} ${isWide ? "mx-auto w-full max-w-[720px] border p-8" : ""}`}
-      style={
-        isWide
-          ? {
-              borderWidth: borders.width,
-              borderColor: colors.border,
-              backgroundColor: colors.surface,
-            }
-          : undefined
-      }
-    >
-      <Box
-        className="h-12 w-12 items-center justify-center rounded-none border"
-        style={{ backgroundColor: colors.surfaceAlt }}
+  const content = (
+    <>
+      <IconWell icon={icon} accent={tint} size={48} tone="surface" plated />
+      <Text
+        size="lg"
+        className="mt-3 text-center"
+        style={{ color: colors.text, fontWeight: "700" }}
       >
-        <Feather name={icon} size={22} color={tint} />
-      </Box>
-      <Text size="lg" bold className="mt-3 text-center" style={{ color: colors.text }}>
         {title}
       </Text>
       {message ? (
@@ -104,6 +89,25 @@ export function EmptyState({
         </Text>
       ) : null}
       {action ? <Box className="mt-3">{action}</Box> : null}
-    </Box>
+    </>
+  )
+
+  if (!isWide) {
+    return <Box className={`items-center px-6 pb-6 ${className}`}>{content}</Box>
+  }
+
+  return (
+    <Plate className={`mx-auto w-full max-w-[720px] ${className}`}>
+      <Box
+        className="items-center border p-8"
+        style={{
+          borderWidth: borders.width,
+          borderColor: colors.border,
+          backgroundColor: colors.surface,
+        }}
+      >
+        {content}
+      </Box>
+    </Plate>
   )
 }

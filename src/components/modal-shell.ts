@@ -1,6 +1,7 @@
 import { Platform, StatusBar, StyleSheet } from "react-native"
 import type { ColorPalette } from "@/theme"
 import { borders, spacing, overlays } from "@/theme/tokens"
+import { plateShadow } from "@/theme/helpers"
 
 /** Dim level every overlay dialog (water, weight, AI chat) uses. */
 export const MODAL_BACKDROP = overlays.backdrop
@@ -55,7 +56,7 @@ export function createModalShellStyles(colors: ColorPalette) {
       borderWidth: borders.width,
       borderColor: colors.border,
       overflow: "hidden",
-      boxShadow: `3px 3px 0 ${colors.border}`,
+      ...plateShadow(colors),
     },
   })
 }

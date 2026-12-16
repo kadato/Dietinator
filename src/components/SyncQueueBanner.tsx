@@ -1,8 +1,8 @@
 import { ActivityIndicator, Pressable } from "react-native"
-import { Feather } from "@expo/vector-icons"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { useTheme } from "@/hooks/useTheme"
 import { fonts, borders, radii } from "@/theme"
+import { IconWell } from "@/components/IconWell"
 import { Box } from "@ui/box"
 import { Text } from "@ui/text"
 
@@ -41,12 +41,7 @@ export function SyncQueueBanner({ pendingCount, syncing = false, onSync }: Props
         paddingRight: insets.right + 16,
       }}
     >
-      <Feather
-        name="upload-cloud"
-        size={16}
-        color={colors.primary}
-        style={{ flexShrink: 0, marginTop: 1 }}
-      />
+      <IconWell icon="upload-cloud" accent={colors.primary} size={28} tone="tint" />
       <Text
         size="sm"
         className="flex-1"

@@ -17,7 +17,7 @@ import { useTheme } from "@/hooks/useTheme"
 import { withAlpha } from "@/utils/color"
 import { formatTimeHM } from "@/utils/format"
 import type { AiChatMessage } from "@/types"
-import { fonts, borders, radii } from "@/theme"
+import { fonts, borders, radii, plateShadow } from "@/theme"
 import { Box } from "@ui/box"
 import { Text } from "@ui/text"
 
@@ -339,6 +339,7 @@ export function ChatMessageList({
           accessibilityLabel="Jump to latest messages"
           className="cursor-pointer flex-row items-center gap-1.5 self-center rounded-none border px-3 py-2 active:bg-background-100"
           style={{
+            ...plateShadow(colors),
             position: "absolute",
             bottom: 12,
             borderWidth: borders.width,
@@ -403,8 +404,9 @@ export function ChatComposer({
       <Box
         className="flex-row items-end"
         style={{
+          ...plateShadow(colors),
           gap: 8,
-          backgroundColor: configured ? "transparent" : colors.surfaceAlt,
+          backgroundColor: configured ? colors.surface : colors.surfaceAlt,
           borderWidth: borders.width,
           borderColor: focused && configured ? accent : colors.border,
           borderRadius: radii.none,

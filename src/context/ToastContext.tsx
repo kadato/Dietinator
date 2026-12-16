@@ -24,7 +24,7 @@ import { Fab } from "@/components/Fab"
 import { useTheme } from "@/hooks/useTheme"
 import { getErrorMessage } from "@/utils/error-message"
 import { mixColors } from "@/utils/color"
-import { spacing, fonts, type ColorPalette, borders, radii } from "@/theme"
+import { spacing, fonts, type ColorPalette, borders, radii, plateShadow } from "@/theme"
 
 export type ToastType = "success" | "error" | "info" | "warning"
 
@@ -420,7 +420,7 @@ const createToastStyles = (colors: ColorPalette) =>
       borderRadius: radii.none,
       borderWidth: borders.width,
       overflow: "hidden",
-      boxShadow: `3px 3px 0 ${colors.border}`,
+      ...plateShadow(colors),
       elevation: 0,
     },
     row: {

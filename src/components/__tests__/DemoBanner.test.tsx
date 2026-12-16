@@ -32,10 +32,13 @@ describe("DemoBanner", () => {
     mockUseTheme.mockReturnValue({
       colors: {
         primary: "#10b981",
+        primaryStrong: "#059669",
         onPrimary: "#ffffff",
         text: "#ffffff",
         textMuted: "#9ca3af",
         border: "#374151",
+        surface: "#1f2937",
+        surfaceAlt: "#111827",
       } as any,
       colorScheme: "dark",
       isDark: true,

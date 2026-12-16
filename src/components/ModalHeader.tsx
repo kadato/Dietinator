@@ -1,7 +1,8 @@
 import { Text, View } from "react-native"
 import { Feather } from "@expo/vector-icons"
 import { useTheme } from "@/hooks/useTheme"
-import { fonts, borders } from "@/theme"
+import { fonts } from "@/theme"
+import { IconWell } from "@/components/IconWell"
 
 type Props = {
   icon: keyof typeof Feather.glyphMap
@@ -13,9 +14,10 @@ type Props = {
 
 /**
  * Shared dialog header. A 4px accent bar owns the top edge, then a tinted
- * band closed by a 3px accent rule carries a solid accent icon well, an
- * accent title, and a muted subtitle. Every modal takes it so dialogs
- * read as one family. Horizontal padding matches modal content gutters.
+ * band closed by a 3px accent rule carries a solid accent icon well on its
+ * own hard plate, an accent title, and a muted subtitle. Every modal takes
+ * it so dialogs read as one family. Horizontal padding matches modal
+ * content gutters.
  */
 export function ModalHeader({ icon, accent, title, subtitle }: Props) {
   const { colors } = useTheme()
@@ -34,19 +36,7 @@ export function ModalHeader({ icon, accent, title, subtitle }: Props) {
           borderBottomColor: accent,
         }}
       >
-        <View
-          style={{
-            width: 44,
-            height: 44,
-            alignItems: "center",
-            justifyContent: "center",
-            backgroundColor: accent,
-            borderWidth: borders.width,
-            borderColor: colors.border,
-          }}
-        >
-          <Feather name={icon} size={22} color={colors.onPrimary} />
-        </View>
+        <IconWell icon={icon} accent={accent} size={44} plated />
         <View style={{ minWidth: 0, flex: 1 }}>
           <Text
             numberOfLines={1}
@@ -54,7 +44,7 @@ export function ModalHeader({ icon, accent, title, subtitle }: Props) {
               fontFamily: fonts.mono,
               fontWeight: "700",
               textTransform: "uppercase",
-              letterSpacing: 0.04,
+              letterSpacing: 0.4,
               fontSize: 17,
               color: accent,
             }}
@@ -67,7 +57,7 @@ export function ModalHeader({ icon, accent, title, subtitle }: Props) {
               style={{
                 fontFamily: fonts.mono,
                 fontSize: 13,
-                letterSpacing: 0.04,
+                letterSpacing: 0.4,
                 color: colors.textMuted,
                 marginTop: 2,
               }}

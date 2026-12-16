@@ -8,6 +8,7 @@ import { useTheme } from "@/hooks/useTheme"
 import { useEscapeToClose } from "@/hooks/useEscapeToClose"
 import { useSafeBack } from "@/hooks/useSafeBack"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
+import { Plate } from "@/components/Plate"
 
 type Props = {
   children: ReactNode
@@ -36,8 +37,7 @@ type Props = {
 /**
  * Full-screen modal shell. On phones it is plain full width; on wide
  * (desktop / big screen) viewports the content becomes a centered dialog
- * column: square sheet, 1.5px ink rule, no shadow (Field Terminal depth is
- * rule weight and invert, never lift).
+ * column: square sheet with a 1.5px ink rule on the hard plate.
  */
 export function ModalContainer({
   children,
@@ -109,21 +109,28 @@ export function ModalContainer({
           accessibilityLabel="Dismiss"
         />
       ) : null}
-      <Box
-        {...(Platform.OS === "web" ? ({ accessibilityRole: "dialog" } as never) : {})}
-        accessibilityViewIsModal
-        aria-modal={true}
-        className={`w-full ${hug ? "" : "flex-1"} overflow-hidden rounded-none`}
+      <Plate
         style={{
+          width: "100%",
           maxWidth,
-          backgroundColor: colors.surface,
-          borderWidth: borders.width,
-          borderColor: colors.border,
-          elevation: 0,
+          ...(!hug ? { flex: 1 } : null),
         }}
       >
-        {children}
-      </Box>
+        <Box
+          {...(Platform.OS === "web" ? ({ accessibilityRole: "dialog" } as never) : {})}
+          accessibilityViewIsModal
+          aria-modal={true}
+          className={`w-full ${hug ? "" : "flex-1"} overflow-hidden rounded-none`}
+          style={{
+            backgroundColor: colors.surface,
+            borderWidth: borders.width,
+            borderColor: colors.border,
+            elevation: 0,
+          }}
+        >
+          {children}
+        </Box>
+      </Plate>
     </Box>
   )
 }

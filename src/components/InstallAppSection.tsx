@@ -1,11 +1,11 @@
 import { useCallback, useRef, useState } from "react"
 import { Pressable, View } from "react-native"
-import { Feather } from "@expo/vector-icons"
 import { useWebInstall } from "@/hooks/useWebInstall"
 import { promptWebInstall } from "@/utils/web-install"
 import { SettingsSection } from "@/components/SettingsSection"
+import { IconWell } from "@/components/IconWell"
 import { useTheme } from "@/hooks/useTheme"
-import { borders, fonts, radii } from "@/theme"
+import { fonts } from "@/theme"
 import { Box } from "@ui/box"
 import { Text } from "@ui/text"
 
@@ -93,7 +93,7 @@ export function InstallAppSection() {
   if (!canInstall && !status) return null
 
   return (
-    <SettingsSection title="Install app">
+    <SettingsSection title="Install app" icon="download" accent={colors.primary}>
       {canInstall ? (
         <Pressable
           onPress={handlePress}
@@ -105,19 +105,9 @@ export function InstallAppSection() {
           className="flex-row items-center gap-3.5 px-4 py-3.5 active:bg-background-100"
           style={{ opacity: busy ? 0.6 : 1 }}
         >
-          <Box
-            className="h-10 w-10 shrink-0 items-center justify-center rounded-none border"
-            style={{
-              backgroundColor: colors.surfaceAlt,
-              borderWidth: borders.width,
-              borderColor: colors.border,
-              borderRadius: radii.none,
-            }}
-          >
-            <Feather name="download" size={20} color={colors.primary} />
-          </Box>
+          <IconWell icon="download" accent={colors.primary} size={40} plated />
           <Box className="min-w-0 flex-1">
-            <Text size="sm" style={{ color: colors.text }}>
+            <Text size="sm" style={{ color: colors.text, fontWeight: "700" }}>
               Dietinator
             </Text>
             <Text size="xs" className="mt-0.5 leading-4" style={{ color: colors.textMuted }}>

@@ -1,9 +1,9 @@
-import { Feather } from "@expo/vector-icons"
 import { Pressable } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { useTheme } from "@/hooks/useTheme"
 import { useLayout } from "@/hooks/useLayout"
 import { fonts, radii } from "@/theme"
+import { IconWell } from "@/components/IconWell"
 import { Plate } from "@/components/Plate"
 import { Box } from "@ui/box"
 import { Text } from "@ui/text"
@@ -23,14 +23,7 @@ export function DemoBanner({ visible, resetting = false, onReset, onExit }: Prop
 
   if (!visible) return null
 
-  const icon = (
-    <Feather
-      name="play-circle"
-      size={16}
-      color={colors.primary}
-      style={{ flexShrink: 0, marginTop: 1 }}
-    />
-  )
+  const icon = <IconWell icon="play-circle" accent={colors.primary} size={28} tone="tint" plated />
 
   const labelText = (
     <Text
@@ -74,7 +67,9 @@ export function DemoBanner({ visible, resetting = false, onReset, onExit }: Prop
         size="xs"
         bold
         style={{
-          color: colors.primary,
+          // primaryStrong, not primary: this label sits on a primary tint and
+          // primary on its own tint fell under 4.5:1 in light.
+          color: colors.primaryStrong,
           fontFamily: fonts.mono,
           textTransform: "uppercase",
           letterSpacing: 0.06,

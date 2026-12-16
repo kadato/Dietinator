@@ -115,9 +115,23 @@ export const MacroPills = memo(function MacroPills({
   const iconSize = isXs ? 11 : size === "md" ? 14 : 13
 
   const pills = [
-    { accent: colors.breakfast, icon: "zap" as const, label: "P", value: p, pct: pPct },
-    { accent: colors.lunch, icon: "box" as const, label: "C", value: c, pct: cPct },
-    { accent: colors.dinner, icon: "droplet" as const, label: "F", value: f, pct: fPct },
+    {
+      accent: colors.breakfast,
+      icon: "zap" as const,
+      label: "P",
+      name: "Protein",
+      value: p,
+      pct: pPct,
+    },
+    { accent: colors.lunch, icon: "box" as const, label: "C", name: "Carbs", value: c, pct: cPct },
+    {
+      accent: colors.dinner,
+      icon: "droplet" as const,
+      label: "F",
+      name: "Fat",
+      value: f,
+      pct: fPct,
+    },
   ]
 
   return (
@@ -135,7 +149,9 @@ export const MacroPills = memo(function MacroPills({
               styles.pill,
               isXs ? styles.pillXs : size === "md" ? styles.pillMd : styles.pillSm,
               {
-                backgroundColor: chipTint(pill.accent, dominant && isDetailed ? 0.2 : 0.14),
+                // 0.16 matches the card variant dominant tint. Hue text on a
+                // 0.20 tint fell under 4.5:1 in the dark theme.
+                backgroundColor: chipTint(pill.accent, dominant && isDetailed ? 0.16 : 0.14),
                 borderColor: dominant && isDetailed ? pill.accent : chipTint(pill.accent, 0.4),
               },
             ]}
@@ -154,7 +170,9 @@ export const MacroPills = memo(function MacroPills({
                 { color: pill.accent },
               ]}
             >
-              {formatMacro(pill.value)}g{isDetailed ? ` (${pill.pct}%)` : ""}
+              {isDetailed
+                ? `${pill.name} ${formatMacro(pill.value)}g (${pill.pct}%)`
+                : `${formatMacro(pill.value)}g`}
             </Text>
           </View>
         )

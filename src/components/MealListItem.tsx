@@ -1,5 +1,5 @@
 import { memo } from "react"
-import { borders } from "@/theme"
+import { borders, plateShadow } from "@/theme"
 import { ActivityIndicator, Pressable, View } from "react-native"
 import { Feather } from "@expo/vector-icons"
 import type { FoodNutrients, Meal } from "@/types"
@@ -115,7 +115,12 @@ export const MealListItem = memo(function MealListItem({
               disabled={logging}
               hitSlop={8}
               className="h-9 w-9 items-center justify-center rounded-none"
-              style={{ backgroundColor: accent }}
+              style={{
+                backgroundColor: accent,
+                borderWidth: borders.width,
+                borderColor: colors.border,
+                ...plateShadow(colors),
+              }}
               accessibilityRole="button"
               accessibilityLabel={`Log ${meal.name}`}
             >

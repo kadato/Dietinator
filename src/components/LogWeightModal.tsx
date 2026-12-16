@@ -28,7 +28,7 @@ import { formatDisplayDate, toDateKey } from "@/utils/date"
 import { getWeightEntryForDate, saveWeightEntry } from "@/db/weight"
 import { getErrorMessage } from "@/utils/error-message"
 import { isImperial, parseWeightInput } from "@/utils/units"
-import { spacing, fonts, type ColorPalette, borders, radii } from "@/theme"
+import { spacing, fonts, type ColorPalette, borders, radii, plateShadow } from "@/theme"
 import { useEscapeToClose } from "@/hooks/useEscapeToClose"
 import { Box } from "@ui/box"
 import { Text } from "@ui/text"
@@ -389,6 +389,7 @@ const createStyles = (colors: ColorPalette) =>
       elevation: 0,
     },
     noteInput: {
+      ...plateShadow(colors),
       minHeight: 44,
       backgroundColor: colors.surface,
       borderRadius: radii.none,

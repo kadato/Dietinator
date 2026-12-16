@@ -5,7 +5,7 @@ import { plates } from "@/theme"
 
 type Props = {
   children: ReactNode
-  /** Plate offset. Default is the md plate (5px). */
+  /** Plate offset. Default is the md plate (3px, see `plates` in theme tokens). */
   offset?: number
   /** Margins and sizing for the outer wrapper. The plate sheet extends
       `offset` px past the right and bottom edges; keep that much gutter. */
@@ -22,11 +22,18 @@ type Props = {
 export function Plate({ children, offset = plates.md, style, className }: Props) {
   const { colors } = useTheme()
   return (
-    <View className={className} style={[{ position: "relative" }, style]}>
+    // zIndex 0 makes the wrapper a stacking context on web, so the sheet's
+    // zIndex -1 stays inside the plate instead of escaping behind ancestor
+    // backgrounds. Without it, CSS painting order puts the absolutely
+    // positioned sheet above static children such as a raw TextInput
+    // textarea (native keeps sibling order, web does not), burying the
+    // field under solid ink.
+    <View className={className} style={[{ position: "relative", zIndex: 0 }, style]}>
       <View
         pointerEvents="none"
         style={{
           position: "absolute",
+          zIndex: -1,
           top: offset,
           left: offset,
           right: -offset,

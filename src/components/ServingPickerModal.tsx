@@ -9,7 +9,7 @@ import { useLayout } from "@/hooks/useLayout"
 import { useTheme } from "@/hooks/useTheme"
 import { formatServingOption, servingOptionKey } from "@/utils/food-display"
 import type { FoodServing } from "@/types"
-import { fonts, borders, radii } from "@/theme"
+import { fonts, borders, radii, plateShadow } from "@/theme"
 import { Box } from "@ui/box"
 import { Text } from "@ui/text"
 
@@ -69,6 +69,7 @@ export function ServingPickerModal({
           accessibilityViewIsModal={true}
           className="w-full max-w-[420px] self-center overflow-hidden rounded-none"
           style={{
+            ...plateShadow(colors),
             borderWidth: borders.width,
             borderColor: colors.border,
             borderRadius: radii.none,

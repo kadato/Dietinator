@@ -1,8 +1,8 @@
-import { Feather } from "@expo/vector-icons"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { useNetwork } from "@/context/NetworkContext"
 import { useTheme } from "@/hooks/useTheme"
 import { fonts, radii } from "@/theme"
+import { IconWell } from "@/components/IconWell"
 import { Box } from "@ui/box"
 import { Text } from "@ui/text"
 
@@ -37,12 +37,7 @@ export function OfflineBanner({ visible, message = "YAZIO offline - cached" }: P
         paddingRight: insets.right + 16,
       }}
     >
-      <Feather
-        name="wifi-off"
-        size={16}
-        color={colors.warning}
-        style={{ flexShrink: 0, marginTop: 1 }}
-      />
+      <IconWell icon="wifi-off" accent={colors.warning} size={28} tone="tint" />
       <Text
         size="sm"
         className="flex-shrink"

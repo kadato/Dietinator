@@ -18,6 +18,7 @@ import { getFoodIcon } from "@/utils/food-icon"
 import { useTheme } from "@/hooks/useTheme"
 import { MacroPills } from "@/components/MacroPills"
 import { spacing, fonts, borders, radii } from "@/theme"
+import { Plate } from "@/components/Plate"
 import { Box } from "@ui/box"
 import { Text } from "@ui/text"
 
@@ -174,128 +175,129 @@ const SortableItem = memo(function SortableItem({
 
   return (
     <Animated.View style={[styles.itemContainer, animatedStyle]}>
-      <Box
-        className="flex-row items-center px-3 py-3"
-        style={{
-          borderWidth: borders.width,
-          borderColor: colors.border,
-          borderRadius: radii.none,
-          backgroundColor: colors.surface,
-          boxShadow: "none",
-          elevation: 0,
-        }}
-      >
-        <GestureDetector gesture={panGesture}>
-          <View
-            style={styles.dragHandle}
-            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-            accessible={false}
-          >
-            <Feather name="menu" size={18} color={colors.textMuted} />
-          </View>
-        </GestureDetector>
-
-        <Pressable
-          className="min-w-0 flex-1 flex-row items-center pr-1 active:bg-background-100"
-          onPress={() => onOpenFood(item)}
-          accessibilityRole="button"
+      <Plate>
+        <Box
+          className="flex-row items-center px-3 py-3"
+          style={{
+            borderWidth: borders.width,
+            borderColor: colors.border,
+            borderRadius: radii.none,
+            backgroundColor: colors.surface,
+            elevation: 0,
+          }}
         >
-          <Box
-            className="mr-3 h-10 w-10 shrink-0 items-center justify-center"
-            style={{
-              borderWidth: borders.width,
-              borderColor: colors.border,
-              borderRadius: radii.none,
-              backgroundColor: colors.surfaceAlt,
-              boxShadow: "none",
-              elevation: 0,
-            }}
+          <GestureDetector gesture={panGesture}>
+            <View
+              style={styles.dragHandle}
+              hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+              accessible={false}
+            >
+              <Feather name="menu" size={18} color={colors.textMuted} />
+            </View>
+          </GestureDetector>
+
+          <Pressable
+            className="min-w-0 flex-1 flex-row items-center pr-1 active:bg-background-100"
+            onPress={() => onOpenFood(item)}
+            accessibilityRole="button"
           >
-            <MaterialCommunityIcons
-              name={getFoodIcon(item.name, item.nutrients)}
-              size={22}
-              color={accentColor}
-            />
-          </Box>
-          <Box className="min-w-0 flex-1">
-            <Text
-              size="md"
-              bold
-              className="text-[15px] leading-5"
-              numberOfLines={1}
+            <Box
+              className="mr-3 h-10 w-10 shrink-0 items-center justify-center"
               style={{
-                color: colors.text,
-                fontFamily: fonts.mono,
-                textTransform: "uppercase",
-                letterSpacing: 0.4,
+                borderWidth: borders.width,
+                borderColor: colors.border,
+                borderRadius: radii.none,
+                backgroundColor: accentColor,
+                elevation: 0,
               }}
             >
-              {item.name}{" "}
-            </Text>
-            <View className="mt-0.5 flex-row flex-wrap items-center gap-1.5">
+              <MaterialCommunityIcons
+                name={getFoodIcon(item.name, item.nutrients)}
+                size={24}
+                color={colors.onPrimary}
+              />
+            </Box>
+            <Box className="min-w-0 flex-1">
               <Text
-                size="xs"
-                className="text-[12px]"
+                size="md"
+                bold
+                className="text-[15px] leading-5"
+                numberOfLines={1}
                 style={{
-                  color: colors.textMuted,
+                  color: colors.text,
+                  fontWeight: "700",
                   fontFamily: fonts.mono,
-                  fontVariant: ["tabular-nums"],
                   textTransform: "uppercase",
                   letterSpacing: 0.4,
                 }}
               >
-                {prefix}
-                {portion}, {Math.round(nutrients.kcal)} kcal
+                {item.name}{" "}
               </Text>
-              <MacroPills
-                protein={nutrients.protein}
-                carbs={nutrients.carbs}
-                fat={nutrients.fat}
-                size="xs"
-              />
-            </View>
-          </Box>
-        </Pressable>
+              <View className="mt-0.5 flex-row flex-wrap items-center gap-1.5">
+                <Text
+                  size="xs"
+                  className="text-[12px]"
+                  style={{
+                    color: colors.textMuted,
+                    fontFamily: fonts.mono,
+                    fontVariant: ["tabular-nums"],
+                    textTransform: "uppercase",
+                    letterSpacing: 0.4,
+                  }}
+                >
+                  {prefix}
+                  {portion}, {Math.round(nutrients.kcal)} kcal
+                </Text>
+                <MacroPills
+                  protein={nutrients.protein}
+                  carbs={nutrients.carbs}
+                  fat={nutrients.fat}
+                  size="xs"
+                />
+              </View>
+            </Box>
+          </Pressable>
 
-        <View style={styles.quickButtons}>
-          <Pressable
-            onPress={() => onMoveOne(index, -1)}
-            disabled={index === 0}
-            hitSlop={6}
-            style={[
-              styles.moveBtn,
-              { borderColor: colors.border, backgroundColor: colors.surfaceAlt },
-              index === 0 && styles.disabledBtn,
-            ]}
-            accessibilityRole="button"
-            accessibilityLabel={`Move ${item.name} up`}
-          >
-            <Feather
-              name="chevron-up"
-              size={16}
-              color={index === 0 ? colors.textMuted : colors.text}
-            />
-          </Pressable>
-          <Pressable
-            onPress={() => onMoveOne(index, 1)}
-            disabled={index === totalItems - 1}
-            hitSlop={6}
-            style={[
-              styles.moveBtn,
-              { borderColor: colors.border, backgroundColor: colors.surfaceAlt },
-              index === totalItems - 1 && styles.disabledBtn,
-            ]}
-            accessibilityRole="button"
-            accessibilityLabel={`Move ${item.name} down`}
-          >
-            <Feather
-              name="chevron-down"
-              size={16}
-              color={index === totalItems - 1 ? colors.textMuted : colors.text}
-            />
-          </Pressable>
-        </View>
-      </Box>
+          <View style={styles.quickButtons}>
+            <Pressable
+              onPress={() => onMoveOne(index, -1)}
+              disabled={index === 0}
+              hitSlop={6}
+              style={[
+                styles.moveBtn,
+                { borderColor: colors.border, backgroundColor: colors.surfaceAlt },
+                index === 0 && styles.disabledBtn,
+              ]}
+              accessibilityRole="button"
+              accessibilityLabel={`Move ${item.name} up`}
+            >
+              <Feather
+                name="chevron-up"
+                size={16}
+                color={index === 0 ? colors.textMuted : colors.text}
+              />
+            </Pressable>
+            <Pressable
+              onPress={() => onMoveOne(index, 1)}
+              disabled={index === totalItems - 1}
+              hitSlop={6}
+              style={[
+                styles.moveBtn,
+                { borderColor: colors.border, backgroundColor: colors.surfaceAlt },
+                index === totalItems - 1 && styles.disabledBtn,
+              ]}
+              accessibilityRole="button"
+              accessibilityLabel={`Move ${item.name} down`}
+            >
+              <Feather
+                name="chevron-down"
+                size={16}
+                color={index === totalItems - 1 ? colors.textMuted : colors.text}
+              />
+            </Pressable>
+          </View>
+        </Box>
+      </Plate>
     </Animated.View>
   )
 })
