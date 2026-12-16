@@ -50,6 +50,8 @@ import { fetchAvailableModels, testProviderConnection } from "@/services/ai/open
 import type { AiProviderId, AiProviderSettings, AppSettings } from "@/types"
 import { PageContainer } from "@/components/PageContainer"
 import { Plate } from "@/components/Plate"
+import { ScreenHeader } from "@/components/ScreenHeader"
+import { IconWell } from "@/components/IconWell"
 import { InstallAppSection } from "@/components/InstallAppSection"
 import { SettingsSection } from "@/components/SettingsSection"
 import { NumberStepper } from "@/components/NumberStepper"
@@ -76,6 +78,7 @@ import {
 } from "@/utils/units"
 import { computeMacroRatios } from "@/utils/nutrients"
 import { routeParam } from "@/utils/route"
+import { mixColors } from "@/utils/color"
 import { spacing, fonts, borders, radii } from "@/theme"
 import { Box } from "@ui/box"
 import { Text } from "@ui/text"
@@ -121,22 +124,10 @@ function SettingsRow({
   const tint = danger ? colors.danger : colors.primary
   const stacked = stackOnNarrow && width < 480
 
-  const iconBox = (
-    <Box
-      className="h-10 w-10 shrink-0 items-center justify-center rounded-none border"
-      style={{
-        backgroundColor: tint,
-        borderWidth: borders.width,
-        borderColor: colors.border,
-        borderRadius: radii.none,
-      }}
-    >
-      <Feather name={icon} size={20} color={colors.onPrimary} />
-    </Box>
-  )
+  const iconBox = <IconWell icon={icon} accent={tint} size={40} plated />
   const titleBox = (
     <Box className="min-w-0 flex-1">
-      <Text size="sm" className="" style={{ color: colors.text }}>
+      <Text size="sm" className="" style={{ color: colors.text, fontWeight: "700" }}>
         {title}
       </Text>
       {subtitle ? (
@@ -236,22 +227,28 @@ function GoalInput({
   return (
     <View className={`gap-2 px-4 py-3 ${!last ? "border-b border-outline-100" : ""}`}>
       <View className="flex-row items-center gap-3">
-        <View
-          className="h-10 w-10 shrink-0 items-center justify-center rounded-none border"
-          style={{
-            borderWidth: borders.width,
-            borderColor: colors.border,
-            borderRadius: radii.none,
-            backgroundColor: tint,
-          }}
+        <Plate>
+          <View
+            className="h-10 w-10 shrink-0 items-center justify-center rounded-none border"
+            style={{
+              borderWidth: borders.width,
+              borderColor: colors.border,
+              borderRadius: radii.none,
+              backgroundColor: tint,
+            }}
+          >
+            {mci ? (
+              <MaterialCommunityIcons name={icon as never} size={20} color={colors.onPrimary} />
+            ) : (
+              <Feather name={icon as IconName} size={20} color={colors.onPrimary} />
+            )}
+          </View>
+        </Plate>
+        <Text
+          size="sm"
+          className="min-w-0 flex-1"
+          style={{ color: colors.text, fontWeight: "700" }}
         >
-          {mci ? (
-            <MaterialCommunityIcons name={icon as never} size={20} color={colors.onPrimary} />
-          ) : (
-            <Feather name={icon as IconName} size={20} color={colors.onPrimary} />
-          )}
-        </View>
-        <Text size="sm" bold className="min-w-0 flex-1" style={{ color: colors.text }}>
           {label}
         </Text>
       </View>
@@ -506,7 +503,7 @@ function GoalsSettings({
 
   return (
     <>
-      <SettingsSection title="Daily nutrition goals">
+      <SettingsSection title="Daily nutrition goals" icon="flag" accent={colors.breakfast}>
         <GoalInput
           icon="fire"
           mci
@@ -619,7 +616,11 @@ function GoalsSettings({
         </View>
       </SettingsSection>
 
-      <SettingsSection title="Body and hydration">
+      <SettingsSection
+        title="Body and hydration"
+        icon="droplet"
+        accent={colors.water ?? colors.primary}
+      >
         <GoalInput
           icon="droplet"
           label="Water"
@@ -673,6 +674,7 @@ function GoalsSettings({
             ) : null}
             <Button
               size="md"
+              plated
               className="rounded-none border bg-primary-500 active:bg-primary-600"
               style={{
                 borderWidth: borders.width,
@@ -733,9 +735,13 @@ function SettingsField({
         ) : null}
         <Text
           size="xs"
-          bold
           className="uppercase tracking-widest"
-          style={{ color: colors.textMuted, fontFamily: fonts.mono, letterSpacing: 0.08 }}
+          style={{
+            color: colors.text,
+            fontWeight: "700",
+            fontFamily: fonts.mono,
+            letterSpacing: 0.08,
+          }}
         >
           {label}
         </Text>
@@ -1334,6 +1340,7 @@ function AiSettingsForm({
 
         <Button
           size="lg"
+          plated
           className="mt-1 rounded-none border bg-primary-500 py-3.5 active:bg-primary-600"
           style={{
             borderWidth: borders.width,
@@ -1555,32 +1562,12 @@ export default function SettingsScreen() {
             /* 1. MASTER SETTINGS HUB OVERVIEW                            */
             /* ========================================================== */
             <>
-              <Box className="mb-5 flex-row items-center gap-2.5">
-                <Box
-                  className="h-10 w-10 shrink-0 items-center justify-center rounded-none border"
-                  style={{
-                    backgroundColor: colors.warning,
-                    borderWidth: borders.width,
-                    borderColor: colors.border,
-                    borderRadius: radii.none,
-                  }}
-                >
-                  <Feather name="sliders" size={20} color={colors.onWarning} />
-                </Box>
-                <Text
-                  size="2xl"
-                  bold
-                  className="uppercase tracking-widest"
-                  style={{
-                    color: colors.textOnBackground,
-                    fontFamily: fonts.mono,
-                    fontSize: 22,
-                    letterSpacing: 0.04,
-                  }}
-                >
-                  Settings
-                </Text>
-              </Box>
+              <ScreenHeader
+                icon="sliders"
+                accent={colors.warning}
+                title="Settings"
+                style={{ marginBottom: 20 }}
+              />
 
               <Plate>
                 <Card
@@ -1605,32 +1592,26 @@ export default function SettingsScreen() {
                         accessibilityRole="button"
                         hitSlop={12}
                       >
-                        <Box
-                          className="h-11 w-11 shrink-0 items-center justify-center rounded-none border"
-                          style={{
-                            borderWidth: borders.width,
-                            borderColor: colors.border,
-                            borderRadius: radii.none,
-                            // Each hub row owns a solid plate so the list reads as
-                            // four legible keys, not four washed wells.
-                            backgroundColor:
-                              section.id === "goals"
-                                ? colors.breakfast
-                                : section.id === "device"
-                                  ? (colors.weight ?? colors.primary)
-                                  : section.id === "data"
-                                    ? colors.warning
-                                    : colors.dinner,
-                          }}
-                        >
-                          <Feather
-                            name={section.icon}
-                            size={22}
-                            color={section.id === "data" ? colors.onWarning : colors.onPrimary}
-                          />
-                        </Box>
+                        <IconWell
+                          icon={section.icon}
+                          accent={
+                            section.id === "goals"
+                              ? colors.breakfast
+                              : section.id === "device"
+                                ? (colors.weight ?? colors.primary)
+                                : section.id === "data"
+                                  ? colors.warning
+                                  : colors.dinner
+                          }
+                          size={44}
+                          plated
+                        />
                         <Box className="min-w-0 flex-1">
-                          <Text size="md" bold className="" style={{ color: colors.text }}>
+                          <Text
+                            size="md"
+                            className=""
+                            style={{ color: colors.text, fontWeight: "700" }}
+                          >
                             {section.label}
                           </Text>
                           {section.id === "goals" ? (
@@ -1676,17 +1657,33 @@ export default function SettingsScreen() {
                     </Pressable>
                   </Plate>
                 ) : null}
+                {currentSection ? (
+                  <IconWell
+                    icon={currentSection.icon}
+                    accent={
+                      currentSection.id === "goals"
+                        ? colors.breakfast
+                        : currentSection.id === "device"
+                          ? (colors.weight ?? colors.primary)
+                          : currentSection.id === "data"
+                            ? colors.warning
+                            : colors.dinner
+                    }
+                    size={40}
+                    plated
+                  />
+                ) : null}
                 <Text
                   size="2xl"
-                  bold
-                  numberOfLines={1}
+                  numberOfLines={2}
                   className="min-w-0 flex-1"
                   style={{
                     color: colors.textOnBackground,
                     fontFamily: fonts.mono,
+                    fontWeight: "700",
                     fontSize: 20,
                     textTransform: "uppercase",
-                    letterSpacing: 0.04,
+                    letterSpacing: 0.4,
                   }}
                 >
                   {currentSection?.label}
@@ -1711,42 +1708,43 @@ export default function SettingsScreen() {
                   {SETTINGS_SECTIONS.map((s) => {
                     const active = s.id === effectiveSectionId
                     return (
-                      <Pressable
-                        key={s.id}
-                        onPress={() => openSection(s.id)}
-                        accessibilityRole="button"
-                        accessibilityLabel={s.label}
-                        accessibilityState={{ selected: active }}
-                        hitSlop={12}
-                        style={{
-                          paddingHorizontal: 12,
-                          paddingVertical: 8,
-                          borderWidth: borders.width,
-                          borderColor: active ? colors.primary : colors.border,
-                          backgroundColor: active ? colors.primary : colors.surface,
-                          flexDirection: "row",
-                          alignItems: "center",
-                          gap: 6,
-                        }}
-                      >
-                        <Feather
-                          name={s.icon}
-                          size={14}
-                          color={active ? colors.onPrimary : colors.textMuted}
-                        />
-                        <Text
-                          size="xs"
-                          bold
+                      <Plate key={s.id} style={{ flexShrink: 0 }}>
+                        <Pressable
+                          onPress={() => openSection(s.id)}
+                          accessibilityRole="button"
+                          accessibilityLabel={s.label}
+                          accessibilityState={{ selected: active }}
+                          hitSlop={12}
                           style={{
-                            color: active ? colors.onPrimary : colors.text,
-                            fontFamily: fonts.mono,
-                            textTransform: "uppercase",
-                            letterSpacing: 0.06,
+                            paddingHorizontal: 12,
+                            paddingVertical: 8,
+                            borderWidth: borders.width,
+                            borderColor: active ? colors.primary : colors.border,
+                            backgroundColor: active ? colors.primary : colors.surface,
+                            flexDirection: "row",
+                            alignItems: "center",
+                            gap: 6,
                           }}
                         >
-                          {s.label}
-                        </Text>
-                      </Pressable>
+                          <Feather
+                            name={s.icon}
+                            size={14}
+                            color={active ? colors.onPrimary : colors.textMuted}
+                          />
+                          <Text
+                            size="xs"
+                            style={{
+                              fontWeight: "700",
+                              color: active ? colors.onPrimary : colors.text,
+                              fontFamily: fonts.mono,
+                              textTransform: "uppercase",
+                              letterSpacing: 0.06,
+                            }}
+                          >
+                            {s.label}
+                          </Text>
+                        </Pressable>
+                      </Plate>
                     )
                   })}
                 </View>
@@ -1804,7 +1802,7 @@ const DeviceSettings = memo(function DeviceSettings({
 
   return (
     <>
-      <SettingsSection title="Preferences">
+      <SettingsSection title="Preferences" icon="sliders" accent={colors.weight ?? colors.primary}>
         <SettingsRow
           icon="globe"
           title="Food database country"
@@ -1899,7 +1897,7 @@ const DeviceSettings = memo(function DeviceSettings({
 
       <InstallAppSection />
 
-      <SettingsSection title="Updates">
+      <SettingsSection title="Updates" icon="download-cloud" accent={colors.primary}>
         <SettingsRow
           icon="download-cloud"
           title="Check for updates"
@@ -2049,7 +2047,7 @@ const DataSettings = memo(function DataSettings() {
 
   return (
     <>
-      <SettingsSection title="YAZIO cloud sync">
+      <SettingsSection title="YAZIO cloud sync" icon="cloud" accent={colors.primary}>
         {/* Connectivity Status Banner */}
         <View
           className="flex-row items-center gap-2.5 border-b px-4 py-3"
@@ -2144,62 +2142,67 @@ const DataSettings = memo(function DataSettings() {
         />
 
         <View className="gap-2.5 p-4">
-          <Pressable
-            onPress={async () => {
-              if (syncing) return
-              if (settings.yazio_sync_enabled !== 1) {
-                showWarning("Turn on automatic cloud sync first.", "Sync is off")
-                return
-              }
-              setSyncing(true)
-              try {
-                const count = await syncPendingEntries()
-                await refreshPendingSync()
-                showSuccess(
-                  count === 1
-                    ? "Synced 1 entry."
-                    : count === 0
-                      ? "Everything is already synced."
-                      : `Synced ${count} entries.`,
-                  "Sync",
-                )
-              } catch (error) {
-                showError(error, "Could not sync entries to YAZIO.")
-              } finally {
-                setSyncing(false)
-              }
-            }}
-            disabled={syncing}
-            accessibilityState={{ disabled: syncing }}
-            className="flex-row items-center justify-center gap-2 rounded-none border px-4 py-3 active:bg-background-100"
-            style={{
-              backgroundColor: `${colors.primary}18`,
-              borderColor: colors.primary,
-              borderWidth: borders.width,
-              borderRadius: radii.none,
-              opacity: syncing ? 0.6 : 1,
-            }}
-            accessibilityRole="button"
-            accessibilityLabel="Sync pending entries now"
-          >
-            {syncing ? (
-              <ActivityIndicator size="small" color={colors.primary} />
-            ) : (
-              <Feather name="upload-cloud" size={16} color={colors.primary} />
-            )}
-            <Text
-              size="xs"
-              bold
-              className="font-mono uppercase tracking-widest"
-              style={{
-                color: colors.primary,
-                fontFamily: fonts.mono,
-                letterSpacing: 0.08,
+          <Plate>
+            <Pressable
+              onPress={async () => {
+                if (syncing) return
+                if (settings.yazio_sync_enabled !== 1) {
+                  showWarning("Turn on automatic cloud sync first.", "Sync is off")
+                  return
+                }
+                setSyncing(true)
+                try {
+                  const count = await syncPendingEntries()
+                  await refreshPendingSync()
+                  showSuccess(
+                    count === 1
+                      ? "Synced 1 entry."
+                      : count === 0
+                        ? "Everything is already synced."
+                        : `Synced ${count} entries.`,
+                    "Sync",
+                  )
+                } catch (error) {
+                  showError(error, "Could not sync entries to YAZIO.")
+                } finally {
+                  setSyncing(false)
+                }
               }}
+              disabled={syncing}
+              accessibilityState={{ disabled: syncing }}
+              className="flex-row items-center justify-center gap-2 rounded-none border px-4 py-3 active:bg-background-100"
+              style={{
+                // Opaque blend, not a translucent tint: this pressable sits
+                // directly on a Plate, whose ink sheet shows through alpha
+                // fills and turns the button navy with blue text on it.
+                backgroundColor: mixColors(colors.surface, colors.primary, 0.09),
+                borderColor: colors.primary,
+                borderWidth: borders.width,
+                borderRadius: radii.none,
+                opacity: syncing ? 0.6 : 1,
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Sync pending entries now"
             >
-              {syncing ? "Syncing…" : "Sync now"}
-            </Text>
-          </Pressable>
+              {syncing ? (
+                <ActivityIndicator size="small" color={colors.primary} />
+              ) : (
+                <Feather name="upload-cloud" size={16} color={colors.primary} />
+              )}
+              <Text
+                size="xs"
+                bold
+                className="font-mono uppercase tracking-widest"
+                style={{
+                  color: colors.primary,
+                  fontFamily: fonts.mono,
+                  letterSpacing: 0.08,
+                }}
+              >
+                {syncing ? "Syncing…" : "Sync now"}
+              </Text>
+            </Pressable>
+          </Plate>
 
           <Pressable
             onPress={async () => {
@@ -2271,7 +2274,7 @@ const DataSettings = memo(function DataSettings() {
         </View>
       </SettingsSection>
 
-      <SettingsSection title="Data and storage">
+      <SettingsSection title="Data and storage" icon="folder" accent={colors.warning}>
         <SettingsRow
           icon="download"
           title="Export diary (JSON)"
@@ -2366,7 +2369,7 @@ const AccountSettings = memo(function AccountSettings({
 
   return (
     <>
-      <SettingsSection title="AI assistant">
+      <SettingsSection title="AI assistant" icon="cpu" accent={colors.dinner}>
         <SettingsRow
           icon="cpu"
           title="Enable AI assistant"
@@ -2398,7 +2401,7 @@ const AccountSettings = memo(function AccountSettings({
       </SettingsSection>
 
       {Platform.OS === "web" ? (
-        <SettingsSection title="Agent API">
+        <SettingsSection title="Agent API" icon="terminal" accent={colors.dinner}>
           <SettingsRow
             icon="terminal"
             title="MCP endpoint"
@@ -2468,14 +2471,22 @@ const AccountSettings = memo(function AccountSettings({
         </SettingsSection>
       ) : null}
 
-      <SettingsSection title="Account">
+      <SettingsSection title="Account" icon="user" accent={colors.dinner}>
         <SettingsRow icon="info" title="Dietinator" subtitle={`v${getCurrentVersion()}`} last />
       </SettingsSection>
 
       <Box className="mt-4">
-        <Button size="lg" variant="outline" action="negative" onPress={handleLogout}>
-          <ButtonText>Sign out of YAZIO</ButtonText>
-        </Button>
+        <Plate>
+          <Button
+            size="lg"
+            variant="outline"
+            action="negative"
+            onPress={handleLogout}
+            className="w-full"
+          >
+            <ButtonText>Sign out of YAZIO</ButtonText>
+          </Button>
+        </Plate>
       </Box>
     </>
   )

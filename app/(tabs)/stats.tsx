@@ -31,7 +31,9 @@ import { compareWeeks } from "@/utils/week-comparison"
 import { estimateTargetWeightEta } from "@/utils/weight-goal"
 import { confirmAction } from "@/utils/confirm"
 import type { WeightEntry } from "@/types"
-import { spacing, fonts, borders, radii, chipTint, barHighlight } from "@/theme"
+import { spacing, fonts, borders, radii, chipTint, barHighlight, plateShadow } from "@/theme"
+import { ScreenHeader } from "@/components/ScreenHeader"
+import { IconWell } from "@/components/IconWell"
 import { Box } from "@ui/box"
 import { Text } from "@ui/text"
 import { Card } from "@ui/card"
@@ -121,7 +123,8 @@ function ComparisonTile({ icon, label, value, detail, accent }: ComparisonTilePr
           bold
           numberOfLines={1}
           className="min-w-0 flex-1 font-mono uppercase tracking-widest"
-          style={{ color: colors.textMuted, letterSpacing: 0.06 }}
+          // Full ink, not muted: muted on a 12% accent tint fell to ~4.1:1 in dark.
+          style={{ color: colors.text, letterSpacing: 0.06 }}
         >
           {label}
         </Text>
@@ -136,7 +139,7 @@ function ComparisonTile({ icon, label, value, detail, accent }: ComparisonTilePr
       >
         {value}
       </Text>
-      <Text size="2xs" numberOfLines={2} className="font-mono" style={{ color: colors.textMuted }}>
+      <Text size="2xs" numberOfLines={2} className="font-mono" style={{ color: colors.text }}>
         {detail}
       </Text>
     </Box>
@@ -579,37 +582,18 @@ export default function StatsScreen() {
     <Box className="flex-1" style={{ backgroundColor: colors.background }}>
       <PageContainer variant={isWide ? "wide" : "default"} className="flex-1">
         <Box
-          className={`w-full flex-row items-center gap-2.5 pb-2 ${isWide ? (isLarge ? "px-6" : "px-5") : "px-4"}`}
+          className={`w-full pb-2 ${isWide ? (isLarge ? "px-6" : "px-5") : "px-4"}`}
           style={{ paddingTop: spacing.md }}
         >
-          <Box
-            className="h-10 w-10 shrink-0 items-center justify-center rounded-none border"
-            style={{
-              backgroundColor: colors.success ?? colors.primary,
-              borderWidth: borders.width,
-              borderColor: colors.border,
-              borderRadius: radii.none,
-            }}
-          >
-            <Feather name="bar-chart-2" size={20} color={colors.onPrimary} />
-          </Box>
-          <Text
-            size="2xl"
-            bold
-            className="uppercase tracking-widest"
-            style={{
-              color: colors.textOnBackground,
-              fontFamily: fonts.mono,
-              fontSize: 22,
-              letterSpacing: 0.04,
-            }}
-          >
-            Stats
-          </Text>
+          <ScreenHeader
+            icon="bar-chart-2"
+            accent={colors.success ?? colors.primary}
+            title="Stats"
+          />
         </Box>
 
         <ScrollView
-          contentContainerClassName={`w-full ${isWide ? (isLarge ? "p-6 pb-24" : "p-5 pb-20") : "max-w-[720px] self-center px-3 pt-2 pb-20"}`}
+          contentContainerClassName={`w-full ${isWide ? (isLarge ? "p-6 pb-24" : "p-5 pb-20") : "max-w-[720px] self-center px-3 pt-2 pb-32"}`}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
@@ -674,20 +658,11 @@ export default function StatsScreen() {
               <LoadingSpinner size={32} />
             </View>
           ) : loadError ? (
-            <Card
-              variant="elevated"
-              className="mt-4 p-4"
-              style={{ boxShadow: `3px 3px 0 ${colors.border}` }}
-            >
+            <Card variant="elevated" className="mt-4 p-4" style={{ ...plateShadow(colors) }}>
               <Box className="flex-row items-center gap-2.5">
-                <Box
-                  className="h-9 w-9 items-center justify-center rounded-none border bg-primary-500/10"
-                  style={{ borderWidth: borders.width, borderColor: colors.border }}
-                >
-                  <Feather name="cloud-off" size={18} color={colors.danger} />
-                </Box>
+                <IconWell icon="cloud-off" accent={colors.danger} size={36} tone="tint" plated />
                 <Box className="min-w-0 flex-1">
-                  <Text size="md" bold className="" style={{ color: colors.text }}>
+                  <Text size="md" className="" style={{ color: colors.text, fontWeight: "700" }}>
                     Could not load stats
                   </Text>
                   <Text size="xs" className="" style={{ color: colors.textMuted }}>
@@ -719,7 +694,7 @@ export default function StatsScreen() {
                 className={`p-4 ${isWide ? "col-span-2" : ""}`}
                 style={
                   {
-                    boxShadow: `3px 3px 0 ${colors.border}`,
+                    ...plateShadow(colors),
                     marginRight: 5,
                     marginBottom: 5,
                     ...(Platform.OS === "web" && isWide ? { gridColumn: "1 / -1" } : {}),
@@ -727,18 +702,9 @@ export default function StatsScreen() {
                 }
               >
                 <Box className="flex-row items-center gap-2.5">
-                  <Box
-                    className="h-9 w-9 shrink-0 items-center justify-center rounded-none border"
-                    style={{
-                      borderWidth: borders.width,
-                      borderColor: colors.border,
-                      backgroundColor: colors.warning,
-                    }}
-                  >
-                    <Feather name="activity" size={18} color={colors.onWarning} />
-                  </Box>
+                  <IconWell icon="activity" accent={colors.warning} size={36} plated />
                   <Box className="min-w-0 flex-1">
-                    <Text size="md" bold className="" style={{ color: colors.text }}>
+                    <Text size="md" className="" style={{ color: colors.text, fontWeight: "700" }}>
                       Consistency
                     </Text>
                   </Box>
@@ -905,7 +871,7 @@ export default function StatsScreen() {
                 className={`p-4 ${isWide ? "col-span-2" : ""}`}
                 style={
                   {
-                    boxShadow: `3px 3px 0 ${colors.border}`,
+                    ...plateShadow(colors),
                     marginRight: 5,
                     marginBottom: 5,
                     ...(Platform.OS === "web" && isWide ? { gridColumn: "1 / -1" } : {}),
@@ -913,18 +879,9 @@ export default function StatsScreen() {
                 }
               >
                 <Box className="flex-row items-center gap-2.5">
-                  <Box
-                    className="h-9 w-9 shrink-0 items-center justify-center rounded-none border"
-                    style={{
-                      borderWidth: borders.width,
-                      borderColor: colors.border,
-                      backgroundColor: colors.lunch,
-                    }}
-                  >
-                    <Feather name="trending-up" size={18} color={colors.onPrimary} />
-                  </Box>
+                  <IconWell icon="trending-up" accent={colors.lunch} size={36} plated />
                   <Box className="min-w-0 flex-1">
-                    <Text size="md" bold className="" style={{ color: colors.text }}>
+                    <Text size="md" className="" style={{ color: colors.text, fontWeight: "700" }}>
                       Week over week
                     </Text>
                     <Text
@@ -955,24 +912,16 @@ export default function StatsScreen() {
               </Card>
 
               {/* Body weight */}
-              <Card
-                variant="elevated"
-                className="p-4"
-                style={{ boxShadow: `3px 3px 0 ${colors.border}` }}
-              >
+              <Card variant="elevated" className="p-4" style={{ ...plateShadow(colors) }}>
                 <Box className="flex-row items-center gap-2.5">
-                  <Box
-                    className="h-9 w-9 shrink-0 items-center justify-center rounded-none border"
-                    style={{
-                      borderWidth: borders.width,
-                      borderColor: colors.border,
-                      backgroundColor: colors.weight ?? colors.primary,
-                    }}
-                  >
-                    <Feather name="activity" size={18} color={colors.onPrimary} />
-                  </Box>
+                  <IconWell
+                    icon="activity"
+                    accent={colors.weight ?? colors.primary}
+                    size={36}
+                    plated
+                  />
                   <Box className="min-w-0 flex-1">
-                    <Text size="md" bold className="" style={{ color: colors.text }}>
+                    <Text size="md" className="" style={{ color: colors.text, fontWeight: "700" }}>
                       Body weight
                     </Text>
                     {latest ? (
@@ -1220,24 +1169,11 @@ export default function StatsScreen() {
               </Card>
 
               {/* Calories */}
-              <Card
-                variant="elevated"
-                className="p-4"
-                style={{ boxShadow: `3px 3px 0 ${colors.border}` }}
-              >
+              <Card variant="elevated" className="p-4" style={{ ...plateShadow(colors) }}>
                 <Box className="flex-row items-center gap-2.5">
-                  <Box
-                    className="h-9 w-9 shrink-0 items-center justify-center rounded-none border"
-                    style={{
-                      borderWidth: borders.width,
-                      borderColor: colors.border,
-                      backgroundColor: colors.primary,
-                    }}
-                  >
-                    <Feather name="zap" size={18} color={colors.onPrimary} />
-                  </Box>
+                  <IconWell icon="zap" accent={colors.primary} size={36} plated />
                   <Box className="min-w-0 flex-1">
-                    <Text size="md" bold className="" style={{ color: colors.text }}>
+                    <Text size="md" className="" style={{ color: colors.text, fontWeight: "700" }}>
                       Calories
                     </Text>
                     {avgKcal !== null ? (
@@ -1317,24 +1253,11 @@ export default function StatsScreen() {
               </Card>
 
               {/* Macros */}
-              <Card
-                variant="elevated"
-                className="p-4"
-                style={{ boxShadow: `3px 3px 0 ${colors.border}` }}
-              >
+              <Card variant="elevated" className="p-4" style={{ ...plateShadow(colors) }}>
                 <Box className="flex-row items-center gap-2.5">
-                  <Box
-                    className="h-9 w-9 shrink-0 items-center justify-center rounded-none border"
-                    style={{
-                      borderWidth: borders.width,
-                      borderColor: colors.border,
-                      backgroundColor: colors.breakfast,
-                    }}
-                  >
-                    <Feather name="pie-chart" size={18} color={colors.onPrimary} />
-                  </Box>
+                  <IconWell icon="pie-chart" accent={colors.breakfast} size={36} plated />
                   <Box className="min-w-0 flex-1">
-                    <Text size="md" bold className="" style={{ color: colors.text }}>
+                    <Text size="md" className="" style={{ color: colors.text, fontWeight: "700" }}>
                       Macronutrients
                     </Text>
                     {avgMacros ? (
@@ -1492,24 +1415,16 @@ export default function StatsScreen() {
               </Card>
 
               {/* Water */}
-              <Card
-                variant="elevated"
-                className="p-4"
-                style={{ boxShadow: `3px 3px 0 ${colors.border}` }}
-              >
+              <Card variant="elevated" className="p-4" style={{ ...plateShadow(colors) }}>
                 <Box className="flex-row items-center gap-2.5">
-                  <Box
-                    className="h-9 w-9 shrink-0 items-center justify-center rounded-none border"
-                    style={{
-                      borderWidth: borders.width,
-                      borderColor: colors.border,
-                      backgroundColor: colors.water ?? colors.primary,
-                    }}
-                  >
-                    <Feather name="droplet" size={18} color={colors.onPrimary} />
-                  </Box>
+                  <IconWell
+                    icon="droplet"
+                    accent={colors.water ?? colors.primary}
+                    size={36}
+                    plated
+                  />
                   <Box className="min-w-0 flex-1">
-                    <Text size="md" bold className="" style={{ color: colors.text }}>
+                    <Text size="md" className="" style={{ color: colors.text, fontWeight: "700" }}>
                       Water
                     </Text>
                     <Text

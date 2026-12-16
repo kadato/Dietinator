@@ -50,9 +50,19 @@ import { useSafeBack } from "@/hooks/useSafeBack"
 import { useApp } from "@/context/AppContext"
 import { useLayout } from "@/hooks/useLayout"
 import { useToast } from "@/context/ToastContext"
-import { spacing, fonts, type ColorPalette, borders, radii, voltOf, onVoltOf } from "@/theme"
+import {
+  spacing,
+  fonts,
+  type ColorPalette,
+  borders,
+  radii,
+  voltOf,
+  onVoltOf,
+  plateShadow,
+} from "@/theme"
 import { Plate } from "@/components/Plate"
-import { MEAL_LABELS, MEAL_TYPES } from "@/utils/meals"
+import { MEAL_LABELS, MEAL_TYPES, MEAL_ICONS } from "@/utils/meals"
+import { IconWell } from "@/components/IconWell"
 
 /**
  * Resolve a product for the add-food screen. Renders instantly from any
@@ -428,17 +438,20 @@ export default function AddFoodScreen() {
     return (
       <View style={styles.center}>
         <PageContainer variant="narrow" contentStyle={styles.centerContent}>
-          <Feather name="cloud-off" size={44} color={colors.danger} />
+          <IconWell icon="cloud-off" accent={colors.danger} size={56} tone="tint" plated />
           <Text style={styles.loadingText}>Could not load this food.</Text>
           {productId || entryId ? (
-            <Pressable
-              onPress={() => safeBack()}
-              hitSlop={12}
-              accessibilityRole="button"
-              accessibilityLabel="Go back"
-            >
-              <Text style={styles.link}>Go back</Text>
-            </Pressable>
+            <Plate>
+              <Pressable
+                onPress={() => safeBack()}
+                hitSlop={12}
+                accessibilityRole="button"
+                accessibilityLabel="Go back"
+                style={styles.linkBtn}
+              >
+                <Text style={styles.link}>Go back</Text>
+              </Pressable>
+            </Plate>
           ) : null}
         </PageContainer>
       </View>
@@ -471,6 +484,12 @@ export default function AddFoodScreen() {
             {/* Header: Title, Producer, Date, Favorite, Close */}
             <View style={styles.headerBlock}>
               <View style={styles.titleRow}>
+                <IconWell
+                  icon={MEAL_ICONS[selectedMeal]}
+                  accent={colors[selectedMeal]}
+                  size={44}
+                  plated
+                />
                 <View style={styles.titleBlock}>
                   <Text style={styles.title} numberOfLines={2}>
                     {food.name}
@@ -495,7 +514,7 @@ export default function AddFoodScreen() {
                       alignItems: "center",
                       justifyContent: "center",
                       borderRadius: radii.none,
-                      boxShadow: `3px 3px 0 ${colors.border}`,
+                      ...plateShadow(colors),
                     }}
                   >
                     <MaterialCommunityIcons
@@ -533,39 +552,42 @@ export default function AddFoodScreen() {
                     {MEAL_TYPES.map((meal) => {
                       const active = meal === selectedMeal
                       return (
-                        <Pressable
-                          key={meal}
-                          style={[styles.mealChip, active && styles.mealChipSelected]}
-                          onPress={() => setSelectedMeal(meal)}
-                          accessibilityRole="button"
-                          accessibilityLabel={MEAL_LABELS[meal]}
-                          accessibilityState={{ selected: active }}
-                        >
-                          <Text
-                            style={[styles.mealChipText, active && styles.mealChipTextSelected]}
+                        <Plate key={meal}>
+                          <Pressable
+                            style={[styles.mealChip, active && styles.mealChipSelected]}
+                            onPress={() => setSelectedMeal(meal)}
+                            accessibilityRole="button"
+                            accessibilityLabel={MEAL_LABELS[meal]}
+                            accessibilityState={{ selected: active }}
                           >
-                            {MEAL_LABELS[meal]}
-                          </Text>
-                        </Pressable>
+                            <Text
+                              style={[styles.mealChipText, active && styles.mealChipTextSelected]}
+                            >
+                              {MEAL_LABELS[meal]}
+                            </Text>
+                          </Pressable>
+                        </Plate>
                       )
                     })}
                   </View>
                 </View>
                 <View style={styles.mealSection}>
                   <Text style={styles.sectionLabel}>Date</Text>
-                  <Pressable
-                    style={styles.dateChip}
-                    onPress={() => {
-                      Keyboard.dismiss()
-                      setDatePickerOpen(true)
-                    }}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Change entry date, currently ${formatDisplayDate(entryDate)}`}
-                  >
-                    <Feather name="calendar" size={14} color={colors.primary} />
-                    <Text style={styles.dateChipText}>{formatDisplayDate(entryDate)}</Text>
-                    <Feather name="chevron-right" size={14} color={colors.textMuted} />
-                  </Pressable>
+                  <Plate style={{ alignSelf: "flex-start" }}>
+                    <Pressable
+                      style={styles.dateChip}
+                      onPress={() => {
+                        Keyboard.dismiss()
+                        setDatePickerOpen(true)
+                      }}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Change entry date, currently ${formatDisplayDate(entryDate)}`}
+                    >
+                      <Feather name="calendar" size={14} color={colors.primary} />
+                      <Text style={styles.dateChipText}>{formatDisplayDate(entryDate)}</Text>
+                      <Feather name="chevron-right" size={14} color={colors.textMuted} />
+                    </Pressable>
+                  </Plate>
                 </View>
               </>
             ) : null}
@@ -589,18 +611,20 @@ export default function AddFoodScreen() {
 
             <View style={styles.noteSection}>
               <Text style={styles.sectionLabel}>Note</Text>
-              <TextInput
-                value={note}
-                onChangeText={setNote}
-                placeholder="Extra sauce, lunch with Ana…"
-                placeholderTextColor={colors.textMuted}
-                accessibilityLabel="Entry note"
-                multiline
-                numberOfLines={2}
-                maxLength={280}
-                maxFontSizeMultiplier={2}
-                style={styles.noteInput}
-              />
+              <Plate>
+                <TextInput
+                  value={note}
+                  onChangeText={setNote}
+                  placeholder="Extra sauce, lunch with Ana…"
+                  placeholderTextColor={colors.textMuted}
+                  accessibilityLabel="Entry note"
+                  multiline
+                  numberOfLines={2}
+                  maxLength={280}
+                  maxFontSizeMultiplier={2}
+                  style={styles.noteInput}
+                />
+              </Plate>
             </View>
           </PageContainer>
         </ScrollView>
@@ -721,55 +745,59 @@ export default function AddFoodScreen() {
           </Plate>
 
           <View style={styles.dockActionRow}>
-            <Pressable
-              onPress={() => {
-                Keyboard.dismiss()
-                safeBack()
-              }}
-              onPressIn={dockBackPress.onPressIn}
-              onPressOut={dockBackPress.onPressOut}
-              hitSlop={12}
-              style={[
-                styles.dockBackBtn,
-                isKeyboardVisible && { minHeight: 46, height: 46 },
-                dockBackPress.pressed && { transform: [{ translateX: 3 }, { translateY: 3 }] },
-              ]}
-              accessibilityRole="button"
-              accessibilityLabel="Go back"
-            >
-              <Feather name="arrow-left" size={20} color={colors.text} />
-            </Pressable>
-            <Pressable
-              onPress={() => void handleSave()}
-              onPressIn={dockSavePress.onPressIn}
-              onPressOut={dockSavePress.onPressOut}
-              disabled={saving}
-              hitSlop={12}
-              style={[
-                styles.dockSaveBtn,
-                saving && styles.dockSaveBtnDisabled,
-                isKeyboardVisible && { minHeight: 46, height: 46 },
-                dockSavePress.pressed && { transform: [{ translateX: 3 }, { translateY: 3 }] },
-              ]}
-              accessibilityRole="button"
-              accessibilityLabel={
-                saving
-                  ? "Saving…"
-                  : isEditing
-                    ? `Save ${portionSummary?.countText ?? formatFoodAmount(Number(amount) || 0, unit)}`
-                    : `Log ${portionSummary?.countText ?? formatFoodAmount(Number(amount) || 0, unit)} to diary`
-              }
-              accessibilityState={{ disabled: saving }}
-            >
-              <Feather name="check" size={20} color={onVoltOf(colors)} aria-hidden />
-              <Text style={styles.dockSaveText} numberOfLines={1}>
-                {saving
-                  ? "Saving…"
-                  : isEditing
-                    ? `Save ${portionSummary?.countText ?? formatFoodAmount(Number(amount) || 0, unit)}`
-                    : `Log ${portionSummary?.countText ?? formatFoodAmount(Number(amount) || 0, unit)}`}
-              </Text>
-            </Pressable>
+            <Plate style={{ flexShrink: 0 }}>
+              <Pressable
+                onPress={() => {
+                  Keyboard.dismiss()
+                  safeBack()
+                }}
+                onPressIn={dockBackPress.onPressIn}
+                onPressOut={dockBackPress.onPressOut}
+                hitSlop={12}
+                style={[
+                  styles.dockBackBtn,
+                  isKeyboardVisible && { minHeight: 46, height: 46 },
+                  dockBackPress.pressed && { transform: [{ translateX: 3 }, { translateY: 3 }] },
+                ]}
+                accessibilityRole="button"
+                accessibilityLabel="Go back"
+              >
+                <Feather name="arrow-left" size={20} color={colors.text} />
+              </Pressable>
+            </Plate>
+            <Plate style={{ flex: 1 }} offset={saving ? 0 : 3}>
+              <Pressable
+                onPress={() => void handleSave()}
+                onPressIn={dockSavePress.onPressIn}
+                onPressOut={dockSavePress.onPressOut}
+                disabled={saving}
+                hitSlop={12}
+                style={[
+                  styles.dockSaveBtn,
+                  saving && styles.dockSaveBtnDisabled,
+                  isKeyboardVisible && { minHeight: 46, height: 46 },
+                  dockSavePress.pressed && { transform: [{ translateX: 3 }, { translateY: 3 }] },
+                ]}
+                accessibilityRole="button"
+                accessibilityLabel={
+                  saving
+                    ? "Saving…"
+                    : isEditing
+                      ? `Save ${portionSummary?.countText ?? formatFoodAmount(Number(amount) || 0, unit)}`
+                      : `Log ${portionSummary?.countText ?? formatFoodAmount(Number(amount) || 0, unit)} to diary`
+                }
+                accessibilityState={{ disabled: saving }}
+              >
+                <Feather name="check" size={20} color={onVoltOf(colors)} aria-hidden />
+                <Text style={styles.dockSaveText} numberOfLines={1}>
+                  {saving
+                    ? "Saving…"
+                    : isEditing
+                      ? `Save ${portionSummary?.countText ?? formatFoodAmount(Number(amount) || 0, unit)}`
+                      : `Log ${portionSummary?.countText ?? formatFoodAmount(Number(amount) || 0, unit)}`}
+                </Text>
+              </Pressable>
+            </Plate>
           </View>
         </View>
       </ModalContainer>
@@ -802,7 +830,23 @@ const createStyles = (colors: ColorPalette) =>
       gap: spacing.md,
     },
     loadingText: { color: colors.textMuted, fontSize: 14 },
-    link: { color: colors.primary, marginTop: spacing.md },
+    link: {
+      color: colors.primary,
+      fontWeight: "700",
+      fontFamily: fonts.mono,
+      fontSize: 13,
+      textTransform: "uppercase",
+      letterSpacing: 0.4,
+    },
+    linkBtn: {
+      marginTop: spacing.md,
+      paddingHorizontal: spacing.lg,
+      paddingVertical: 10,
+      backgroundColor: colors.surface,
+      borderWidth: borders.width,
+      borderColor: colors.border,
+      borderRadius: radii.none,
+    },
     headerBlock: {
       marginBottom: 2,
     },
@@ -813,10 +857,11 @@ const createStyles = (colors: ColorPalette) =>
     },
     titleBlock: { flex: 1 },
     title: {
-      fontSize: 24,
-      fontWeight: "800",
+      fontSize: 22,
+      lineHeight: 26,
+      fontWeight: "700",
       color: colors.text,
-      letterSpacing: -0.2,
+      letterSpacing: 0.2,
       fontFamily: fonts.mono,
     },
     producer: {
@@ -841,7 +886,7 @@ const createStyles = (colors: ColorPalette) =>
       marginBottom: 2,
     },
     sectionLabel: {
-      color: colors.textMuted,
+      color: colors.text,
       fontSize: 11,
       fontWeight: "700",
       textTransform: "uppercase",
@@ -905,6 +950,9 @@ const createStyles = (colors: ColorPalette) =>
     },
     noteInput: {
       minHeight: 64,
+      // Positioned so the field paints above the Plate sheet behind it on
+      // web, where an absolute sibling otherwise covers a static textarea.
+      position: "relative",
       borderWidth: borders.width,
       borderColor: colors.border,
       backgroundColor: colors.surface,
@@ -947,7 +995,6 @@ const createStyles = (colors: ColorPalette) =>
       alignItems: "center",
       justifyContent: "center",
       flexShrink: 0,
-      boxShadow: `3px 3px 0 ${colors.border}`,
     },
     dockSaveBtn: {
       flex: 1,
@@ -961,11 +1008,9 @@ const createStyles = (colors: ColorPalette) =>
       justifyContent: "center",
       gap: spacing.sm,
       paddingHorizontal: spacing.md,
-      boxShadow: `3px 3px 0 ${colors.border}`,
     },
     dockSaveBtnDisabled: {
       opacity: 0.5,
-      boxShadow: "none",
     },
     dockSaveText: {
       fontSize: 15,

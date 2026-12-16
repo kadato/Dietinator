@@ -41,7 +41,9 @@ import { MacroPills } from "@/components/MacroPills"
 import { NutritionFactsCard } from "@/components/NutritionFactsCard"
 import { NumberStepper } from "@/components/NumberStepper"
 
-import { fonts, spacing, borders, radii, type ColorPalette } from "@/theme"
+import { fonts, spacing, borders, radii, type ColorPalette, plateShadow } from "@/theme"
+import { Plate } from "@/components/Plate"
+import { IconWell } from "@/components/IconWell"
 import { Box } from "@ui/box"
 import { Text } from "@ui/text"
 import { Input, InputField } from "@ui/input"
@@ -425,13 +427,17 @@ export default function MealBuilderScreen() {
           that native gesture while dirty so the back key prompts instead. */}
       <Stack.Screen options={gestureOptions} />
       <ModalContainer surface maxWidth={640}>
-        <Box className="flex-row items-center justify-between px-3 pb-2 pt-3">
-          <Box className="w-10" />
+        <Box className="flex-row items-center gap-3 px-3 pb-2 pt-3">
+          <IconWell icon="shopping-bag" accent={colors.primary} size={40} plated />
           <Text
             size="xl"
-            bold
-            className="flex-1 text-center font-mono uppercase tracking-widest"
-            style={{ color: colors.text, fontFamily: fonts.mono, letterSpacing: 0.04 }}
+            className="flex-1 font-mono uppercase tracking-widest"
+            style={{
+              color: colors.text,
+              fontFamily: fonts.mono,
+              fontWeight: "700",
+              letterSpacing: 0.4,
+            }}
           >
             {isEditing ? "Edit meal" : "New meal"}
           </Text>
@@ -541,116 +547,116 @@ export default function MealBuilderScreen() {
                   const itemN = itemNutrients(item)
                   const options = servingOptionsFor(item.servings, item.base_unit, item.serving)
                   return (
-                    <Box
-                      key={item.product_id}
-                      className="mb-2.5 flex-row items-center gap-2.5 border px-3.5 py-3"
-                      style={{
-                        borderWidth: borders.width,
-                        borderColor: colors.border,
-                        borderRadius: radii.none,
-                        backgroundColor: colors.surface,
-                        boxShadow: "none",
-                        elevation: 0,
-                      }}
-                    >
-                      <Box className="min-w-0 flex-1">
-                        <Text
-                          size="md"
-                          bold
-                          className="font-mono uppercase tracking-widest"
-                          style={{
-                            color: colors.text,
-                            fontFamily: fonts.mono,
-                            letterSpacing: 0.04,
-                          }}
-                          numberOfLines={1}
-                        >
-                          {item.name}
-                        </Text>
-                        <Box className="mt-1 min-w-0 flex-row flex-wrap items-center gap-1.5">
-                          <Text
-                            size="xs"
-                            className="font-mono uppercase tabular-nums tracking-widest"
-                            style={{
-                              color: colors.textMuted,
-                              fontFamily: fonts.mono,
-                              letterSpacing: 0.04,
-                            }}
-                          >
-                            {Math.round(itemN.kcal)} kcal
-                          </Text>
-                          <MacroPills
-                            protein={itemN.protein}
-                            carbs={itemN.carbs}
-                            fat={itemN.fat}
-                            size="xs"
-                          />
-                        </Box>
-                        {options.length > 1 ? (
-                          <Pressable
-                            onPress={() => setServingPickerProductId(item.product_id)}
-                            hitSlop={6}
-                            className="mt-1.5 flex-row items-center gap-1 self-start border px-2 py-1"
-                            style={{
-                              borderWidth: borders.width,
-                              borderColor: colors.border,
-                              borderRadius: radii.none,
-                              backgroundColor: colors.surfaceAlt,
-                            }}
-                            accessibilityRole="button"
-                            accessibilityLabel={`Change serving for ${item.name}`}
-                            accessibilityValue={{
-                              text: formatServingOption(item.serving, item.base_unit),
-                            }}
-                          >
-                            <Text
-                              size="xs"
-                              numberOfLines={1}
-                              style={{
-                                maxWidth: 150,
-                                fontFamily: fonts.mono,
-                                color: colors.text,
-                              }}
-                            >
-                              {formatServingOption(item.serving, item.base_unit)}
-                            </Text>
-                            <Feather name="chevron-down" size={12} color={colors.textMuted} />
-                          </Pressable>
-                        ) : null}
-                      </Box>
-                      <NumberStepper
-                        value={item.amount === 0 ? "" : String(item.amount)}
-                        onChangeText={(value) => setItemAmount(item.product_id, value)}
-                        onSubmit={() => void handleSave()}
-                        step={stepFor(item)}
-                        decimals={1}
-                        size="sm"
-                        restoreOnEmpty
-                        accessibilityLabel={`Amount for ${item.name} in ${item.base_unit}`}
-                      />
-                      <Text
-                        size="xs"
-                        className="w-6 font-mono uppercase"
-                        style={{ color: colors.textMuted, fontFamily: fonts.mono }}
-                      >
-                        {item.base_unit}
-                      </Text>
-                      <Pressable
-                        onPress={() => removeItem(item.product_id)}
-                        hitSlop={6}
-                        className="h-8 w-8 items-center justify-center rounded-none border"
+                    <Plate key={item.product_id} style={{ marginBottom: 10 }}>
+                      <Box
+                        className="flex-row items-center gap-2.5 border px-3.5 py-3"
                         style={{
-                          backgroundColor: `${colors.danger}14`,
                           borderWidth: borders.width,
                           borderColor: colors.border,
                           borderRadius: radii.none,
+                          backgroundColor: colors.surface,
+                          elevation: 0,
                         }}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Remove ${item.name}`}
                       >
-                        <Feather name="trash-2" size={15} color={colors.danger} />
-                      </Pressable>
-                    </Box>
+                        <Box className="min-w-0 flex-1">
+                          <Text
+                            size="md"
+                            bold
+                            className="font-mono uppercase tracking-widest"
+                            style={{
+                              color: colors.text,
+                              fontFamily: fonts.mono,
+                              letterSpacing: 0.04,
+                            }}
+                            numberOfLines={1}
+                          >
+                            {item.name}
+                          </Text>
+                          <Box className="mt-1 min-w-0 flex-row flex-wrap items-center gap-1.5">
+                            <Text
+                              size="xs"
+                              className="font-mono uppercase tabular-nums tracking-widest"
+                              style={{
+                                color: colors.textMuted,
+                                fontFamily: fonts.mono,
+                                letterSpacing: 0.04,
+                              }}
+                            >
+                              {Math.round(itemN.kcal)} kcal
+                            </Text>
+                            <MacroPills
+                              protein={itemN.protein}
+                              carbs={itemN.carbs}
+                              fat={itemN.fat}
+                              size="xs"
+                            />
+                          </Box>
+                          {options.length > 1 ? (
+                            <Pressable
+                              onPress={() => setServingPickerProductId(item.product_id)}
+                              hitSlop={6}
+                              className="mt-1.5 flex-row items-center gap-1 self-start border px-2 py-1"
+                              style={{
+                                borderWidth: borders.width,
+                                borderColor: colors.border,
+                                borderRadius: radii.none,
+                                backgroundColor: colors.surfaceAlt,
+                              }}
+                              accessibilityRole="button"
+                              accessibilityLabel={`Change serving for ${item.name}`}
+                              accessibilityValue={{
+                                text: formatServingOption(item.serving, item.base_unit),
+                              }}
+                            >
+                              <Text
+                                size="xs"
+                                numberOfLines={1}
+                                style={{
+                                  maxWidth: 150,
+                                  fontFamily: fonts.mono,
+                                  color: colors.text,
+                                }}
+                              >
+                                {formatServingOption(item.serving, item.base_unit)}
+                              </Text>
+                              <Feather name="chevron-down" size={12} color={colors.textMuted} />
+                            </Pressable>
+                          ) : null}
+                        </Box>
+                        <NumberStepper
+                          value={item.amount === 0 ? "" : String(item.amount)}
+                          onChangeText={(value) => setItemAmount(item.product_id, value)}
+                          onSubmit={() => void handleSave()}
+                          step={stepFor(item)}
+                          decimals={1}
+                          size="sm"
+                          restoreOnEmpty
+                          accessibilityLabel={`Amount for ${item.name} in ${item.base_unit}`}
+                        />
+                        <Text
+                          size="xs"
+                          className="w-6 font-mono uppercase"
+                          style={{ color: colors.textMuted, fontFamily: fonts.mono }}
+                        >
+                          {item.base_unit}
+                        </Text>
+                        <Pressable
+                          onPress={() => removeItem(item.product_id)}
+                          hitSlop={6}
+                          className="h-8 w-8 items-center justify-center rounded-none border"
+                          style={{
+                            backgroundColor: `${colors.danger}14`,
+                            borderWidth: borders.width,
+                            borderColor: colors.border,
+                            borderRadius: radii.none,
+                          }}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Remove ${item.name}`}
+                        >
+                          <Feather name="trash-2" size={15} color={colors.danger} />
+                        </Pressable>
+                      </Box>
+                    </Plate>
                   )
                 })}
                 <Box className="mb-4 mt-2">
@@ -714,27 +720,34 @@ export default function MealBuilderScreen() {
             ) : null}
 
             {isEditing ? (
-              <Pressable
-                className="mt-8 items-center rounded-none active:bg-background-100"
-                onPress={handleDelete}
-                hitSlop={12}
-                accessibilityRole="button"
-                accessibilityLabel="Delete meal"
-                style={{
-                  borderWidth: borders.width,
-                  borderColor: "transparent",
-                  borderRadius: radii.none,
-                }}
-              >
-                <Text
-                  size="md"
-                  bold
-                  className="font-mono uppercase tracking-widest"
-                  style={{ color: colors.danger, fontFamily: fonts.mono, letterSpacing: 0.06 }}
+              <Plate style={{ marginTop: 32 }}>
+                <Pressable
+                  className="items-center rounded-none py-3 active:bg-background-100"
+                  onPress={handleDelete}
+                  hitSlop={12}
+                  accessibilityRole="button"
+                  accessibilityLabel="Delete meal"
+                  style={{
+                    borderWidth: borders.width,
+                    borderColor: colors.danger,
+                    backgroundColor: colors.surface,
+                    borderRadius: radii.none,
+                  }}
                 >
-                  Delete meal
-                </Text>
-              </Pressable>
+                  <Text
+                    size="md"
+                    className="font-mono uppercase tracking-widest"
+                    style={{
+                      color: colors.danger,
+                      fontFamily: fonts.mono,
+                      fontWeight: "700",
+                      letterSpacing: 0.06,
+                    }}
+                  >
+                    Delete meal
+                  </Text>
+                </Pressable>
+              </Plate>
             ) : null}
           </Box>
         </ScrollView>
@@ -746,17 +759,25 @@ export default function MealBuilderScreen() {
           style={[bottomStyles.bottomCluster, { bottom: bottomOffset }]}
           pointerEvents="box-none"
         >
-          <Pressable
-            onPress={safeBack}
-            hitSlop={12}
-            style={bottomStyles.dockIconBtn}
-            accessibilityRole="button"
-            accessibilityLabel="Go back"
-          >
-            <Feather name="arrow-left" size={22} color={colors.text} />
-          </Pressable>
+          <Plate style={{ flexShrink: 0 }}>
+            <Pressable
+              onPress={safeBack}
+              hitSlop={12}
+              style={bottomStyles.dockIconBtn}
+              accessibilityRole="button"
+              accessibilityLabel="Go back"
+            >
+              <Feather name="arrow-left" size={22} color={colors.text} />
+            </Pressable>
+          </Plate>
           {searchOpen ? (
-            <View style={[bottomStyles.searchExpanded, { borderColor: colors.primary }]}>
+            <View
+              style={[
+                bottomStyles.searchExpanded,
+                { borderColor: colors.primary },
+                plateShadow(colors),
+              ]}
+            >
               <Pressable
                 onPress={closeSearch}
                 hitSlop={12}
@@ -797,43 +818,49 @@ export default function MealBuilderScreen() {
               ) : null}
             </View>
           ) : (
-            <Pressable
-              onPress={openSearch}
-              hitSlop={12}
-              style={bottomStyles.searchFab}
-              accessibilityRole="button"
-              accessibilityLabel="Search foods"
-            >
-              <Feather name="search" size={18} color={colors.textMuted} />
-              <Text style={bottomStyles.searchFabText} numberOfLines={1}>
-                {width < 420 ? "Search…" : "Search foods…"}
-              </Text>
-            </Pressable>
+            <Plate style={{ flex: 1, minWidth: 0 }}>
+              <Pressable
+                onPress={openSearch}
+                hitSlop={12}
+                style={bottomStyles.searchFab}
+                accessibilityRole="button"
+                accessibilityLabel="Search foods"
+              >
+                <Feather name="search" size={18} color={colors.textMuted} />
+                <Text style={bottomStyles.searchFabText} numberOfLines={1}>
+                  {width < 420 ? "Search…" : "Search foods…"}
+                </Text>
+              </Pressable>
+            </Plate>
           )}
-          <Pressable
-            onPress={() => router.push({ pathname: "/scan", params: { from: "meal-builder" } })}
-            hitSlop={12}
-            style={[bottomStyles.dockIconBtn, bottomStyles.dockScanBtn]}
-            accessibilityRole="button"
-            accessibilityLabel="Scan barcode"
-          >
-            <MaterialCommunityIcons name="barcode-scan" size={24} color={colors.onPrimary} />
-          </Pressable>
-          <Pressable
-            onPress={() => void handleSave()}
-            disabled={saving}
-            hitSlop={12}
-            style={[
-              bottomStyles.dockIconBtn,
-              bottomStyles.dockSaveBtn,
-              saving && bottomStyles.dockSaveBtnDisabled,
-            ]}
-            accessibilityRole="button"
-            accessibilityLabel="Save meal"
-            accessibilityState={{ disabled: saving }}
-          >
-            <Feather name="check" size={22} color={colors.onPrimary} />
-          </Pressable>
+          <Plate style={{ flexShrink: 0 }}>
+            <Pressable
+              onPress={() => router.push({ pathname: "/scan", params: { from: "meal-builder" } })}
+              hitSlop={12}
+              style={[bottomStyles.dockIconBtn, bottomStyles.dockScanBtn]}
+              accessibilityRole="button"
+              accessibilityLabel="Scan barcode"
+            >
+              <MaterialCommunityIcons name="barcode-scan" size={24} color={colors.onPrimary} />
+            </Pressable>
+          </Plate>
+          <Plate style={{ flexShrink: 0 }} offset={saving ? 0 : 3}>
+            <Pressable
+              onPress={() => void handleSave()}
+              disabled={saving}
+              hitSlop={12}
+              style={[
+                bottomStyles.dockIconBtn,
+                bottomStyles.dockSaveBtn,
+                saving && bottomStyles.dockSaveBtnDisabled,
+              ]}
+              accessibilityRole="button"
+              accessibilityLabel={saving ? "Saving meal" : "Save meal"}
+              accessibilityState={{ disabled: saving }}
+            >
+              <Feather name="check" size={22} color={colors.onPrimary} />
+            </Pressable>
+          </Plate>
         </View>
       </ModalContainer>
 

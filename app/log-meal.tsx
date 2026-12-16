@@ -58,7 +58,16 @@ import { useSafeBack } from "@/hooks/useSafeBack"
 import { ModalContainer } from "@/components/ModalContainer"
 import { MealListItem } from "@/components/MealListItem"
 import { MacroPills } from "@/components/MacroPills"
-import { spacing, fonts, type ColorPalette, borders, radii, voltOf, onVoltOf } from "@/theme"
+import {
+  spacing,
+  fonts,
+  type ColorPalette,
+  borders,
+  radii,
+  voltOf,
+  onVoltOf,
+  plateShadow,
+} from "@/theme"
 import { Plate } from "@/components/Plate"
 
 type FoodCategory = "foods" | "meals"
@@ -134,10 +143,10 @@ export default function LogMealScreen() {
   const styles = useThemedStyles(createStyles)
   const insets = useSafeAreaInsets()
   const { width } = useLayout()
-  // Match the app tab bar: icon-only keys below 640px so the four
-  // destinations fit a phone without squeezing. Labels stay in the
-  // accessibility tree via accessibilityLabel either way.
-  const showTabLabels = width >= 640
+  // Labels stay visible at every width, like the app tab bar. Below 640px
+  // the key stacks icon over label so the four destinations fit a phone
+  // without squeezing the words off.
+  const showTabLabels = true
   // Keep the budget badge and the logged summary readable on 320px phones.
   const narrow = width < 360
 
@@ -1090,8 +1099,10 @@ export default function LogMealScreen() {
     ) : null
 
   const safeBottom = insets.bottom
-  const listBottomPadding = keyboardInset > 0 ? keyboardInset + 76 : 112
   const bottomOffset = keyboardInset > 0 ? keyboardInset + 8 : safeBottom + 12
+  // Clear the floating bottom cluster (56px key + plate) at any safe-area
+  // inset, not just on zero-inset screens.
+  const listBottomPadding = bottomOffset + 72
 
   return (
     <View style={styles.container} onLayout={onRootLayout}>
@@ -1231,6 +1242,7 @@ export default function LogMealScreen() {
                   hitSlop={12}
                   style={[
                     styles.tabItem,
+                    width < 640 && { flexDirection: "column", gap: 2, paddingVertical: 6 },
                     isActive
                       ? [
                           styles.tabItemActive,
@@ -1259,6 +1271,9 @@ export default function LogMealScreen() {
                       style={[
                         styles.tabLabel,
                         { color: isActive ? colors.onPrimary : colors.textMuted },
+                        // FAVORITES at 11px barely fits a 320px key; drop the
+                        // tracking there instead of truncating the word.
+                        width < 360 && { letterSpacing: 0 },
                         isActive && styles.tabLabelActive,
                       ]}
                       numberOfLines={1}
@@ -1292,10 +1307,7 @@ export default function LogMealScreen() {
               ListHeaderComponent={
                 <>
                   {loggedSection ? (
-                    <Plate
-                      offset={4}
-                      style={{ marginHorizontal: spacing.md, marginBottom: spacing.md }}
-                    >
+                    <Plate style={{ marginHorizontal: spacing.md, marginBottom: spacing.md }}>
                       <View style={styles.loggedSectionWrap}>{loggedSection}</View>
                     </Plate>
                   ) : null}
@@ -1332,10 +1344,7 @@ export default function LogMealScreen() {
               ListHeaderComponent={
                 <>
                   {loggedSection ? (
-                    <Plate
-                      offset={4}
-                      style={{ marginHorizontal: spacing.md, marginBottom: spacing.md }}
-                    >
+                    <Plate style={{ marginHorizontal: spacing.md, marginBottom: spacing.md }}>
                       <View style={styles.loggedSectionWrap}>{loggedSection}</View>
                     </Plate>
                   ) : null}
@@ -1382,22 +1391,21 @@ export default function LogMealScreen() {
             ListHeaderComponent={
               <>
                 {loggedSection ? (
-                  <Plate
-                    offset={4}
-                    style={{ marginHorizontal: spacing.md, marginBottom: spacing.md }}
-                  >
+                  <Plate style={{ marginHorizontal: spacing.md, marginBottom: spacing.md }}>
                     <View style={styles.loggedSectionWrap}>{loggedSection}</View>
                   </Plate>
                 ) : null}
-                <Pressable
-                  style={styles.newMealBtn}
-                  onPress={() => router.push({ pathname: "/meal-builder" })}
-                  accessibilityRole="button"
-                  accessibilityLabel="Create a new meal"
-                >
-                  <Feather name="shopping-bag" size={20} color={colors.onPrimary} />
-                  <Text style={styles.newMealText}>New meal</Text>
-                </Pressable>
+                <Plate style={{ marginHorizontal: spacing.md, marginBottom: spacing.md }}>
+                  <Pressable
+                    style={styles.newMealBtn}
+                    onPress={() => router.push({ pathname: "/meal-builder" })}
+                    accessibilityRole="button"
+                    accessibilityLabel="Create a new meal"
+                  >
+                    <Feather name="shopping-bag" size={20} color={colors.onPrimary} />
+                    <Text style={styles.newMealText}>New meal</Text>
+                  </Pressable>
+                </Plate>
                 {filterStatusBar}
               </>
             }
@@ -1421,22 +1429,24 @@ export default function LogMealScreen() {
             a FAB that expands into a floating field in the same row as scan,
             so the two never overlap. */}
         <View style={[styles.bottomCluster, { bottom: bottomOffset }]} pointerEvents="box-none">
-          <Pressable
-            onPress={safeBack}
-            onPressIn={() => setPressedDock("back")}
-            onPressOut={() => setPressedDock(null)}
-            hitSlop={12}
-            style={[
-              styles.dockIconBtn,
-              pressedDock === "back" && { transform: [{ translateX: 3 }, { translateY: 3 }] },
-            ]}
-            accessibilityRole="button"
-            accessibilityLabel="Go back"
-          >
-            <Feather name="arrow-left" size={22} color={colors.text} />
-          </Pressable>
+          <Plate style={{ flexShrink: 0 }}>
+            <Pressable
+              onPress={safeBack}
+              onPressIn={() => setPressedDock("back")}
+              onPressOut={() => setPressedDock(null)}
+              hitSlop={12}
+              style={[
+                styles.dockIconBtn,
+                pressedDock === "back" && { transform: [{ translateX: 3 }, { translateY: 3 }] },
+              ]}
+              accessibilityRole="button"
+              accessibilityLabel="Go back"
+            >
+              <Feather name="arrow-left" size={22} color={colors.text} />
+            </Pressable>
+          </Plate>
           {searchOpen ? (
-            <View style={[styles.searchExpanded, { borderColor: accent }]}>
+            <View style={[styles.searchExpanded, { borderColor: accent }, plateShadow(colors)]}>
               <Pressable
                 onPress={closeSearch}
                 hitSlop={8}
@@ -1479,39 +1489,43 @@ export default function LogMealScreen() {
               ) : null}
             </View>
           ) : (
+            <Plate style={{ flex: 1, minWidth: 0 }}>
+              <Pressable
+                onPress={openSearch}
+                onPressIn={() => setPressedDock("search")}
+                onPressOut={() => setPressedDock(null)}
+                hitSlop={12}
+                style={[
+                  styles.searchFab,
+                  pressedDock === "search" && { transform: [{ translateX: 3 }, { translateY: 3 }] },
+                ]}
+                accessibilityRole="button"
+                accessibilityLabel={searchPlaceholder}
+              >
+                <Feather name="search" size={20} color={colors.textMuted} />
+                <Text style={styles.searchFabText} numberOfLines={1}>
+                  {narrow ? "Search" : searchPlaceholder}
+                </Text>
+              </Pressable>
+            </Plate>
+          )}
+          <Plate style={{ flexShrink: 0 }}>
             <Pressable
-              onPress={openSearch}
-              onPressIn={() => setPressedDock("search")}
+              onPress={() => router.push({ pathname: "/scan", params: { meal: mealType, date } })}
+              onPressIn={() => setPressedDock("scan")}
               onPressOut={() => setPressedDock(null)}
               hitSlop={12}
               style={[
-                styles.searchFab,
-                pressedDock === "search" && { transform: [{ translateX: 3 }, { translateY: 3 }] },
+                styles.dockIconBtn,
+                styles.dockScanBtn,
+                pressedDock === "scan" && { transform: [{ translateX: 3 }, { translateY: 3 }] },
               ]}
               accessibilityRole="button"
-              accessibilityLabel={searchPlaceholder}
+              accessibilityLabel="Scan barcode"
             >
-              <Feather name="search" size={20} color={colors.textMuted} />
-              <Text style={styles.searchFabText} numberOfLines={1}>
-                {narrow ? "Search" : searchPlaceholder}
-              </Text>
+              <MaterialCommunityIcons name="barcode-scan" size={24} color={onVoltOf(colors)} />
             </Pressable>
-          )}
-          <Pressable
-            onPress={() => router.push({ pathname: "/scan", params: { meal: mealType, date } })}
-            onPressIn={() => setPressedDock("scan")}
-            onPressOut={() => setPressedDock(null)}
-            hitSlop={12}
-            style={[
-              styles.dockIconBtn,
-              styles.dockScanBtn,
-              pressedDock === "scan" && { transform: [{ translateX: 3 }, { translateY: 3 }] },
-            ]}
-            accessibilityRole="button"
-            accessibilityLabel="Scan barcode"
-          >
-            <MaterialCommunityIcons name="barcode-scan" size={24} color={onVoltOf(colors)} />
-          </Pressable>
+          </Plate>
         </View>
       </ModalContainer>
 
@@ -1672,7 +1686,6 @@ const createStyles = (colors: ColorPalette) =>
       borderWidth: borders.width,
       borderColor: colors.border,
       backgroundColor: colors.surface,
-      boxShadow: `3px 3px 0 ${colors.border}`,
     },
     searchFabText: {
       flex: 1,
@@ -1713,7 +1726,6 @@ const createStyles = (colors: ColorPalette) =>
       alignItems: "center",
       justifyContent: "center",
       flexShrink: 0,
-      boxShadow: `3px 3px 0 ${colors.border}`,
     },
     swipeDelete: {
       width: 72,
@@ -1749,14 +1761,11 @@ const createStyles = (colors: ColorPalette) =>
       alignItems: "center",
       justifyContent: "center",
       gap: spacing.sm,
-      marginHorizontal: spacing.md,
-      marginBottom: spacing.md,
       paddingVertical: spacing.md,
       borderRadius: radii.none,
       borderWidth: borders.width,
       borderColor: colors.border,
       backgroundColor: colors.primary,
-      boxShadow: `3px 3px 0 ${colors.border}`,
     },
     newMealText: { color: colors.onPrimary, fontWeight: "700", fontSize: 16 },
     loggedSectionWrap: {
@@ -1936,6 +1945,7 @@ const createStyles = (colors: ColorPalette) =>
     },
     loggedInfo: { flex: 1, minWidth: 0 },
     loggedName: {
+      fontFamily: fonts.mono,
       fontSize: 15.5,
       color: colors.text,
       fontWeight: "600",
@@ -2073,6 +2083,7 @@ const createStyles = (colors: ColorPalette) =>
       justifyContent: "center",
     },
     emptyActionBtn: {
+      ...plateShadow(colors),
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "center",
@@ -2091,6 +2102,7 @@ const createStyles = (colors: ColorPalette) =>
       letterSpacing: 0.4,
     },
     searchAllFooter: {
+      ...plateShadow(colors),
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "center",
@@ -2112,6 +2124,7 @@ const createStyles = (colors: ColorPalette) =>
       letterSpacing: 0.4,
     },
     filterStatusRow: {
+      ...plateShadow(colors),
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "space-between",
@@ -2154,11 +2167,13 @@ const createStyles = (colors: ColorPalette) =>
       marginBottom: spacing.xs,
     },
     reorderTitle: {
+      fontFamily: fonts.mono,
       fontSize: 14,
       fontWeight: "700",
       color: colors.textMuted,
     },
     reorderBtn: {
+      ...plateShadow(colors),
       flexDirection: "row",
       alignItems: "center",
       gap: 4,
@@ -2170,6 +2185,7 @@ const createStyles = (colors: ColorPalette) =>
       borderColor: colors.border,
     },
     reorderBtnText: {
+      fontFamily: fonts.mono,
       fontSize: 13,
       fontWeight: "700",
       color: colors.text,

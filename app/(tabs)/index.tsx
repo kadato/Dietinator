@@ -28,6 +28,7 @@ import { LogWeightModal } from "@/components/LogWeightModal"
 import { LogWaterModal } from "@/components/LogWaterModal"
 import { MealSlotModal } from "@/components/MealSlotModal"
 import { Plate } from "@/components/Plate"
+import { mixColors } from "@/utils/color"
 import { Fab } from "@/components/Fab"
 import { FabCluster } from "@/components/FabCluster"
 import { useApp, useYazioAvailability } from "@/context/AppContext"
@@ -70,7 +71,8 @@ import { formatNumber, formatThousands } from "@/utils/format"
 import { MEAL_TYPES } from "@/utils/meals"
 import { useLayout } from "@/hooks/useLayout"
 import { useTheme } from "@/hooks/useTheme"
-import { spacing, layout, fonts, borders, radii, voltOf, onVoltOf } from "@/theme"
+import { spacing, layout, fonts, borders, radii, voltOf, onVoltOf, plateShadow } from "@/theme"
+import { IconWell } from "@/components/IconWell"
 import { Box } from "@ui/box"
 import { Text } from "@ui/text"
 import { Card } from "@ui/card"
@@ -774,12 +776,14 @@ export default function TodayScreen() {
         style={{
           borderWidth: borders.width,
           borderColor: colors.primary,
-          backgroundColor: `${colors.primary}10`,
+          // Opaque blend: direct child of Plate, alpha would composite over
+          // the ink plate sheet and bury the text.
+          backgroundColor: mixColors(colors.surface, colors.primary, 0.06),
           borderRadius: radii.none,
         }}
       >
         <Box className="flex-row items-center gap-2">
-          <Feather name={arrow} size={14} color={colors.primary} />
+          <IconWell icon={arrow} accent={colors.primary} size={28} tone="tint" />
           <Text
             size="xs"
             bold
@@ -796,9 +800,10 @@ export default function TodayScreen() {
             accessibilityLabel="Log food to start diary"
             className="flex-row items-center justify-center gap-1.5 px-4 active:bg-background-100"
             style={{
+              ...plateShadow(colors),
               backgroundColor: colors.primary,
               borderWidth: borders.width,
-              borderColor: colors.primary,
+              borderColor: colors.border,
               borderRadius: radii.none,
               minHeight: 44,
               paddingVertical: 8,
@@ -1589,7 +1594,7 @@ export default function TodayScreen() {
             accessibilityRole="button"
             accessibilityLabel="Close shortcuts"
           />
-          <View style={{ width: "100%", maxWidth: 420 }}>
+          <Plate style={{ width: "100%", maxWidth: 420 }}>
             <Pressable
               onPress={() => setShowShortcuts(false)}
               accessibilityRole="button"
@@ -1604,8 +1609,12 @@ export default function TodayScreen() {
                 gap: 12,
               }}
             >
-              <Box className="flex-row items-center justify-between">
-                <Text size="sm" bold style={{ fontFamily: fonts.mono, letterSpacing: 0.04 }}>
+              <Box className="flex-row items-center gap-3">
+                <IconWell icon="command" accent={colors.primary} size={36} plated />
+                <Text
+                  size="sm"
+                  style={{ fontFamily: fonts.mono, fontWeight: "700", letterSpacing: 0.4, flex: 1 }}
+                >
                   Keyboard shortcuts
                 </Text>
                 <Feather name="x" size={16} color={colors.textMuted} />
@@ -1645,7 +1654,7 @@ export default function TodayScreen() {
                 Shortcuts work when no input is focused and no modal is open.
               </Text>
             </Pressable>
-          </View>
+          </Plate>
         </View>
       </Modal>
 

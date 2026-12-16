@@ -5,6 +5,8 @@ import { Text } from "@ui/text"
 import { PageContainer } from "@/components/PageContainer"
 import { useTheme } from "@/hooks/useTheme"
 import { borders, fonts, radii } from "@/theme"
+import { Plate } from "@/components/Plate"
+import { ScreenHeader } from "@/components/ScreenHeader"
 import { StatusBarGuard } from "@/components/StatusBarGuard"
 
 const SECTIONS: { heading: string; body: string }[] = [
@@ -35,86 +37,76 @@ export default function PrivacyScreen() {
       <StatusBarGuard />
       <ScrollView style={{ flex: 1 }}>
         <PageContainer variant="narrow" contentClassName="px-6 py-8">
-          <Text
-            accessibilityRole="header"
-            style={{
-              color: colors.text,
-              fontFamily: fonts.mono,
-              fontSize: 24,
-              fontWeight: "700",
-              textTransform: "uppercase",
-              letterSpacing: 0.06,
-            }}
-          >
-            Privacy
-          </Text>
-          <Text
-            style={{ color: colors.textMuted, fontFamily: fonts.mono, fontSize: 13, marginTop: 8 }}
-          >
-            Last updated 2026-09-25.
-          </Text>
+          <ScreenHeader
+            icon="shield"
+            accent={colors.primary}
+            title="Privacy"
+            subtitle="Last updated 2026-09-25."
+          />
           {SECTIONS.map((section) => (
-            <View
-              key={section.heading}
-              style={{
-                marginTop: 12,
-                borderWidth: borders.width,
-                borderColor: colors.border,
-                borderRadius: radii.none,
-                backgroundColor: colors.surface,
-                padding: 12,
-              }}
-            >
-              <Text
-                accessibilityRole="header"
+            <Plate key={section.heading} style={{ marginTop: 12 }}>
+              <View
                 style={{
-                  color: colors.text,
-                  fontFamily: fonts.mono,
-                  fontSize: 14,
-                  fontWeight: "700",
-                  textTransform: "uppercase",
-                  letterSpacing: 0.04,
+                  borderWidth: borders.width,
+                  borderColor: colors.border,
+                  borderRadius: radii.none,
+                  backgroundColor: colors.surface,
+                  padding: 12,
                 }}
               >
-                {section.heading}
-              </Text>
-              <Text
-                style={{
-                  color: colors.text,
-                  fontFamily: fonts.mono,
-                  fontSize: 14,
-                  lineHeight: 20,
-                  marginTop: 8,
-                }}
-              >
-                {section.body}
-              </Text>
-            </View>
+                <Text
+                  accessibilityRole="header"
+                  style={{
+                    color: colors.text,
+                    fontFamily: fonts.mono,
+                    fontSize: 14,
+                    fontWeight: "700",
+                    textTransform: "uppercase",
+                    letterSpacing: 0.04,
+                  }}
+                >
+                  {section.heading}
+                </Text>
+                <Text
+                  style={{
+                    color: colors.text,
+                    fontFamily: fonts.mono,
+                    fontSize: 14,
+                    lineHeight: 20,
+                    marginTop: 8,
+                  }}
+                >
+                  {section.body}
+                </Text>
+              </View>
+            </Plate>
           ))}
           <Box className="mt-6">
-            <Pressable
-              onPress={() => router.replace("/")}
-              accessibilityRole="button"
-              accessibilityLabel="Back to tracker"
-              style={{
-                borderWidth: borders.width,
-                borderColor: colors.primary,
-                backgroundColor: colors.primary,
-                paddingVertical: 12,
-                alignItems: "center",
-              }}
-            >
-              <Text
+            <Plate>
+              <Pressable
+                onPress={() => router.replace("/")}
+                accessibilityRole="button"
+                accessibilityLabel="Back to tracker"
                 style={{
-                  color: colors.onPrimary,
-                  fontFamily: fonts.mono,
-                  textTransform: "uppercase",
-                  letterSpacing: 0.06,
+                  borderWidth: borders.width,
+                  borderColor: colors.primary,
+                  backgroundColor: colors.primary,
+                  paddingVertical: 12,
+                  alignItems: "center",
                 }}
               >
-                Back to tracker
-              </Text>
-            </Pressable>
+                <Text
+                  style={{
+                    color: colors.onPrimary,
+                    fontFamily: fonts.mono,
+                    textTransform: "uppercase",
+                    letterSpacing: 0.06,
+                  }}
+                >
+                  Back to tracker
+                </Text>
+              </Pressable>
+            </Plate>
           </Box>
         </PageContainer>
       </ScrollView>

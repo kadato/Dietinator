@@ -21,6 +21,8 @@ import { routeParam } from "@/utils/route"
 import { toDateKey } from "@/utils/date"
 import { MEAL_ICONS } from "@/utils/meals"
 import { ModalContainer } from "@/components/ModalContainer"
+import { Plate } from "@/components/Plate"
+import { ScreenHeader } from "@/components/ScreenHeader"
 import { NumberStepper } from "@/components/NumberStepper"
 import { Fab } from "@/components/Fab"
 import { FabCluster } from "@/components/FabCluster"
@@ -52,56 +54,58 @@ function MacroInput({
   const { width } = useLayout()
   const narrow = width < 360
   return (
-    <Box
-      className={`${narrow ? "flex-col items-stretch gap-2 px-3 py-2.5" : "flex-row items-center justify-between gap-2 px-3 py-2.5"} rounded-none border`}
-      style={{
-        borderWidth: borders.width,
-        borderColor: colors.border,
-        borderRadius: radii.none,
-        backgroundColor: colors.surface,
-      }}
-    >
-      <Box className="min-w-0 flex-1 flex-row items-center gap-2">
-        <Box
-          className={`${narrow ? "h-7 w-7" : "h-8 w-8"} shrink-0 items-center justify-center rounded-none border`}
-          style={{
-            backgroundColor: `${accent}18`,
-            borderColor: colors.border,
-            borderWidth: borders.width,
-            borderRadius: radii.none,
-          }}
-        >
-          <Feather name={icon} size={narrow ? 14 : 15} color={accent} />
+    <Plate>
+      <Box
+        className={`${narrow ? "flex-col items-stretch gap-2 px-3 py-2.5" : "flex-row items-center justify-between gap-2 px-3 py-2.5"} rounded-none border`}
+        style={{
+          borderWidth: borders.width,
+          borderColor: colors.border,
+          borderRadius: radii.none,
+          backgroundColor: colors.surface,
+        }}
+      >
+        <Box className="min-w-0 flex-1 flex-row items-center gap-2">
+          <Box
+            className={`${narrow ? "h-7 w-7" : "h-8 w-8"} shrink-0 items-center justify-center rounded-none border`}
+            style={{
+              backgroundColor: `${accent}18`,
+              borderColor: colors.border,
+              borderWidth: borders.width,
+              borderRadius: radii.none,
+            }}
+          >
+            <Feather name={icon} size={narrow ? 14 : 15} color={accent} />
+          </Box>
+          <Text
+            size="xs"
+            bold
+            numberOfLines={1}
+            className="min-w-0 flex-1"
+            style={{
+              backgroundColor: colors.surface,
+              color: colors.text,
+              fontFamily: fonts.mono,
+              textTransform: "uppercase",
+              letterSpacing: 0.4,
+            }}
+          >
+            {label}
+          </Text>
         </Box>
-        <Text
-          size="xs"
-          bold
-          numberOfLines={1}
-          className="min-w-0 flex-1"
-          style={{
-            backgroundColor: colors.surface,
-            color: colors.text,
-            fontFamily: fonts.mono,
-            textTransform: "uppercase",
-            letterSpacing: 0.4,
-          }}
-        >
-          {label}
-        </Text>
+        <NumberStepper
+          value={value}
+          onChangeText={onChange}
+          onSubmit={onSubmit}
+          step={1}
+          min={0}
+          size="sm"
+          inputWidth={narrow ? undefined : 64}
+          style={narrow ? { width: "100%" } : undefined}
+          placeholder={placeholder}
+          accessibilityLabel={label}
+        />
       </Box>
-      <NumberStepper
-        value={value}
-        onChangeText={onChange}
-        onSubmit={onSubmit}
-        step={1}
-        min={0}
-        size="sm"
-        inputWidth={narrow ? undefined : 64}
-        style={narrow ? { width: "100%" } : undefined}
-        placeholder={placeholder}
-        accessibilityLabel={label}
-      />
-    </Box>
+    </Plate>
   )
 }
 
@@ -217,32 +221,12 @@ export default function ManualEntryScreen() {
           that native gesture while dirty so the back key prompts instead. */}
       <Stack.Screen options={gestureOptions} />
       <ModalContainer maxWidth={520} outerClassName="justify-end" topOffset={TOP_OFFSET}>
-        <Box className="flex-row items-center gap-3 px-4 pb-2 pt-3">
-          <Box
-            className="h-10 w-10 items-center justify-center rounded-none border"
-            style={{
-              backgroundColor: `${colors.primary}18`,
-              borderWidth: borders.width,
-              borderColor: colors.border,
-              borderRadius: radii.none,
-            }}
-          >
-            <Feather
-              name={isQuickAdd ? "zap" : MEAL_ICONS[mealType] || "edit-3"}
-              size={18}
-              color={colors.primary}
-            />
-          </Box>
-          <Box>
-            <Text
-              size="xl"
-              bold
-              className="uppercase tracking-widest"
-              style={{ color: colors.text, fontFamily: fonts.mono, letterSpacing: 0.04 }}
-            >
-              {isQuickAdd ? "Quick Add" : "New Food"}
-            </Text>
-          </Box>
+        <Box className="px-4 pb-2 pt-3">
+          <ScreenHeader
+            icon={isQuickAdd ? "zap" : MEAL_ICONS[mealType] || "edit-3"}
+            accent={isQuickAdd ? colors.primary : colors[mealType]}
+            title={isQuickAdd ? "Quick Add" : "New Food"}
+          />
         </Box>
         <ScrollView
           className="shrink grow-0"

@@ -20,7 +20,9 @@ import { withAlpha } from "@/utils/color"
 import { confirmAction } from "@/utils/confirm"
 import { AI_PRESETS, presetPrompt, type AiPreset } from "@/services/ai/presets"
 import type { PendingConfirmation } from "@/services/ai/assistant"
-import { fonts, borders, radii, layout } from "@/theme"
+import { fonts, borders, radii, layout, plateShadow } from "@/theme"
+import { Plate } from "@/components/Plate"
+import { IconWell } from "@/components/IconWell"
 import { Box } from "@ui/box"
 import { Text } from "@ui/text"
 
@@ -116,17 +118,7 @@ export default function AiScreen() {
 
   const emptyState = (
     <Box className="items-center px-5 pb-24 pt-8">
-      <Box
-        className="h-14 w-14 items-center justify-center rounded-none border"
-        style={{
-          borderWidth: borders.width,
-          borderColor: colors.border,
-          borderRadius: radii.none,
-          backgroundColor: withAlpha(colors.weight ?? colors.primary, 0.12),
-        }}
-      >
-        <Feather name="cpu" size={24} color={colors.weight ?? colors.primary} />
-      </Box>
+      <IconWell icon="cpu" accent={colors.weight ?? colors.primary} size={56} tone="tint" plated />
       <Text
         size={compact ? "lg" : "xl"}
         bold
@@ -160,7 +152,7 @@ export default function AiScreen() {
                 borderColor: colors.border,
                 borderRadius: radii.none,
                 backgroundColor: colors.surface,
-                boxShadow: "none",
+                ...plateShadow(colors),
                 elevation: 0,
                 opacity: configured && !busy ? 1 : 0.55,
                 // Web calc() widths never resolve on native and overflow
@@ -213,6 +205,7 @@ export default function AiScreen() {
     <Box
       className="mx-4 mt-3 flex-row items-center gap-3 rounded-none border px-3.5 py-3"
       style={{
+        ...plateShadow(colors),
         borderWidth: borders.width,
         borderColor: withAlpha(colors.warning, 0.35),
         backgroundColor: withAlpha(colors.warning, 0.08),
@@ -268,6 +261,7 @@ export default function AiScreen() {
       <Box
         className="mx-4 mb-3 rounded-none border p-4"
         style={{
+          ...plateShadow(colors),
           borderWidth: borders.width,
           borderColor: colors.border,
           borderRadius: radii.none,
@@ -299,6 +293,7 @@ export default function AiScreen() {
             accessibilityLabel="Approve assistant changes"
             className="flex-1 items-center rounded-none border py-2.5 active:bg-background-100"
             style={{
+              ...plateShadow(colors),
               borderWidth: borders.width,
               borderColor: colors.primary,
               borderRadius: radii.none,
@@ -307,9 +302,13 @@ export default function AiScreen() {
           >
             <Text
               size="sm"
-              bold
               className="font-mono uppercase tracking-widest"
-              style={{ color: colors.onPrimary, fontFamily: fonts.mono, letterSpacing: 0.06 }}
+              style={{
+                color: colors.onPrimary,
+                fontFamily: fonts.mono,
+                fontWeight: "700",
+                letterSpacing: 0.06,
+              }}
             >
               Approve
             </Text>
@@ -362,23 +361,23 @@ export default function AiScreen() {
         >
           <Box className="flex-row items-center justify-between">
             <Box className="min-w-0 flex-1 flex-row items-center gap-2.5">
-              <Box
-                className="h-10 w-10 shrink-0 items-center justify-center rounded-none border"
-                style={{
-                  backgroundColor: withAlpha(colors.weight ?? colors.primary, 0.14),
-                  borderWidth: borders.width,
-                  borderColor: colors.border,
-                  borderRadius: radii.none,
-                }}
-              >
-                <Feather name="cpu" size={20} color={colors.weight ?? colors.primary} />
-              </Box>
+              <IconWell
+                icon="cpu"
+                accent={colors.weight ?? colors.primary}
+                size={40}
+                tone="tint"
+                plated
+              />
               <Box className="min-w-0 justify-center">
                 <Text
-                  size="md"
-                  bold
-                  className="font-mono uppercase tracking-widest"
-                  style={{ color: colors.text, fontFamily: fonts.mono, letterSpacing: 0.04 }}
+                  className="font-mono uppercase"
+                  style={{
+                    color: colors.text,
+                    fontFamily: fonts.mono,
+                    fontWeight: "700",
+                    fontSize: 17,
+                    letterSpacing: 0.4,
+                  }}
                 >
                   Dietinator AI
                 </Text>
@@ -396,6 +395,7 @@ export default function AiScreen() {
                 accessibilityState={{ disabled: messages.length === 0 || busy }}
                 className="h-10 w-10 items-center justify-center rounded-none border"
                 style={[
+                  plateShadow(colors),
                   {
                     backgroundColor: colors.surfaceAlt,
                     borderWidth: borders.width,
@@ -433,210 +433,209 @@ export default function AiScreen() {
               }}
               contentContainerStyle={{ gap: 12 }}
             >
-              <Box
-                className="rounded-none border p-4"
-                style={{
-                  borderWidth: borders.width,
-                  borderColor: colors.border,
-                  backgroundColor: colors.surface,
-                }}
-              >
-                <Box className="flex-row items-center gap-2.5">
-                  <Box
-                    className="h-9 w-9 items-center justify-center rounded-none border"
-                    style={{
-                      borderWidth: borders.width,
-                      borderColor: colors.border,
-                      backgroundColor: withAlpha(colors.weight ?? colors.primary, 0.12),
-                    }}
-                  >
-                    <Feather name="cpu" size={18} color={colors.weight ?? colors.primary} />
+              <Plate>
+                <Box
+                  className="rounded-none border p-4"
+                  style={{
+                    borderWidth: borders.width,
+                    borderColor: colors.border,
+                    backgroundColor: colors.surface,
+                  }}
+                >
+                  <Box className="flex-row items-center gap-2.5">
+                    <IconWell
+                      icon="cpu"
+                      accent={colors.weight ?? colors.primary}
+                      size={36}
+                      tone="tint"
+                      plated
+                    />
+                    <Box>
+                      <Text
+                        size="sm"
+                        bold
+                        className="font-mono uppercase tracking-widest"
+                        style={{ fontFamily: fonts.mono, letterSpacing: 0.04, color: colors.text }}
+                      >
+                        Quick prompts
+                      </Text>
+                    </Box>
                   </Box>
-                  <Box>
-                    <Text
-                      size="sm"
-                      bold
-                      className="font-mono uppercase tracking-widest"
-                      style={{ fontFamily: fonts.mono, letterSpacing: 0.04, color: colors.text }}
-                    >
-                      Quick prompts
-                    </Text>
+                  <Box className="mt-3 gap-2">
+                    {suggestionPrompts.map((preset) => (
+                      <Pressable
+                        key={preset.id}
+                        onPress={() => runPreset(preset)}
+                        disabled={!configured || busy}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Preset: ${preset.title}`}
+                        accessibilityState={{ disabled: !configured || busy }}
+                        className="rounded-none border p-3 active:bg-background-100"
+                        style={{
+                          ...plateShadow(colors),
+                          borderWidth: borders.width,
+                          borderColor: colors.border,
+                          backgroundColor: colors.surface,
+                          opacity: configured && !busy ? 1 : 0.55,
+                        }}
+                      >
+                        <Box className="flex-row items-center gap-2">
+                          <Box
+                            className="h-7 w-7 items-center justify-center rounded-none border"
+                            style={{
+                              borderWidth: borders.widthThin,
+                              borderColor: colors.border,
+                              backgroundColor: withAlpha(colors.weight ?? colors.primary, 0.1),
+                            }}
+                          >
+                            <Feather
+                              name={preset.icon as keyof typeof Feather.glyphMap}
+                              size={12}
+                              color={colors.weight ?? colors.primary}
+                            />
+                          </Box>
+                          <Text
+                            size="sm"
+                            bold
+                            className="flex-1 font-mono uppercase tracking-widest"
+                            style={{
+                              fontFamily: fonts.mono,
+                              letterSpacing: 0.04,
+                              color: colors.text,
+                            }}
+                          >
+                            {preset.title}
+                          </Text>
+                        </Box>
+                        <Text
+                          size="xs"
+                          className="mt-1 font-mono leading-4"
+                          style={{ fontFamily: fonts.mono, color: colors.textMuted }}
+                        >
+                          {preset.subtitle}
+                        </Text>
+                      </Pressable>
+                    ))}
                   </Box>
                 </Box>
-                <Box className="mt-3 gap-2">
-                  {suggestionPrompts.map((preset) => (
-                    <Pressable
-                      key={preset.id}
-                      onPress={() => runPreset(preset)}
-                      disabled={!configured || busy}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Preset: ${preset.title}`}
-                      accessibilityState={{ disabled: !configured || busy }}
-                      className="rounded-none border p-3 active:bg-background-100"
-                      style={{
-                        borderWidth: borders.width,
-                        borderColor: colors.border,
-                        backgroundColor: colors.surface,
-                        opacity: configured && !busy ? 1 : 0.55,
-                      }}
-                    >
-                      <Box className="flex-row items-center gap-2">
+              </Plate>
+
+              <Plate>
+                <Box
+                  className="rounded-none border p-3"
+                  style={{
+                    borderWidth: borders.width,
+                    borderColor: colors.border,
+                    backgroundColor: colors.surface,
+                  }}
+                >
+                  <Text
+                    size="2xs"
+                    bold
+                    className="font-mono uppercase tracking-widest"
+                    style={{ fontFamily: fonts.mono, letterSpacing: 0.08, color: colors.textMuted }}
+                  >
+                    Shortcuts
+                  </Text>
+                  <Box className="mt-2 gap-1">
+                    {[
+                      ["Enter", "Send"],
+                      ["Esc", "Stop"],
+                      ["/ or ⌘K", "Focus"],
+                    ].map(([k, v]) => (
+                      <Box key={k} className="flex-row items-center justify-between">
                         <Box
-                          className="h-7 w-7 items-center justify-center rounded-none border"
+                          className="rounded-none border px-1.5 py-0.5"
                           style={{
                             borderWidth: borders.widthThin,
                             borderColor: colors.border,
-                            backgroundColor: withAlpha(colors.weight ?? colors.primary, 0.1),
+                            backgroundColor: colors.surfaceAlt,
                           }}
                         >
-                          <Feather
-                            name={preset.icon as keyof typeof Feather.glyphMap}
-                            size={12}
-                            color={colors.weight ?? colors.primary}
-                          />
+                          <Text
+                            size="2xs"
+                            bold
+                            className="font-mono"
+                            style={{ fontFamily: fonts.mono, color: colors.text }}
+                          >
+                            {k}
+                          </Text>
                         </Box>
                         <Text
-                          size="sm"
-                          bold
-                          className="flex-1 font-mono uppercase tracking-widest"
-                          style={{
-                            fontFamily: fonts.mono,
-                            letterSpacing: 0.04,
-                            color: colors.text,
-                          }}
+                          size="2xs"
+                          className="font-mono uppercase tracking-widest"
+                          style={{ fontFamily: fonts.mono, color: colors.textMuted }}
                         >
-                          {preset.title}
+                          {v}
                         </Text>
                       </Box>
-                      <Text
-                        size="xs"
-                        className="mt-1 font-mono leading-4"
-                        style={{ fontFamily: fonts.mono, color: colors.textMuted }}
-                      >
-                        {preset.subtitle}
-                      </Text>
-                    </Pressable>
-                  ))}
+                    ))}
+                  </Box>
                 </Box>
-              </Box>
+              </Plate>
+            </ScrollView>
 
-              <Box
-                className="rounded-none border p-3"
+            <Plate style={{ flex: 1, minWidth: 0, alignSelf: "stretch" }}>
+              <View
                 style={{
+                  flex: 1,
                   borderWidth: borders.width,
                   borderColor: colors.border,
                   backgroundColor: colors.surface,
+                  flexDirection: "column",
                 }}
               >
-                <Text
-                  size="2xs"
-                  bold
-                  className="font-mono uppercase tracking-widest"
-                  style={{ fontFamily: fonts.mono, letterSpacing: 0.08, color: colors.textMuted }}
+                <KeyboardAvoidingView
+                  className="flex-1"
+                  behavior={
+                    Platform.OS === "ios"
+                      ? "padding"
+                      : Platform.OS === "android"
+                        ? "height"
+                        : undefined
+                  }
+                  keyboardVerticalOffset={Platform.OS === "ios" ? 8 : 0}
                 >
-                  Shortcuts
-                </Text>
-                <Box className="mt-2 gap-1">
-                  {[
-                    ["Enter", "Send"],
-                    ["Esc", "Stop"],
-                    ["/ or ⌘K", "Focus"],
-                  ].map(([k, v]) => (
-                    <Box key={k} className="flex-row items-center justify-between">
-                      <Box
-                        className="rounded-none border px-1.5 py-0.5"
-                        style={{
-                          borderWidth: borders.widthThin,
-                          borderColor: colors.border,
-                          backgroundColor: colors.surfaceAlt,
-                        }}
-                      >
+                  <ChatMessageList
+                    messages={reversedMessages}
+                    compact={compact}
+                    emptyState={
+                      <Box className="items-center px-6 py-12">
+                        <IconWell
+                          icon="cpu"
+                          accent={colors.weight ?? colors.primary}
+                          size={64}
+                          tone="tint"
+                          plated
+                        />
                         <Text
-                          size="2xs"
+                          size="md"
                           bold
-                          className="font-mono"
+                          className="mt-4 text-center font-mono"
                           style={{ fontFamily: fonts.mono, color: colors.text }}
                         >
-                          {k}
+                          How can I help you eat well?
                         </Text>
                       </Box>
-                      <Text
-                        size="2xs"
-                        className="font-mono uppercase tracking-widest"
-                        style={{ fontFamily: fonts.mono, color: colors.textMuted }}
-                      >
-                        {v}
-                      </Text>
-                    </Box>
-                  ))}
-                </Box>
-              </Box>
-            </ScrollView>
+                    }
+                  />
 
-            <View
-              style={{
-                flex: 1,
-                minWidth: 0,
-                alignSelf: "stretch",
-                borderWidth: borders.width,
-                borderColor: colors.border,
-                backgroundColor: colors.surface,
-                flexDirection: "column",
-              }}
-            >
-              <KeyboardAvoidingView
-                className="flex-1"
-                behavior={
-                  Platform.OS === "ios"
-                    ? "padding"
-                    : Platform.OS === "android"
-                      ? "height"
-                      : undefined
-                }
-                keyboardVerticalOffset={Platform.OS === "ios" ? 8 : 0}
-              >
-                <ChatMessageList
-                  messages={reversedMessages}
-                  compact={compact}
-                  emptyState={
-                    <Box className="items-center px-6 py-12">
-                      <Box
-                        className="h-16 w-16 items-center justify-center rounded-none border"
-                        style={{
-                          borderWidth: borders.width,
-                          borderColor: colors.border,
-                          backgroundColor: withAlpha(colors.weight ?? colors.primary, 0.08),
-                        }}
-                      >
-                        <Feather name="cpu" size={24} color={colors.weight ?? colors.primary} />
-                      </Box>
-                      <Text
-                        size="md"
-                        bold
-                        className="mt-4 text-center font-mono"
-                        style={{ fontFamily: fonts.mono, color: colors.text }}
-                      >
-                        How can I help you eat well?
-                      </Text>
-                    </Box>
-                  }
-                />
+                  {confirmationCard}
 
-                {confirmationCard}
-
-                <ChatComposer
-                  draft={draft}
-                  setDraft={setDraft}
-                  canSend={canSend}
-                  busy={busy}
-                  configured={configured}
-                  onSubmit={submit}
-                  onStop={stop}
-                  inputRef={inputRef}
-                  bottomPad={insets.bottom}
-                />
-              </KeyboardAvoidingView>
-            </View>
+                  <ChatComposer
+                    draft={draft}
+                    setDraft={setDraft}
+                    canSend={canSend}
+                    busy={busy}
+                    configured={configured}
+                    onSubmit={submit}
+                    onStop={stop}
+                    inputRef={inputRef}
+                    bottomPad={insets.bottom}
+                  />
+                </KeyboardAvoidingView>
+              </View>
+            </Plate>
           </View>
         ) : (
           <KeyboardAvoidingView

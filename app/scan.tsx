@@ -32,7 +32,9 @@ import { useSafeBack } from "@/hooks/useSafeBack"
 import { useEscapeToClose } from "@/hooks/useEscapeToClose"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { confirmAction } from "@/utils/confirm"
-import { spacing, fonts, type ColorPalette, borders, radii } from "@/theme"
+import { spacing, fonts, type ColorPalette, borders, radii, plateShadow } from "@/theme"
+import { Plate } from "@/components/Plate"
+import { IconWell } from "@/components/IconWell"
 import { setPendingMealFood } from "@/services/meal-scan-pending"
 import { Box } from "@ui/box"
 import { Input, InputField } from "@ui/input"
@@ -223,7 +225,7 @@ function BarcodeMatchesList({
       ListHeaderComponent={
         <View style={styles.matchesHeader}>
           <View style={styles.matchesTitleWrap}>
-            <Feather name="tag" size={16} color={colors.primary} />
+            <IconWell icon="tag" accent={colors.primary} size={32} tone="tint" plated />
             <Text style={styles.pickerTitle}>
               {results.length} matches for {lastBarcode}
             </Text>
@@ -422,17 +424,19 @@ export default function ScanScreen() {
                 : undefined,
             ]}
           >
-            <Box
-              className="mb-5 h-20 w-20 items-center justify-center rounded-none border"
-              style={{
-                backgroundColor: `${colors.primary}1a`,
-                borderWidth: borders.width,
-                borderColor: colors.border,
-                borderRadius: radii.none,
-              }}
-            >
-              <MaterialCommunityIcons name="barcode-scan" size={36} color={colors.primary} />
-            </Box>
+            <Plate style={{ marginBottom: 20 }}>
+              <Box
+                className="h-20 w-20 items-center justify-center rounded-none border"
+                style={{
+                  backgroundColor: colors.surfaceAlt,
+                  borderWidth: borders.width,
+                  borderColor: colors.border,
+                  borderRadius: radii.none,
+                }}
+              >
+                <MaterialCommunityIcons name="barcode-scan" size={36} color={colors.primary} />
+              </Box>
+            </Plate>
             <Text style={styles.webScanTitle}>Barcode Lookup</Text>
             <Text style={styles.webScanHint}>Enter EAN-13 / UPC to search.</Text>
             <View style={{ width: "100%", maxWidth: 440 }}>
@@ -466,10 +470,17 @@ export default function ScanScreen() {
 
             {notFound ? (
               <Box className="mt-6 items-center">
-                <Feather name="alert-circle" size={28} color={colors.warning} />
+                <IconWell
+                  icon="alert-circle"
+                  accent={colors.warning}
+                  size={48}
+                  tone="tint"
+                  plated
+                />
                 <Text style={styles.notFoundText}>No match for {lastBarcode}.</Text>
                 <Button
                   size="md"
+                  plated
                   variant="outline"
                   action="secondary"
                   className="mt-3 rounded-none border"
@@ -542,17 +553,19 @@ export default function ScanScreen() {
     return (
       <View style={styles.center}>
         <PageContainer variant="narrow" contentStyle={styles.centerContent}>
-          <Box
-            className="h-20 w-20 items-center justify-center rounded-none border"
-            style={{
-              backgroundColor: colors.surface,
-              borderWidth: borders.width,
-              borderColor: colors.border,
-              borderRadius: radii.none,
-            }}
-          >
-            <Feather name="camera" size={32} color={colors.primary} />
-          </Box>
+          <Plate>
+            <Box
+              className="h-20 w-20 items-center justify-center rounded-none border"
+              style={{
+                backgroundColor: colors.surface,
+                borderWidth: borders.width,
+                borderColor: colors.border,
+                borderRadius: radii.none,
+              }}
+            >
+              <Feather name="camera" size={32} color={colors.primary} />
+            </Box>
+          </Plate>
           <Text style={styles.message}>Camera access is needed to scan.</Text>
           {permission.canAskAgain === false ? (
             <>
@@ -561,6 +574,7 @@ export default function ScanScreen() {
               </Text>
               <Button
                 size="lg"
+                plated
                 onPress={() => Linking.openSettings()}
                 className="rounded-none border"
                 style={{
@@ -585,6 +599,7 @@ export default function ScanScreen() {
           ) : (
             <Button
               size="lg"
+              plated
               onPress={requestPermission}
               className="rounded-none border"
               style={{
@@ -628,21 +643,24 @@ export default function ScanScreen() {
       <View style={styles.container}>
         <PageContainer>
           <Box className="flex-1 items-center justify-center px-3">
-            <Box
-              className="h-16 w-16 items-center justify-center rounded-none border"
-              style={{
-                backgroundColor: `${colors.warning}22`,
-                borderWidth: borders.width,
-                borderColor: colors.border,
-                borderRadius: radii.none,
-              }}
-            >
-              <Feather name="video-off" size={28} color={colors.warning} />
-            </Box>
+            <Plate>
+              <Box
+                className="h-16 w-16 items-center justify-center rounded-none border"
+                style={{
+                  backgroundColor: colors.surfaceAlt,
+                  borderWidth: borders.width,
+                  borderColor: colors.border,
+                  borderRadius: radii.none,
+                }}
+              >
+                <Feather name="video-off" size={28} color={colors.warning} />
+              </Box>
+            </Plate>
             <Text style={styles.notFoundText}>Camera failed to start.</Text>
             <Text style={styles.hint}>Check the lens permission, then try again.</Text>
             <Button
               size="md"
+              plated
               variant="outline"
               action="secondary"
               className="mt-4 rounded-none border"
@@ -667,24 +685,26 @@ export default function ScanScreen() {
                 Retry camera
               </ButtonText>
             </Button>
-            <Pressable
-              style={styles.linkBtn}
-              onPress={() => {
-                if (fromMealBuilder) {
-                  resetForNextScan()
-                  router.back()
-                  return
-                }
-                router.replace({
-                  pathname: "/log-meal",
-                  params: { meal: mealType, date: dateKey },
-                })
-              }}
-              accessibilityRole="button"
-              accessibilityLabel="Search foods manually"
-            >
-              <Text style={styles.linkBtnText}>Search manually</Text>
-            </Pressable>
+            <Plate>
+              <Pressable
+                style={styles.linkBtn}
+                onPress={() => {
+                  if (fromMealBuilder) {
+                    resetForNextScan()
+                    router.back()
+                    return
+                  }
+                  router.replace({
+                    pathname: "/log-meal",
+                    params: { meal: mealType, date: dateKey },
+                  })
+                }}
+                accessibilityRole="button"
+                accessibilityLabel="Search foods manually"
+              >
+                <Text style={styles.linkBtnText}>Search manually</Text>
+              </Pressable>
+            </Plate>
           </Box>
         </PageContainer>
         <FabCluster
@@ -735,20 +755,23 @@ export default function ScanScreen() {
         <PageContainer>
           {notFound ? (
             <Box className="flex-1 items-center justify-center px-3">
-              <Box
-                className="h-16 w-16 items-center justify-center rounded-none border"
-                style={{
-                  backgroundColor: `${colors.warning}22`,
-                  borderWidth: borders.width,
-                  borderColor: colors.border,
-                  borderRadius: radii.none,
-                }}
-              >
-                <Feather name="alert-triangle" size={28} color={colors.warning} />
-              </Box>
+              <Plate>
+                <Box
+                  className="h-16 w-16 items-center justify-center rounded-none border"
+                  style={{
+                    backgroundColor: colors.surfaceAlt,
+                    borderWidth: borders.width,
+                    borderColor: colors.border,
+                    borderRadius: radii.none,
+                  }}
+                >
+                  <Feather name="alert-triangle" size={28} color={colors.warning} />
+                </Box>
+              </Plate>
               <Text style={styles.notFoundText}>No match for {lastBarcode}.</Text>
               <Button
                 size="md"
+                plated
                 variant="outline"
                 action="secondary"
                 className="mt-4 rounded-none border"
@@ -769,14 +792,16 @@ export default function ScanScreen() {
                   Search foods
                 </ButtonText>
               </Button>
-              <Pressable
-                style={styles.linkBtn}
-                onPress={resetForNextScan}
-                accessibilityRole="button"
-                accessibilityLabel="Scan another barcode"
-              >
-                <Text style={styles.linkBtnText}>Scan again</Text>
-              </Pressable>
+              <Plate>
+                <Pressable
+                  style={styles.linkBtn}
+                  onPress={resetForNextScan}
+                  accessibilityRole="button"
+                  accessibilityLabel="Scan another barcode"
+                >
+                  <Text style={styles.linkBtnText}>Scan again</Text>
+                </Pressable>
+              </Plate>
             </Box>
           ) : (
             <BarcodeMatchesList
@@ -856,9 +881,12 @@ const createStyles = (colors: ColorPalette) =>
     },
     linkBtn: {
       marginTop: spacing.md,
-      padding: spacing.sm,
+      paddingHorizontal: spacing.lg,
+      paddingVertical: 10,
+      backgroundColor: colors.surface,
       borderWidth: borders.width,
-      borderColor: "transparent",
+      borderColor: colors.border,
+      borderRadius: radii.none,
     },
     linkBtnText: {
       color: colors.primary,
@@ -887,6 +915,7 @@ const createStyles = (colors: ColorPalette) =>
       flex: 1,
     },
     scanAgainBtn: {
+      ...plateShadow(colors),
       flexDirection: "row",
       alignItems: "center",
       gap: 6,
@@ -979,6 +1008,7 @@ const createStyles = (colors: ColorPalette) =>
       justifyContent: "center",
     },
     overlayCard: {
+      ...plateShadow(colors),
       alignItems: "center",
       backgroundColor: colors.surface,
       borderRadius: radii.none,
@@ -986,7 +1016,6 @@ const createStyles = (colors: ColorPalette) =>
       borderColor: colors.border,
       padding: spacing.lg,
       minWidth: 200,
-      boxShadow: "none",
       elevation: 0,
     },
     overlayText: {
