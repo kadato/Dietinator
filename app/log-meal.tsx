@@ -58,7 +58,8 @@ import { useSafeBack } from "@/hooks/useSafeBack"
 import { ModalContainer } from "@/components/ModalContainer"
 import { MealListItem } from "@/components/MealListItem"
 import { MacroPills } from "@/components/MacroPills"
-import { spacing, fonts, type ColorPalette, borders, radii } from "@/theme"
+import { spacing, fonts, type ColorPalette, borders, radii, voltOf, onVoltOf } from "@/theme"
+import { Plate } from "@/components/Plate"
 
 type FoodCategory = "foods" | "meals"
 type ListMode = "frequent" | "recent" | "favorites"
@@ -79,6 +80,27 @@ const TABS: TabOption[] = [
 ]
 
 const ZERO_TOTALS: FoodNutrients = { kcal: 0, protein: 0, carbs: 0, fat: 0 }
+
+// Search text and the last settled results survive leaving and reopening the
+// modal for the same meal and date. Empty queries are never stored, and
+// clearing or closing search drops the entry.
+type RememberedSearch = { query: string; results: SearchFoodResult[] }
+const rememberedSearches = new Map<string, RememberedSearch>()
+const MAX_REMEMBERED_SEARCHES = 24
+
+function searchMemoryKey(mealType: MealType, date: string): string {
+  return `${mealType}\u0000${date}`
+}
+
+function storeRememberedSearch(key: string, value: RememberedSearch): void {
+  rememberedSearches.delete(key)
+  rememberedSearches.set(key, value)
+  while (rememberedSearches.size > MAX_REMEMBERED_SEARCHES) {
+    const oldest = rememberedSearches.keys().next()
+    if (oldest.done) break
+    rememberedSearches.delete(oldest.value)
+  }
+}
 
 type FoodRow = SearchFoodResult | RecentFoodUsage
 
@@ -121,9 +143,11 @@ export default function LogMealScreen() {
 
   const accent = colors[mealType]
 
+  const searchSlot = searchMemoryKey(mealType, date)
+  const rememberedQuery = rememberedSearches.get(searchSlot)?.query ?? ""
   const [category, setCategory] = useState<FoodCategory>("foods")
-  const [query, setQuery] = useState("")
-  const [searchOpen, setSearchOpen] = useState(false)
+  const [query, setQuery] = useState(rememberedQuery)
+  const [searchOpen, setSearchOpen] = useState(() => rememberedQuery.trim().length > 0)
   const searchInputRef = useRef<TextInput>(null)
   const trimmedQuery = query.trim()
   const hasQuery = trimmedQuery.length > 0
@@ -131,6 +155,9 @@ export default function LogMealScreen() {
   const [meals, setMeals] = useState<Meal[]>([])
   const [loggingMealId, setLoggingMealId] = useState<string | null>(null)
   const [optionsOpen, setOptionsOpen] = useState(false)
+  const [pressedTab, setPressedTab] = useState<string | null>(null)
+  const [pressedDock, setPressedDock] = useState<string | null>(null)
+  const [morePressed, setMorePressed] = useState(false)
   const [reorderFavorites, setReorderFavorites] = useState(false)
 
   const activeTab: ActiveTab = category === "meals" ? "meals" : listMode
@@ -338,6 +365,22 @@ export default function LogMealScreen() {
   })
   const loading = localLoading || remoteLoading
 
+  useEffect(() => {
+    if (!trimmedQuery) {
+      rememberedSearches.delete(searchSlot)
+      return
+    }
+    const entry = rememberedSearches.get(searchSlot)
+    if (!entry || entry.query !== trimmedQuery) {
+      storeRememberedSearch(searchSlot, { query: trimmedQuery, results: [] })
+    }
+  }, [searchSlot, trimmedQuery])
+
+  useEffect(() => {
+    if (category !== "foods" || activeTab !== "frequent" || !trimmedQuery || loading) return
+    storeRememberedSearch(searchSlot, { query: trimmedQuery, results: searchFoods })
+  }, [activeTab, category, loading, searchFoods, searchSlot, trimmedQuery])
+
   const loadAllData = useCallback(async () => {
     await Promise.all([loadLoggedEntries(), loadFavorites(), loadRecents(), loadMeals()])
   }, [loadFavorites, loadLoggedEntries, loadMeals, loadRecents])
@@ -400,7 +443,10 @@ export default function LogMealScreen() {
     }
     if (!hasQuery) return frequentList
     if (searchFoods.length > 0) return searchFoods
-    return loading ? filteredFrequentPreview : searchFoods
+    if (!loading) return searchFoods
+    if (filteredFrequentPreview.length > 0) return filteredFrequentPreview
+    const remembered = rememberedSearches.get(searchSlot)
+    return remembered?.query === trimmedQuery ? remembered.results : searchFoods
   }, [
     activeTab,
     filteredFavorites,
@@ -410,6 +456,8 @@ export default function LogMealScreen() {
     hasQuery,
     loading,
     searchFoods,
+    searchSlot,
+    trimmedQuery,
   ])
 
   const openFood = useCallback(
@@ -666,14 +714,14 @@ export default function LogMealScreen() {
   const searchPlaceholder = useMemo(() => {
     switch (activeTab) {
       case "meals":
-        return "Search meals…"
+        return "Search meals"
       case "favorites":
-        return "Search favorites…"
+        return "Search favorites"
       case "recent":
-        return "Search recent…"
+        return "Search recent"
       case "frequent":
       default:
-        return "Search foods…"
+        return "Search foods"
     }
   }, [activeTab])
 
@@ -783,6 +831,7 @@ export default function LogMealScreen() {
     if (!q) return null
     const count = category === "meals" ? filteredMeals.length : activeFoodItems.length
     const isSearchingAll = activeTab === "frequent" && loading
+    const searchingLabel = remoteLoading ? "Searching YAZIO" : "Searching saved foods"
     return (
       <View style={styles.filterStatusRow}>
         <View style={styles.filterStatusLeft}>
@@ -795,12 +844,12 @@ export default function LogMealScreen() {
           ) : (
             <Feather name="filter" size={12} color={accent} />
           )}
-          <Text style={[styles.filterStatusText, { color: colors.textMuted }]} numberOfLines={1}>
+          <Text style={[styles.filterStatusText, { color: colors.textMuted }]} numberOfLines={2}>
             {activeTab === "frequent"
               ? isSearchingAll
                 ? count > 0
-                  ? `${count} ${count === 1 ? "result" : "results"} for "${q}". Searching more…`
-                  : `Searching all foods for "${q}"…`
+                  ? `${count} ${count === 1 ? "result" : "results"} · ${searchingLabel}…`
+                  : `${searchingLabel}…`
                 : `${count} ${count === 1 ? "result" : "results"} for "${q}"`
               : `${count} ${count === 1 ? "match" : "matches"} in ${activeTab}`}
           </Text>
@@ -811,7 +860,7 @@ export default function LogMealScreen() {
             searchInputRef.current?.focus()
           }}
           hitSlop={8}
-          style={{ minHeight: 24, justifyContent: "center" }}
+          style={{ minHeight: 44, justifyContent: "center" }}
           accessibilityRole="button"
           accessibilityLabel="Clear search filter"
         >
@@ -827,6 +876,7 @@ export default function LogMealScreen() {
     colors.textMuted,
     filteredMeals.length,
     loading,
+    remoteLoading,
     styles,
     trimmedQuery,
   ])
@@ -1046,109 +1096,126 @@ export default function LogMealScreen() {
   return (
     <View style={styles.container} onLayout={onRootLayout}>
       <ModalContainer surface>
-        {/* Compact Merged Header: Meal Icon + Title + Kcal + 3-Dot More Menu */}
-        <View style={styles.header}>
-          <View style={styles.headerLeft}>
-            <View style={[styles.mealIconBox, { backgroundColor: `${accent}20` }]}>
-              <Feather name={MEAL_ICONS[mealType]} size={18} color={accent} />
-            </View>
-            <Text style={styles.title}>{MEAL_LABELS[mealType]}</Text>
-            <Text style={styles.headerKcal}>
-              {mealKcal} <Text style={styles.headerUnit}>kcal</Text>
-            </Text>
-          </View>
-
-          <Pressable
-            onPress={() => setOptionsOpen(true)}
-            hitSlop={8}
-            style={styles.moreBtn}
-            accessibilityRole="button"
-            accessibilityLabel="More options"
+        {/* Solid meal-color header plate: icon chip, title, kcal, more menu */}
+        <Plate
+          style={{ marginHorizontal: spacing.md, marginTop: spacing.md, marginBottom: spacing.md }}
+        >
+          <View
+            style={[
+              styles.header,
+              {
+                backgroundColor: accent,
+                borderWidth: borders.width,
+                borderColor: colors.border,
+                minHeight: 56,
+                paddingVertical: 10,
+                marginHorizontal: 0,
+              },
+            ]}
           >
-            <Feather name="more-horizontal" size={20} color={colors.text} />
-          </Pressable>
-        </View>
+            <View style={styles.headerLeft}>
+              <View style={[styles.mealIconBox, { backgroundColor: colors.surface }]}>
+                <Feather name={MEAL_ICONS[mealType]} size={20} color={accent} />
+              </View>
+              <Text style={styles.title}>{MEAL_LABELS[mealType]}</Text>
+              <Text style={styles.headerKcal}>
+                {mealKcal} <Text style={styles.headerUnit}>kcal</Text>
+              </Text>
+            </View>
+
+            <Pressable
+              onPress={() => setOptionsOpen(true)}
+              onPressIn={() => setMorePressed(true)}
+              onPressOut={() => setMorePressed(false)}
+              hitSlop={8}
+              style={[
+                styles.moreBtn,
+                morePressed && { transform: [{ translateX: 3 }, { translateY: 3 }] },
+              ]}
+              accessibilityRole="button"
+              accessibilityLabel="More options"
+            >
+              <Feather name="more-horizontal" size={20} color={colors.text} />
+            </Pressable>
+          </View>
+        </Plate>
 
         {/* Daily budget hero: big consumed-vs-goal number, progress, macros left */}
         {!searchOpen ? (
-          <View style={styles.budgetBar}>
-            <View style={[styles.budgetTopRow, narrow && styles.budgetTopRowNarrow]}>
-              <View style={[styles.budgetNumbers, narrow && styles.budgetNumbersNarrow]}>
-                <Text style={styles.budgetEyebrow}>Daily budget</Text>
-                <Text
-                  style={styles.budgetKcal}
-                  numberOfLines={1}
-                  adjustsFontSizeToFit
-                  minimumFontScale={0.7}
-                >
-                  {formatThousands(dayConsumedKcal)}
-                  <Text style={styles.budgetKcalGoal}>
-                    {dayGoalKcal > 0 ? ` / ${formatThousands(dayGoalKcal)} kcal` : " kcal"}
-                  </Text>
-                </Text>
-              </View>
-
-              {dayGoalKcal > 0 ? (
-                <View
-                  style={[
-                    styles.dayBudgetBadge,
-                    narrow && styles.dayBudgetBadgeNarrow,
-                    {
-                      backgroundColor: budgetBadgeFlash
-                        ? dayOverKcal > 0
-                          ? colors.danger
-                          : colors.primary
-                        : dayOverKcal > 0
-                          ? `${colors.danger}20`
-                          : `${colors.primary}20`,
-                      borderColor: dayOverKcal > 0 ? colors.danger : colors.primary,
-                    },
-                  ]}
-                >
+          <Plate style={{ marginHorizontal: spacing.md, marginBottom: spacing.md }}>
+            <View style={[styles.budgetBar, { marginHorizontal: 0, marginBottom: 0 }]}>
+              <View style={[styles.budgetTopRow, narrow && styles.budgetTopRowNarrow]}>
+                <View style={[styles.budgetNumbers, narrow && styles.budgetNumbersNarrow]}>
+                  <Text style={styles.budgetEyebrow}>Daily budget</Text>
                   <Text
+                    style={styles.budgetKcal}
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.7}
+                  >
+                    {formatThousands(dayConsumedKcal)}
+                    <Text style={styles.budgetKcalGoal}>
+                      {dayGoalKcal > 0 ? ` / ${formatThousands(dayGoalKcal)} kcal` : " kcal"}
+                    </Text>
+                  </Text>
+                </View>
+
+                {dayGoalKcal > 0 ? (
+                  <View
                     style={[
-                      styles.dayBudgetBadgeText,
+                      styles.dayBudgetBadge,
+                      narrow && styles.dayBudgetBadgeNarrow,
                       {
-                        color: budgetBadgeFlash
-                          ? colors.onPrimary
+                        backgroundColor: budgetBadgeFlash
+                          ? voltOf(colors)
                           : dayOverKcal > 0
                             ? colors.danger
                             : colors.primary,
+                        borderColor: colors.border,
                       },
                     ]}
                   >
-                    {dayOverKcal > 0
-                      ? `+${formatThousands(Math.round(dayOverKcal))} over`
-                      : `${formatThousands(Math.round(dayRemainingKcal))} left`}
-                  </Text>
+                    <Text
+                      style={[
+                        styles.dayBudgetBadgeText,
+                        {
+                          color: budgetBadgeFlash ? onVoltOf(colors) : colors.onPrimary,
+                        },
+                      ]}
+                    >
+                      {dayOverKcal > 0
+                        ? `+${formatThousands(Math.round(dayOverKcal))} over`
+                        : `${formatThousands(Math.round(dayRemainingKcal))} left`}
+                    </Text>
+                  </View>
+                ) : null}
+              </View>
+
+              {dayGoalKcal > 0 ? (
+                <View style={styles.budgetBarTrack}>
+                  <View
+                    style={[
+                      styles.budgetBarFill,
+                      {
+                        width: `${dayProgressPct}%`,
+                        backgroundColor: dayOverKcal > 0 ? colors.danger : colors.primary,
+                      },
+                    ]}
+                  />
                 </View>
               ) : null}
-            </View>
 
-            {dayGoalKcal > 0 ? (
-              <View style={styles.budgetBarTrack}>
-                <View
-                  style={[
-                    styles.budgetBarFill,
-                    {
-                      width: `${dayProgressPct}%`,
-                      backgroundColor: dayOverKcal > 0 ? colors.danger : colors.primary,
-                    },
-                  ]}
+              <View style={styles.budgetPillsRow}>
+                <Text style={styles.budgetMacrosLabel}>Macros left</Text>
+                <MacroPills
+                  protein={dayProteinRemaining}
+                  carbs={dayCarbsRemaining}
+                  fat={dayFatRemaining}
+                  size="sm"
                 />
               </View>
-            ) : null}
-
-            <View style={styles.budgetPillsRow}>
-              <Text style={styles.budgetMacrosLabel}>Macros left</Text>
-              <MacroPills
-                protein={dayProteinRemaining}
-                carbs={dayCarbsRemaining}
-                fat={dayFatRemaining}
-                size="sm"
-              />
             </View>
-          </View>
+          </Plate>
         ) : null}
 
         {/* Always visible quick-switch tabs: Frequent, Recent, Favorites, Meals */}
@@ -1156,45 +1223,51 @@ export default function LogMealScreen() {
           {TABS.map((tab) => {
             const isActive = activeTab === tab.id
             return (
-              <Pressable
-                key={tab.id}
-                onPress={() => handleTabPress(tab.id)}
-                hitSlop={12}
-                style={[
-                  styles.tabItem,
-                  isActive
-                    ? [
-                        styles.tabItemActive,
-                        {
-                          backgroundColor: `${accent}1f`,
-                          borderColor: accent,
-                        },
-                      ]
-                    : styles.tabItemInactive,
-                ]}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: isActive }}
-                accessibilityLabel={tab.label}
-              >
-                <Feather
-                  name={isActive ? tab.activeIcon : tab.icon}
-                  size={showTabLabels ? 14.5 : 20}
-                  color={isActive ? accent : colors.textMuted}
-                  aria-hidden
-                />
-                {showTabLabels ? (
-                  <Text
-                    style={[
-                      styles.tabLabel,
-                      { color: isActive ? accent : colors.textMuted },
-                      isActive && styles.tabLabelActive,
-                    ]}
-                    numberOfLines={1}
-                  >
-                    {tab.label}
-                  </Text>
-                ) : null}
-              </Pressable>
+              <Plate key={tab.id} style={{ flex: 1 }}>
+                <Pressable
+                  onPress={() => handleTabPress(tab.id)}
+                  onPressIn={() => setPressedTab(tab.id)}
+                  onPressOut={() => setPressedTab(null)}
+                  hitSlop={12}
+                  style={[
+                    styles.tabItem,
+                    isActive
+                      ? [
+                          styles.tabItemActive,
+                          {
+                            backgroundColor: accent,
+                            borderColor: colors.border,
+                          },
+                        ]
+                      : styles.tabItemInactive,
+                    pressedTab === tab.id && {
+                      transform: [{ translateX: 3 }, { translateY: 3 }],
+                    },
+                  ]}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: isActive }}
+                  accessibilityLabel={tab.label}
+                >
+                  <Feather
+                    name={isActive ? tab.activeIcon : tab.icon}
+                    size={showTabLabels ? 14.5 : 20}
+                    color={isActive ? colors.onPrimary : colors.textMuted}
+                    aria-hidden
+                  />
+                  {showTabLabels ? (
+                    <Text
+                      style={[
+                        styles.tabLabel,
+                        { color: isActive ? colors.onPrimary : colors.textMuted },
+                        isActive && styles.tabLabelActive,
+                      ]}
+                      numberOfLines={1}
+                    >
+                      {tab.label}
+                    </Text>
+                  ) : null}
+                </Pressable>
+              </Plate>
             )
           })}
         </View>
@@ -1204,6 +1277,9 @@ export default function LogMealScreen() {
         {loading && activeFoodItems.length === 0 ? (
           <View style={styles.loaderWrap}>
             <ActivityIndicator color={accent} />
+            <Text style={[styles.loaderText, { color: colors.textMuted }]}>
+              {remoteLoading ? "Searching YAZIO…" : "Searching saved foods…"}
+            </Text>
           </View>
         ) : null}
 
@@ -1216,7 +1292,12 @@ export default function LogMealScreen() {
               ListHeaderComponent={
                 <>
                   {loggedSection ? (
-                    <View style={styles.loggedSectionWrap}>{loggedSection}</View>
+                    <Plate
+                      offset={4}
+                      style={{ marginHorizontal: spacing.md, marginBottom: spacing.md }}
+                    >
+                      <View style={styles.loggedSectionWrap}>{loggedSection}</View>
+                    </Plate>
                   ) : null}
                   {favoritesToolbar}
                   <SortableFavoriteList
@@ -1251,7 +1332,12 @@ export default function LogMealScreen() {
               ListHeaderComponent={
                 <>
                   {loggedSection ? (
-                    <View style={styles.loggedSectionWrap}>{loggedSection}</View>
+                    <Plate
+                      offset={4}
+                      style={{ marginHorizontal: spacing.md, marginBottom: spacing.md }}
+                    >
+                      <View style={styles.loggedSectionWrap}>{loggedSection}</View>
+                    </Plate>
                   ) : null}
                   {favoritesToolbar}
                   {filterStatusBar}
@@ -1296,7 +1382,12 @@ export default function LogMealScreen() {
             ListHeaderComponent={
               <>
                 {loggedSection ? (
-                  <View style={styles.loggedSectionWrap}>{loggedSection}</View>
+                  <Plate
+                    offset={4}
+                    style={{ marginHorizontal: spacing.md, marginBottom: spacing.md }}
+                  >
+                    <View style={styles.loggedSectionWrap}>{loggedSection}</View>
+                  </Plate>
                 ) : null}
                 <Pressable
                   style={styles.newMealBtn}
@@ -1332,8 +1423,13 @@ export default function LogMealScreen() {
         <View style={[styles.bottomCluster, { bottom: bottomOffset }]} pointerEvents="box-none">
           <Pressable
             onPress={safeBack}
+            onPressIn={() => setPressedDock("back")}
+            onPressOut={() => setPressedDock(null)}
             hitSlop={12}
-            style={styles.dockIconBtn}
+            style={[
+              styles.dockIconBtn,
+              pressedDock === "back" && { transform: [{ translateX: 3 }, { translateY: 3 }] },
+            ]}
             accessibilityRole="button"
             accessibilityLabel="Go back"
           >
@@ -1356,7 +1452,7 @@ export default function LogMealScreen() {
                 // Borderless field inside the bordered container: focus draws
                 // on the container via .logmeal-search-input in global.css.
                 className="logmeal-search-input"
-                placeholder={narrow ? "Search…" : searchPlaceholder}
+                placeholder={narrow ? "Search" : searchPlaceholder}
                 placeholderTextColor={colors.textMuted}
                 value={query}
                 onChangeText={setQuery}
@@ -1385,8 +1481,13 @@ export default function LogMealScreen() {
           ) : (
             <Pressable
               onPress={openSearch}
+              onPressIn={() => setPressedDock("search")}
+              onPressOut={() => setPressedDock(null)}
               hitSlop={12}
-              style={styles.searchFab}
+              style={[
+                styles.searchFab,
+                pressedDock === "search" && { transform: [{ translateX: 3 }, { translateY: 3 }] },
+              ]}
               accessibilityRole="button"
               accessibilityLabel={searchPlaceholder}
             >
@@ -1398,12 +1499,18 @@ export default function LogMealScreen() {
           )}
           <Pressable
             onPress={() => router.push({ pathname: "/scan", params: { meal: mealType, date } })}
+            onPressIn={() => setPressedDock("scan")}
+            onPressOut={() => setPressedDock(null)}
             hitSlop={12}
-            style={[styles.dockIconBtn, styles.dockScanBtn]}
+            style={[
+              styles.dockIconBtn,
+              styles.dockScanBtn,
+              pressedDock === "scan" && { transform: [{ translateX: 3 }, { translateY: 3 }] },
+            ]}
             accessibilityRole="button"
             accessibilityLabel="Scan barcode"
           >
-            <MaterialCommunityIcons name="barcode-scan" size={24} color={colors.onPrimary} />
+            <MaterialCommunityIcons name="barcode-scan" size={24} color={onVoltOf(colors)} />
           </Pressable>
         </View>
       </ModalContainer>
@@ -1448,32 +1555,34 @@ const createStyles = (colors: ColorPalette) =>
       marginRight: spacing.sm,
     },
     mealIconBox: {
-      width: 28,
-      height: 28,
+      width: 36,
+      height: 36,
       borderRadius: radii.none,
+      borderWidth: borders.width,
+      borderColor: colors.border,
       alignItems: "center",
       justifyContent: "center",
     },
     title: {
-      fontSize: 18,
+      fontSize: 20,
       fontWeight: "800",
-      color: colors.text,
+      color: colors.onPrimary,
       fontFamily: fonts.mono,
       textTransform: "uppercase",
       letterSpacing: 0.5,
     },
     headerKcal: {
-      fontSize: 15,
+      fontSize: 17,
       fontWeight: "800",
-      color: colors.text,
+      color: colors.onPrimary,
       fontFamily: fonts.mono,
       fontVariant: ["tabular-nums"],
       marginLeft: 2,
     },
     headerUnit: {
       fontSize: 11,
-      fontWeight: "600",
-      color: colors.textMuted,
+      fontWeight: "700",
+      color: colors.onPrimary,
       fontFamily: fonts.mono,
       textTransform: "uppercase",
     },
@@ -1483,21 +1592,21 @@ const createStyles = (colors: ColorPalette) =>
       borderRadius: radii.none,
       borderWidth: borders.width,
       borderColor: colors.border,
-      backgroundColor: colors.surfaceAlt,
+      backgroundColor: colors.surface,
       alignItems: "center",
       justifyContent: "center",
     },
     tabBar: {
       flexDirection: "row",
       alignItems: "center",
-      gap: 4,
+      gap: spacing.sm,
       marginHorizontal: spacing.md,
-      marginBottom: spacing.xs,
+      marginBottom: spacing.md,
     },
     tabItem: {
       flex: 1,
       minWidth: 0,
-      minHeight: 44,
+      height: 52,
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "center",
@@ -1562,7 +1671,8 @@ const createStyles = (colors: ColorPalette) =>
       borderRadius: radii.none,
       borderWidth: borders.width,
       borderColor: colors.border,
-      backgroundColor: colors.surfaceAlt,
+      backgroundColor: colors.surface,
+      boxShadow: `3px 3px 0 ${colors.border}`,
     },
     searchFabText: {
       flex: 1,
@@ -1599,10 +1709,11 @@ const createStyles = (colors: ColorPalette) =>
       borderRadius: radii.none,
       borderWidth: borders.width,
       borderColor: colors.border,
-      backgroundColor: colors.surfaceAlt,
+      backgroundColor: colors.surface,
       alignItems: "center",
       justifyContent: "center",
       flexShrink: 0,
+      boxShadow: `3px 3px 0 ${colors.border}`,
     },
     swipeDelete: {
       width: 72,
@@ -1611,14 +1722,21 @@ const createStyles = (colors: ColorPalette) =>
       backgroundColor: colors.danger,
     },
     dockScanBtn: {
-      backgroundColor: colors.primary,
-      borderColor: colors.primary,
+      backgroundColor: colors.volt ?? colors.warning,
+      borderColor: colors.border,
     },
     loader: { marginVertical: spacing.sm },
     loaderWrap: {
       paddingVertical: spacing.md,
+      flexDirection: "row",
       alignItems: "center",
       justifyContent: "center",
+      gap: spacing.sm,
+    },
+    loaderText: {
+      fontSize: 12,
+      fontWeight: "700",
+      fontFamily: fonts.mono,
     },
     loaderInline: {
       paddingVertical: 6,
@@ -1635,12 +1753,13 @@ const createStyles = (colors: ColorPalette) =>
       marginBottom: spacing.md,
       paddingVertical: spacing.md,
       borderRadius: radii.none,
+      borderWidth: borders.width,
+      borderColor: colors.border,
       backgroundColor: colors.primary,
+      boxShadow: `3px 3px 0 ${colors.border}`,
     },
     newMealText: { color: colors.onPrimary, fontWeight: "700", fontSize: 16 },
     loggedSectionWrap: {
-      marginHorizontal: spacing.md,
-      marginBottom: spacing.sm,
       maxHeight: 260,
       borderRadius: radii.none,
       borderWidth: borders.width,
@@ -1849,10 +1968,12 @@ const createStyles = (colors: ColorPalette) =>
       marginBottom: spacing.sm,
       paddingHorizontal: spacing.md,
       paddingVertical: spacing.md,
-      backgroundColor: `${colors.primary}0f`,
+      backgroundColor: colors.surface,
       borderRadius: radii.none,
       borderWidth: borders.width,
-      borderColor: colors.primary,
+      borderColor: colors.border,
+      borderBottomWidth: 4,
+      borderBottomColor: colors.primary,
       gap: spacing.sm,
     },
     budgetTopRow: {
@@ -1881,7 +2002,7 @@ const createStyles = (colors: ColorPalette) =>
       letterSpacing: 0.8,
     },
     budgetKcal: {
-      fontSize: 24,
+      fontSize: 28,
       fontWeight: "800",
       color: colors.text,
       fontFamily: fonts.mono,
@@ -1916,7 +2037,7 @@ const createStyles = (colors: ColorPalette) =>
       letterSpacing: 0.4,
     },
     budgetBarTrack: {
-      height: 10,
+      height: 14,
       backgroundColor: colors.surface,
       borderRadius: radii.none,
       borderWidth: borders.width,
@@ -1995,7 +2116,7 @@ const createStyles = (colors: ColorPalette) =>
       alignItems: "center",
       justifyContent: "space-between",
       paddingHorizontal: spacing.md,
-      paddingVertical: 6,
+      paddingVertical: 4,
       marginHorizontal: spacing.md,
       marginBottom: 6,
       backgroundColor: colors.surfaceAlt,

@@ -6,13 +6,13 @@ test.describe("food search (offline)", () => {
 
     await page.getByRole("button", { name: "Add food to Breakfast" }).click()
     await page.getByRole("button", { name: "Search foods" }).click()
-    await expect(page.getByPlaceholder("Search foods…")).toBeVisible()
+    await expect(page.getByPlaceholder("Search foods")).toBeVisible()
     // The unified log-meal screen switches lists via quick tabs, not buttons.
     await expect(page.getByRole("tab", { name: "Favorites" })).toBeVisible()
 
-    await page.getByPlaceholder("Search foods…").click()
-    await expect(page.getByPlaceholder("Search foods…")).toBeFocused()
-    await page.getByPlaceholder("Search foods…").fill("oats")
+    await page.getByPlaceholder("Search foods").click()
+    await expect(page.getByPlaceholder("Search foods")).toBeFocused()
+    await page.getByPlaceholder("Search foods").fill("oats")
     // No YAZIO in tests → remote fails, offline banner appears, cached list stays usable.
     // The dashboard behind the modal renders the same banner, so match the visible one.
     await expect(page.getByText(/YAZIO offline/i).filter({ visible: true })).toBeVisible({
@@ -27,7 +27,7 @@ test.describe("food search (offline)", () => {
     // The modal title (the dashboard card behind it also says "Breakfast", so scope to the modal).
     await expect(page.getByRole("button", { name: "More" })).toBeVisible()
     await page.getByRole("button", { name: "Search foods" }).click()
-    await expect(page.getByPlaceholder("Search foods…")).toBeVisible()
+    await expect(page.getByPlaceholder("Search foods")).toBeVisible()
 
     // The log-meal modal closes via its bottom-left back FAB.
     await expect(page.getByRole("button", { name: "Go back" })).toBeVisible()
@@ -43,7 +43,7 @@ test.describe("food search (offline)", () => {
     // The hub lists sections; the Goals row opens the goal form.
     await page.getByRole("button", { name: "Goals and nutrition" }).click()
     await expect(page.getByText("Goals and nutrition", { exact: true })).toBeVisible()
-    await expect(page.getByText("Calories", { exact: true })).toBeVisible()
+    await expect(page.getByRole("textbox", { name: "Calories in kcal" })).toBeVisible()
 
     // Sync section lives under Data and sync.
     await page.getByRole("button", { name: "Back to all settings" }).click()

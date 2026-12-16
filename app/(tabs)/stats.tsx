@@ -15,6 +15,7 @@ import { useLayout } from "@/hooks/useLayout"
 import { getWeightEntries, deleteWeightEntry, saveWeightEntry } from "@/db/weight"
 import {
   getDailyNutritionHistory,
+  getLoggedDates,
   getWaterHistory,
   type DailyKcal,
   type DailyMacros,
@@ -24,7 +25,7 @@ import {
 import { shiftDateKey, toDateKey, formatDisplayDate } from "@/utils/date"
 import { formatWeight, formatWaterAmount } from "@/utils/units"
 import { formatThousands } from "@/utils/format"
-import { computeAdherence, computeLogStreak } from "@/utils/adherence"
+import { computeAdherence, computeLogStreakFromDates } from "@/utils/adherence"
 import { computeMacroRatios } from "@/utils/nutrients"
 import { compareWeeks } from "@/utils/week-comparison"
 import { estimateTargetWeightEta } from "@/utils/weight-goal"
@@ -105,7 +106,15 @@ type ComparisonTileProps = {
 function ComparisonTile({ icon, label, value, detail, accent }: ComparisonTileProps) {
   const { colors } = useTheme()
   return (
-    <Box className="min-w-0 flex-1 gap-1 p-3">
+    // Stat tile: tinted value band closed by a 3px accent rule (Physiquinator).
+    <Box
+      className="min-w-0 flex-1 gap-1 p-3"
+      style={{
+        borderTopWidth: 3,
+        borderTopColor: accent,
+        backgroundColor: chipTint(accent, 0.12),
+      }}
+    >
       <Box className="flex-row items-center justify-between gap-1">
         <Text
           size="2xs"
@@ -145,18 +154,12 @@ export default function StatsScreen() {
   // Follow the calendar day while the screen stays mounted. Without this,
   // crossing midnight keeps the old range start while the chart end moves.
   const [todayKey, setTodayKey] = useState(toDateKey())
-  const [weightEntries, setWeightEntries] = useState<WeightEntry[]>([])
-  const [latest, setLatest] = useState<WeightEntry | null>(null)
-  const [previous, setPrevious] = useState<WeightEntry | null>(null)
-  const [calories, setCalories] = useState<DailyKcal[]>([])
-  const [macros, setMacros] = useState<DailyMacros[]>([])
-  const [water, setWater] = useState<DailyWater[]>([])
-  // Fixed 6-week slice for the week-over-week card and the target ETA. Kept
-  // independent of the chart range so 1W still compares whole weeks and the
-  // trend estimate does not shrink to one data point.
-  const [weekNutrition, setWeekNutrition] = useState<DailyNutrition[]>([])
-  const [weekWater, setWeekWater] = useState<DailyWater[]>([])
-  const [trendWeights, setTrendWeights] = useState<WeightEntry[]>([])
+  // One 365-day read feeds every range. Switching 1W/1M/3M/6M/1Y filters these
+  // arrays in memory instead of re-querying SQLite.
+  const [allWeights, setAllWeights] = useState<WeightEntry[]>([])
+  const [allNutrition, setAllNutrition] = useState<DailyNutrition[]>([])
+  const [allWater, setAllWater] = useState<DailyWater[]>([])
+  const [loggedDates, setLoggedDates] = useState<string[]>([])
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [loadError, setLoadError] = useState(false)
@@ -167,18 +170,70 @@ export default function StatsScreen() {
   const [selectedMacro, setSelectedMacro] = useState<TrendPoint | null>(null)
   const [selectedWater, setSelectedWater] = useState<TrendPoint | null>(null)
   const [macroMetric, setMacroMetric] = useState<MacroMetric>("protein")
-  const [logStreak, setLogStreak] = useState(0)
-  // Only the first load blocks the screen. Later focus and range reloads keep
-  // the current grid visible instead of flashing a full-height spinner.
+  // Only the first load blocks the screen. Later focus and pull-to-refresh
+  // reloads keep the current grid visible instead of flashing a full-height
+  // spinner.
   const loadedOnce = useRef(false)
-  // Range switches and focus reloads can overlap. Drop a load that has been
-  // superseded so old data never paints under a new range.
+  // Focus and pull-to-refresh reloads can overlap. Drop a load that has been
+  // superseded so old data never paints over a newer one.
   const loadTokenRef = useRef(0)
 
   const fromKey = useMemo(
     // `days` is the inclusive range length, so today counts as day one.
     () => shiftDateKey(todayKey, -(RANGES.find((r) => r.id === range)!.days - 1)),
     [range, todayKey],
+  )
+  const comparisonFromKey = useMemo(() => shiftDateKey(todayKey, -13), [todayKey])
+  // Six weeks of weigh-ins feed the target ETA. A longer window makes the
+  // projection react too slowly to a recent change.
+  const weightTrendFromKey = useMemo(() => shiftDateKey(todayKey, -41), [todayKey])
+
+  const weightEntries = useMemo(
+    () => allWeights.filter((entry) => entry.date >= fromKey),
+    [allWeights, fromKey],
+  )
+  // Latest and previous follow the range shown in the chart, not the all-time
+  // last two weigh-ins. Otherwise the card can show a weight while the chart
+  // below it says there is none in this range.
+  const latest = weightEntries.length > 0 ? weightEntries[weightEntries.length - 1] : null
+  const previous = weightEntries.length > 1 ? weightEntries[weightEntries.length - 2] : null
+  const nutritionInRange = useMemo(
+    () => allNutrition.filter((day) => day.date >= fromKey),
+    [allNutrition, fromKey],
+  )
+  const calories = useMemo<DailyKcal[]>(
+    () => nutritionInRange.map((day) => ({ date: day.date, kcal: day.kcal })),
+    [nutritionInRange],
+  )
+  const macros = useMemo<DailyMacros[]>(
+    () =>
+      nutritionInRange.map((day) => ({
+        date: day.date,
+        protein: day.protein,
+        carbs: day.carbs,
+        fat: day.fat,
+      })),
+    [nutritionInRange],
+  )
+  const water = useMemo(() => allWater.filter((day) => day.date >= fromKey), [allWater, fromKey])
+  // Fixed 6-week slice for the week-over-week card and the target ETA. Kept
+  // independent of the chart range so 1W still compares whole weeks and the
+  // trend estimate does not shrink to one data point.
+  const weekNutrition = useMemo(
+    () => allNutrition.filter((day) => day.date >= comparisonFromKey),
+    [allNutrition, comparisonFromKey],
+  )
+  const weekWater = useMemo(
+    () => allWater.filter((day) => day.date >= comparisonFromKey),
+    [allWater, comparisonFromKey],
+  )
+  const trendWeights = useMemo(
+    () => allWeights.filter((entry) => entry.date >= weightTrendFromKey),
+    [allWeights, weightTrendFromKey],
+  )
+  const logStreak = useMemo(
+    () => computeLogStreakFromDates(loggedDates, todayKey),
+    [loggedDates, todayKey],
   )
 
   const load = useCallback(
@@ -187,74 +242,33 @@ export default function StatsScreen() {
       const isCurrent = () => loadTokenRef.current === token
       if (!quiet) setLoading(true)
       try {
-        const streakFromKey = shiftDateKey(todayKey, -365)
-        const comparisonFromKey = shiftDateKey(todayKey, -13)
-        // Six weeks of weigh-ins feed the target ETA. A longer window makes the
-        // projection react too slowly to a recent change.
-        const weightTrendFromKey = shiftDateKey(todayKey, -41)
-        const minWeightFrom = fromKey < weightTrendFromKey ? fromKey : weightTrendFromKey
-        const minNutritionFrom =
-          fromKey < streakFromKey
-            ? fromKey < comparisonFromKey
-              ? fromKey
-              : comparisonFromKey
-            : streakFromKey < comparisonFromKey
-              ? streakFromKey
-              : comparisonFromKey
-        const minWaterFrom = fromKey < comparisonFromKey ? fromKey : comparisonFromKey
-
-        const [allWeights, allNutrition, allWater] = await Promise.all([
-          getWeightEntries(minWeightFrom),
-          getDailyNutritionHistory(minNutritionFrom),
-          getWaterHistory(minWaterFrom),
+        const today = toDateKey()
+        const windowFromKey = shiftDateKey(today, -365)
+        const [weights, nutrition, waterHistory, dates] = await Promise.all([
+          getWeightEntries(windowFromKey),
+          getDailyNutritionHistory(windowFromKey),
+          getWaterHistory(windowFromKey),
+          getLoggedDates(windowFromKey),
         ])
         if (!isCurrent()) return
-
-        const chartWeights = allWeights.filter((w) => w.date >= fromKey)
-        const weightTrend = allWeights.filter((w) => w.date >= weightTrendFromKey)
-        const nutritionHistory = allNutrition.filter((n) => n.date >= fromKey)
-        const comparisonNutrition = allNutrition.filter((n) => n.date >= comparisonFromKey)
-        const streakHistory = allNutrition.filter((n) => n.date >= streakFromKey)
-        const waterHistory = allWater.filter((w) => w.date >= fromKey)
-        const comparisonWater = allWater.filter((w) => w.date >= comparisonFromKey)
-
-        setWeightEntries(chartWeights)
-        // Latest and previous follow the range shown in the chart, not the
-        // all-time last two weigh-ins. Otherwise the card can show a weight
-        // while the chart below it says there is none in this range.
-        setLatest(chartWeights[chartWeights.length - 1] ?? null)
-        setPrevious(chartWeights[chartWeights.length - 2] ?? null)
-        setCalories(nutritionHistory.map((n) => ({ date: n.date, kcal: n.kcal })))
-        setMacros(
-          nutritionHistory.map((n) => ({
-            date: n.date,
-            protein: n.protein,
-            carbs: n.carbs,
-            fat: n.fat,
-          })),
-        )
-        setWater(waterHistory)
-        setWeekNutrition(comparisonNutrition)
-        setWeekWater(comparisonWater)
-        setTrendWeights(weightTrend)
-        setLogStreak(computeLogStreak(streakHistory))
+        setAllWeights(weights)
+        setAllNutrition(nutrition)
+        setAllWater(waterHistory)
+        setLoggedDates(dates)
+        setTodayKey(today)
         setLoadError(false)
       } catch (error) {
         if (!isCurrent()) return
         showError(error, "Could not load stats.")
         setLoadError(true)
       } finally {
-        // Clear the initial spinner even when a quiet reload superseded the
-        // first load. Quiet loads never turn it on, so this is a no-op for
-        // range switches once the screen is loaded.
         if (isCurrent()) setLoading(false)
       }
     },
-    [fromKey, showError, todayKey],
+    [showError],
   )
 
   const onRefresh = useCallback(async () => {
-    setTodayKey(toDateKey())
     setRefreshing(true)
     try {
       await load({ quiet: true })
@@ -265,10 +279,6 @@ export default function StatsScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      const key = toDateKey()
-      // Nightly rollover: re-anchor the range before loading so the chart end
-      // and start stay the same length.
-      setTodayKey((prev) => (prev === key ? prev : key))
       void load({ quiet: loadedOnce.current })
       loadedOnce.current = true
     }, [load]),
@@ -285,7 +295,6 @@ export default function StatsScreen() {
   }, [closeLogWeight, load])
 
   const changeRange = useCallback((next: RangeId) => {
-    setTodayKey(toDateKey())
     setRange(next)
     // Detail lines describe a tapped point. A point from the old range is no
     // longer on the chart, so clear the selection with the range.
@@ -520,18 +529,80 @@ export default function StatsScreen() {
     />
   )
 
+  // Week-over-week tiles. Wide screens lay all four in one row so the
+  // full-width card never stretches two tiles across the whole container;
+  // narrower screens keep the two-by-two stack.
+  const weekTiles = [
+    <ComparisonTile
+      key="kcal"
+      icon="zap"
+      label="Avg calories"
+      value={
+        weekComparison.thisWeek.avgKcal !== null
+          ? formatThousands(weekComparison.thisWeek.avgKcal)
+          : "No data"
+      }
+      detail={weekKcalDetail}
+      accent={colors.primary}
+    />,
+    <ComparisonTile
+      key="logged"
+      icon="check"
+      label="Logged days"
+      value={`${weekComparison.thisWeek.loggedDays}/7`}
+      detail={`Last week ${weekComparison.lastWeek.loggedDays}/7`}
+      accent={colors.primary}
+    />,
+    <ComparisonTile
+      key="water"
+      icon="droplet"
+      label="Avg water"
+      value={
+        weekComparison.thisWeek.avgWaterMl !== null
+          ? formatWaterAmount(weekComparison.thisWeek.avgWaterMl, settings.units)
+          : "No data"
+      }
+      detail={weekWaterDetail}
+      accent={colors.water ?? colors.primary}
+    />,
+    <ComparisonTile
+      key="weight"
+      icon="activity"
+      label="Weight change"
+      value={weightChangeValue}
+      detail={weightChangeDetail}
+      accent={colors.weight ?? colors.primary}
+    />,
+  ]
+
   return (
     <Box className="flex-1" style={{ backgroundColor: colors.background }}>
       <PageContainer variant={isWide ? "wide" : "default"} className="flex-1">
         <Box
-          className={`w-full pb-2 ${isWide ? (isLarge ? "px-6" : "px-5") : "px-4"}`}
+          className={`w-full flex-row items-center gap-2.5 pb-2 ${isWide ? (isLarge ? "px-6" : "px-5") : "px-4"}`}
           style={{ paddingTop: spacing.md }}
         >
+          <Box
+            className="h-10 w-10 shrink-0 items-center justify-center rounded-none border"
+            style={{
+              backgroundColor: colors.success ?? colors.primary,
+              borderWidth: borders.width,
+              borderColor: colors.border,
+              borderRadius: radii.none,
+            }}
+          >
+            <Feather name="bar-chart-2" size={20} color={colors.onPrimary} />
+          </Box>
           <Text
             size="2xl"
             bold
             className="uppercase tracking-widest"
-            style={{ color: colors.textOnBackground, fontFamily: fonts.mono, letterSpacing: 0.04 }}
+            style={{
+              color: colors.textOnBackground,
+              fontFamily: fonts.mono,
+              fontSize: 22,
+              letterSpacing: 0.04,
+            }}
           >
             Stats
           </Text>
@@ -603,7 +674,11 @@ export default function StatsScreen() {
               <LoadingSpinner size={32} />
             </View>
           ) : loadError ? (
-            <Card variant="elevated" className="mt-4 p-4">
+            <Card
+              variant="elevated"
+              className="mt-4 p-4"
+              style={{ boxShadow: `3px 3px 0 ${colors.border}` }}
+            >
               <Box className="flex-row items-center gap-2.5">
                 <Box
                   className="h-9 w-9 items-center justify-center rounded-none border bg-primary-500/10"
@@ -628,7 +703,9 @@ export default function StatsScreen() {
                 Platform.OS === "web" && isWide
                   ? ({
                       display: "grid",
-                      gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+                      gridTemplateColumns: isLarge
+                        ? "repeat(auto-fit, minmax(440px, 1fr))"
+                        : "repeat(2, minmax(0, 1fr))",
                       gap: isLarge ? 20 : 16,
                       alignItems: "start",
                       gridAutoRows: "auto",
@@ -641,7 +718,12 @@ export default function StatsScreen() {
                 variant="elevated"
                 className={`p-4 ${isWide ? "col-span-2" : ""}`}
                 style={
-                  Platform.OS === "web" && isWide ? ({ gridColumn: "1 / -1" } as never) : undefined
+                  {
+                    boxShadow: `3px 3px 0 ${colors.border}`,
+                    marginRight: 5,
+                    marginBottom: 5,
+                    ...(Platform.OS === "web" && isWide ? { gridColumn: "1 / -1" } : {}),
+                  } as never
                 }
               >
                 <Box className="flex-row items-center gap-2.5">
@@ -822,7 +904,12 @@ export default function StatsScreen() {
                 variant="elevated"
                 className={`p-4 ${isWide ? "col-span-2" : ""}`}
                 style={
-                  Platform.OS === "web" && isWide ? ({ gridColumn: "1 / -1" } as never) : undefined
+                  {
+                    boxShadow: `3px 3px 0 ${colors.border}`,
+                    marginRight: 5,
+                    marginBottom: 5,
+                    ...(Platform.OS === "web" && isWide ? { gridColumn: "1 / -1" } : {}),
+                  } as never
                 }
               >
                 <Box className="flex-row items-center gap-2.5">
@@ -852,51 +939,27 @@ export default function StatsScreen() {
                 </Box>
 
                 <Box className="mt-3 gap-2">
-                  <Box className={compact ? "flex-col gap-2" : "flex-row gap-2"}>
-                    <ComparisonTile
-                      icon="zap"
-                      label="Avg calories"
-                      value={
-                        weekComparison.thisWeek.avgKcal !== null
-                          ? formatThousands(weekComparison.thisWeek.avgKcal)
-                          : "No data"
-                      }
-                      detail={weekKcalDetail}
-                      accent={colors.primary}
-                    />
-                    <ComparisonTile
-                      icon="check"
-                      label="Logged days"
-                      value={`${weekComparison.thisWeek.loggedDays}/7`}
-                      detail={`Last week ${weekComparison.lastWeek.loggedDays}/7`}
-                      accent={colors.primary}
-                    />
-                  </Box>
-                  <Box className={compact ? "flex-col gap-2" : "flex-row gap-2"}>
-                    <ComparisonTile
-                      icon="droplet"
-                      label="Avg water"
-                      value={
-                        weekComparison.thisWeek.avgWaterMl !== null
-                          ? formatWaterAmount(weekComparison.thisWeek.avgWaterMl, settings.units)
-                          : "No data"
-                      }
-                      detail={weekWaterDetail}
-                      accent={colors.water ?? colors.primary}
-                    />
-                    <ComparisonTile
-                      icon="activity"
-                      label="Weight change"
-                      value={weightChangeValue}
-                      detail={weightChangeDetail}
-                      accent={colors.weight ?? colors.primary}
-                    />
-                  </Box>
+                  {isWide ? (
+                    <Box className="flex-row gap-2">{weekTiles}</Box>
+                  ) : (
+                    <>
+                      <Box className={compact ? "flex-col gap-2" : "flex-row gap-2"}>
+                        {weekTiles.slice(0, 2)}
+                      </Box>
+                      <Box className={compact ? "flex-col gap-2" : "flex-row gap-2"}>
+                        {weekTiles.slice(2, 4)}
+                      </Box>
+                    </>
+                  )}
                 </Box>
               </Card>
 
               {/* Body weight */}
-              <Card variant="elevated" className="p-4">
+              <Card
+                variant="elevated"
+                className="p-4"
+                style={{ boxShadow: `3px 3px 0 ${colors.border}` }}
+              >
                 <Box className="flex-row items-center gap-2.5">
                   <Box
                     className="h-9 w-9 shrink-0 items-center justify-center rounded-none border"
@@ -1157,7 +1220,11 @@ export default function StatsScreen() {
               </Card>
 
               {/* Calories */}
-              <Card variant="elevated" className="p-4">
+              <Card
+                variant="elevated"
+                className="p-4"
+                style={{ boxShadow: `3px 3px 0 ${colors.border}` }}
+              >
                 <Box className="flex-row items-center gap-2.5">
                   <Box
                     className="h-9 w-9 shrink-0 items-center justify-center rounded-none border"
@@ -1250,7 +1317,11 @@ export default function StatsScreen() {
               </Card>
 
               {/* Macros */}
-              <Card variant="elevated" className="p-4">
+              <Card
+                variant="elevated"
+                className="p-4"
+                style={{ boxShadow: `3px 3px 0 ${colors.border}` }}
+              >
                 <Box className="flex-row items-center gap-2.5">
                   <Box
                     className="h-9 w-9 shrink-0 items-center justify-center rounded-none border"
@@ -1421,7 +1492,11 @@ export default function StatsScreen() {
               </Card>
 
               {/* Water */}
-              <Card variant="elevated" className="p-4">
+              <Card
+                variant="elevated"
+                className="p-4"
+                style={{ boxShadow: `3px 3px 0 ${colors.border}` }}
+              >
                 <Box className="flex-row items-center gap-2.5">
                   <Box
                     className="h-9 w-9 shrink-0 items-center justify-center rounded-none border"

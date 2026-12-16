@@ -477,7 +477,7 @@ export default function LoginScreen() {
               }}
             >
               <Pressable
-                className="flex-row items-center justify-between gap-2 p-4 active:opacity-80"
+                className="flex-row items-center justify-between gap-2 p-4 active:bg-background-100"
                 onPress={() => setGoogleHelpExpanded((expanded) => !expanded)}
                 accessibilityRole="button"
                 accessibilityState={{ expanded: googleHelpExpanded }}

@@ -49,6 +49,7 @@ import {
 import { fetchAvailableModels, testProviderConnection } from "@/services/ai/openai-client"
 import type { AiProviderId, AiProviderSettings, AppSettings } from "@/types"
 import { PageContainer } from "@/components/PageContainer"
+import { Plate } from "@/components/Plate"
 import { InstallAppSection } from "@/components/InstallAppSection"
 import { SettingsSection } from "@/components/SettingsSection"
 import { NumberStepper } from "@/components/NumberStepper"
@@ -124,13 +125,13 @@ function SettingsRow({
     <Box
       className="h-10 w-10 shrink-0 items-center justify-center rounded-none border"
       style={{
-        backgroundColor: colors.surfaceAlt,
+        backgroundColor: tint,
         borderWidth: borders.width,
         borderColor: colors.border,
         borderRadius: radii.none,
       }}
     >
-      <Feather name={icon} size={20} color={tint} />
+      <Feather name={icon} size={20} color={colors.onPrimary} />
     </Box>
   )
   const titleBox = (
@@ -172,7 +173,7 @@ function SettingsRow({
         onPress={onPress}
         accessibilityRole="button"
         accessibilityLabel={accessibilityLabel ?? title}
-        className={`${rowClassName} active:opacity-80`}
+        className={`${rowClassName} active:bg-background-100`}
       >
         {content}
       </Pressable>
@@ -241,13 +242,13 @@ function GoalInput({
             borderWidth: borders.width,
             borderColor: colors.border,
             borderRadius: radii.none,
-            backgroundColor: `${tint}14`,
+            backgroundColor: tint,
           }}
         >
           {mci ? (
-            <MaterialCommunityIcons name={icon as never} size={20} color={tint} />
+            <MaterialCommunityIcons name={icon as never} size={20} color={colors.onPrimary} />
           ) : (
-            <Feather name={icon as IconName} size={20} color={tint} />
+            <Feather name={icon as IconName} size={20} color={colors.onPrimary} />
           )}
         </View>
         <Text size="sm" bold className="min-w-0 flex-1" style={{ color: colors.text }}>
@@ -720,14 +721,14 @@ function SettingsField({
       <Box className="mb-2 flex-row items-center gap-2">
         {icon ? (
           <Box
-            className="h-5 w-5 items-center justify-center rounded-none"
+            className="h-6 w-6 items-center justify-center rounded-none border"
             style={{
-              backgroundColor: `${tint}20`,
-              borderWidth: borders.widthThin,
-              borderColor: tint,
+              backgroundColor: tint,
+              borderWidth: borders.width,
+              borderColor: colors.border,
             }}
           >
-            <Feather name={icon} size={11} color={tint} />
+            <Feather name={icon} size={13} color={colors.onPrimary} />
           </Box>
         ) : null}
         <Text
@@ -1236,7 +1237,7 @@ function AiSettingsForm({
         <Pressable
           onPress={() => void testAiConnection()}
           disabled={testingConnection}
-          className="w-full flex-row items-center justify-center gap-2.5 rounded-none border px-4 py-3.5 active:opacity-80"
+          className="w-full flex-row items-center justify-center gap-2.5 rounded-none border px-4 py-3.5 active:bg-background-100"
           style={{
             backgroundColor: `${colors.primary}20`,
             borderColor: colors.primary,
@@ -1265,7 +1266,7 @@ function AiSettingsForm({
         <Box className="flex-row gap-2">
           <Pressable
             onPress={() => router.push("/(tabs)/ai")}
-            className="flex-1 flex-row items-center justify-center gap-2 rounded-none border px-3 py-3 active:opacity-80"
+            className="flex-1 flex-row items-center justify-center gap-2 rounded-none border px-3 py-3 active:bg-background-100"
             style={{
               backgroundColor: `${colors.lunch}18`,
               borderColor: colors.lunch,
@@ -1305,7 +1306,7 @@ function AiSettingsForm({
                 },
               })
             }
-            className="flex-1 flex-row items-center justify-center gap-2 rounded-none border px-3 py-3 active:opacity-80"
+            className="flex-1 flex-row items-center justify-center gap-2 rounded-none border px-3 py-3 active:bg-background-100"
             style={{
               backgroundColor: `${colors.danger}18`,
               borderColor: colors.danger,
@@ -1363,7 +1364,7 @@ export default function SettingsScreen() {
   const router = useRouter()
   const { settings, authenticated } = useApp()
   const { colors } = useTheme()
-  const { isWide, isLarge } = useLayout()
+  const { isWide } = useLayout()
   const scrollRef = useRef<ScrollView>(null)
   const [profileCountry, setProfileCountry] = useState<string | null>(null)
   const [activeSection, setActiveSection] = useState<SettingsSectionId | null>(null)
@@ -1545,18 +1546,27 @@ export default function SettingsScreen() {
         keyboardShouldPersistTaps="handled"
       >
         <PageContainer
+          variant={isWide ? "wide" : "default"}
           grow={false}
-          contentStyle={[
-            { padding: spacing.lg },
-            isWide ? { maxWidth: isLarge ? 1360 : 1280 } : undefined,
-          ]}
+          contentStyle={{ padding: spacing.lg }}
         >
           {effectiveSectionId === null ? (
             /* ========================================================== */
             /* 1. MASTER SETTINGS HUB OVERVIEW                            */
             /* ========================================================== */
             <>
-              <Box className="mb-5">
+              <Box className="mb-5 flex-row items-center gap-2.5">
+                <Box
+                  className="h-10 w-10 shrink-0 items-center justify-center rounded-none border"
+                  style={{
+                    backgroundColor: colors.warning,
+                    borderWidth: borders.width,
+                    borderColor: colors.border,
+                    borderRadius: radii.none,
+                  }}
+                >
+                  <Feather name="sliders" size={20} color={colors.onWarning} />
+                </Box>
                 <Text
                   size="2xl"
                   bold
@@ -1564,6 +1574,7 @@ export default function SettingsScreen() {
                   style={{
                     color: colors.textOnBackground,
                     fontFamily: fonts.mono,
+                    fontSize: 22,
                     letterSpacing: 0.04,
                   }}
                 >
@@ -1571,60 +1582,75 @@ export default function SettingsScreen() {
                 </Text>
               </Box>
 
-              <Card
-                variant="elevated"
-                className="overflow-hidden rounded-none border p-0"
-                style={{
-                  borderWidth: borders.width,
-                  borderColor: colors.border,
-                  borderRadius: radii.none,
-                  boxShadow: "none",
-                  elevation: 0,
-                }}
-              >
-                {SETTINGS_SECTIONS.map((section, index) => {
-                  const isLast = index === SETTINGS_SECTIONS.length - 1
-                  return (
-                    <Pressable
-                      key={section.id}
-                      onPress={() => openSection(section.id)}
-                      className={`flex-row items-center gap-3.5 px-4 py-4 active:bg-background-100 ${
-                        !isLast ? "border-b border-outline-100" : ""
-                      }`}
-                      accessibilityRole="button"
-                      hitSlop={12}
-                    >
-                      <Box
-                        className="h-11 w-11 shrink-0 items-center justify-center rounded-none border bg-primary-500/10"
-                        style={{
-                          borderWidth: borders.width,
-                          borderColor: colors.border,
-                          borderRadius: radii.none,
-                        }}
+              <Plate>
+                <Card
+                  variant="elevated"
+                  className="overflow-hidden rounded-none border p-0"
+                  style={{
+                    borderWidth: borders.width,
+                    borderColor: colors.border,
+                    borderRadius: radii.none,
+                    elevation: 0,
+                  }}
+                >
+                  {SETTINGS_SECTIONS.map((section, index) => {
+                    const isLast = index === SETTINGS_SECTIONS.length - 1
+                    return (
+                      <Pressable
+                        key={section.id}
+                        onPress={() => openSection(section.id)}
+                        className={`flex-row items-center gap-3.5 px-4 py-4 active:bg-background-100 ${
+                          !isLast ? "border-b border-outline-100" : ""
+                        }`}
+                        accessibilityRole="button"
+                        hitSlop={12}
                       >
-                        <Feather name={section.icon} size={22} color={colors.primary} />
-                      </Box>
-                      <Box className="min-w-0 flex-1">
-                        <Text size="md" bold className="" style={{ color: colors.text }}>
-                          {section.label}
-                        </Text>
-                        {section.id === "goals" ? (
-                          <MacroGoalSubtitle settings={settings} colors={colors} />
-                        ) : (
-                          <Box className="mt-0.5 flex-col gap-y-0.5">
-                            {section.getSubtitleParts(settings, effectiveCountry).map((part) => (
-                              <Text key={part} size="xs" style={{ color: colors.textMuted }}>
-                                {part}
-                              </Text>
-                            ))}
-                          </Box>
-                        )}
-                      </Box>
-                      <Feather name="chevron-right" size={18} color={colors.textMuted} />
-                    </Pressable>
-                  )
-                })}
-              </Card>
+                        <Box
+                          className="h-11 w-11 shrink-0 items-center justify-center rounded-none border"
+                          style={{
+                            borderWidth: borders.width,
+                            borderColor: colors.border,
+                            borderRadius: radii.none,
+                            // Each hub row owns a solid plate so the list reads as
+                            // four legible keys, not four washed wells.
+                            backgroundColor:
+                              section.id === "goals"
+                                ? colors.breakfast
+                                : section.id === "device"
+                                  ? (colors.weight ?? colors.primary)
+                                  : section.id === "data"
+                                    ? colors.warning
+                                    : colors.dinner,
+                          }}
+                        >
+                          <Feather
+                            name={section.icon}
+                            size={22}
+                            color={section.id === "data" ? colors.onWarning : colors.onPrimary}
+                          />
+                        </Box>
+                        <Box className="min-w-0 flex-1">
+                          <Text size="md" bold className="" style={{ color: colors.text }}>
+                            {section.label}
+                          </Text>
+                          {section.id === "goals" ? (
+                            <MacroGoalSubtitle settings={settings} colors={colors} />
+                          ) : (
+                            <Box className="mt-0.5 flex-col gap-y-0.5">
+                              {section.getSubtitleParts(settings, effectiveCountry).map((part) => (
+                                <Text key={part} size="xs" style={{ color: colors.textMuted }}>
+                                  {part}
+                                </Text>
+                              ))}
+                            </Box>
+                          )}
+                        </Box>
+                        <Feather name="chevron-right" size={18} color={colors.textMuted} />
+                      </Pressable>
+                    )
+                  })}
+                </Card>
+              </Plate>
             </>
           ) : (
             /* ========================================================== */
@@ -1633,30 +1659,34 @@ export default function SettingsScreen() {
             <>
               <Box className="mb-3 flex-row items-center gap-3 pt-1">
                 {!isWide ? (
-                  <Pressable
-                    onPress={backToHub}
-                    hitSlop={8}
-                    accessibilityRole="button"
-                    accessibilityLabel="Back to all settings"
-                    className="h-11 w-11 shrink-0 items-center justify-center rounded-none border active:opacity-80"
-                    style={{
-                      borderWidth: borders.width,
-                      borderColor: colors.border,
-                      backgroundColor: colors.surface,
-                    }}
-                  >
-                    <Feather name="arrow-left" size={20} color={colors.text} />
-                  </Pressable>
+                  <Plate>
+                    <Pressable
+                      onPress={backToHub}
+                      hitSlop={8}
+                      accessibilityRole="button"
+                      accessibilityLabel="Back to all settings"
+                      className="h-11 w-11 shrink-0 items-center justify-center rounded-none border active:bg-background-100"
+                      style={{
+                        borderWidth: borders.width,
+                        borderColor: colors.border,
+                        backgroundColor: colors.surface,
+                      }}
+                    >
+                      <Feather name="arrow-left" size={20} color={colors.text} />
+                    </Pressable>
+                  </Plate>
                 ) : null}
                 <Text
                   size="2xl"
                   bold
+                  numberOfLines={1}
                   className="min-w-0 flex-1"
                   style={{
                     color: colors.textOnBackground,
                     fontFamily: fonts.mono,
+                    fontSize: 20,
                     textTransform: "uppercase",
-                    letterSpacing: 0.5,
+                    letterSpacing: 0.04,
                   }}
                 >
                   {currentSection?.label}
@@ -2141,7 +2171,7 @@ const DataSettings = memo(function DataSettings() {
             }}
             disabled={syncing}
             accessibilityState={{ disabled: syncing }}
-            className="flex-row items-center justify-center gap-2 rounded-none border px-4 py-3 active:opacity-80"
+            className="flex-row items-center justify-center gap-2 rounded-none border px-4 py-3 active:bg-background-100"
             style={{
               backgroundColor: `${colors.primary}18`,
               borderColor: colors.primary,
@@ -2209,7 +2239,7 @@ const DataSettings = memo(function DataSettings() {
             }}
             disabled={importing}
             accessibilityState={{ disabled: importing }}
-            className="flex-row items-center justify-center gap-2 rounded-none border px-4 py-3 active:opacity-80"
+            className="flex-row items-center justify-center gap-2 rounded-none border px-4 py-3 active:bg-background-100"
             style={{
               backgroundColor: `${colors.lunch}18`,
               borderColor: colors.lunch,

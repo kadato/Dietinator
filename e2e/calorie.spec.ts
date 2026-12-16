@@ -21,7 +21,7 @@ async function openFoodPreview(
   kcal: import("@playwright/test").Locator
 } | null> {
   await page.getByRole("button", { name: "Add food to Lunch" }).click()
-  const searchBox = page.getByPlaceholder("Search foods…")
+  const searchBox = page.getByPlaceholder("Search foods")
   await page.getByRole("button", { name: "Search foods" }).click()
   await expect(searchBox).toBeVisible()
   const firstRow = page.getByRole("button", { name: namePattern ?? /, \d+ kcal / }).first()

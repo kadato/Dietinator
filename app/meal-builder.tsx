@@ -715,7 +715,7 @@ export default function MealBuilderScreen() {
 
             {isEditing ? (
               <Pressable
-                className="mt-8 items-center rounded-none active:opacity-80"
+                className="mt-8 items-center rounded-none active:bg-background-100"
                 onPress={handleDelete}
                 hitSlop={12}
                 accessibilityRole="button"

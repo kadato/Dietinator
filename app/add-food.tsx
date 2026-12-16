@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { usePressedState } from "@/hooks/usePressedState"
 import { View, Text, StyleSheet, Pressable, ScrollView, Keyboard, TextInput } from "react-native"
 import { useKeyboardInset } from "@/hooks/useKeyboardVisible"
 import { LoadingSpinner } from "@/components/LoadingSpinner"
@@ -49,7 +50,8 @@ import { useSafeBack } from "@/hooks/useSafeBack"
 import { useApp } from "@/context/AppContext"
 import { useLayout } from "@/hooks/useLayout"
 import { useToast } from "@/context/ToastContext"
-import { spacing, fonts, type ColorPalette, borders, radii } from "@/theme"
+import { spacing, fonts, type ColorPalette, borders, radii, voltOf, onVoltOf } from "@/theme"
+import { Plate } from "@/components/Plate"
 import { MEAL_LABELS, MEAL_TYPES } from "@/utils/meals"
 
 /**
@@ -162,6 +164,8 @@ export default function AddFoodScreen() {
   const [isFavorite, setIsFavorite] = useState(false)
   const [amount, setAmount] = useState("")
   const [saving, setSaving] = useState(false)
+  const dockBackPress = usePressedState()
+  const dockSavePress = usePressedState()
   const [favoriteToggling, setFavoriteToggling] = useState(false)
   const [selectedMeal, setSelectedMeal] = useState<MealType>(mealType)
   const [entryDate, setEntryDate] = useState(date)
@@ -483,23 +487,39 @@ export default function AddFoodScreen() {
                     accessibilityState={{ disabled: favoriteToggling }}
                     style={{
                       opacity: favoriteToggling ? 0.5 : 1,
-                      backgroundColor: isFavorite ? `${colors.warning}18` : "transparent",
-                      borderWidth: isFavorite ? 1.5 : 0,
-                      borderColor: colors.warning,
-                      padding: 6,
+                      backgroundColor: isFavorite ? colors.warning : colors.surface,
+                      borderWidth: borders.width,
+                      borderColor: colors.border,
+                      width: 44,
+                      height: 44,
+                      alignItems: "center",
+                      justifyContent: "center",
                       borderRadius: radii.none,
+                      boxShadow: `3px 3px 0 ${colors.border}`,
                     }}
                   >
                     <MaterialCommunityIcons
                       name={isFavorite ? "star" : "star-outline"}
-                      size={26}
-                      color={isFavorite ? colors.warning : colors.textMuted}
+                      size={24}
+                      color={isFavorite ? colors.onWarning : colors.textMuted}
                     />
                   </Pressable>
                 ) : null}
               </View>
               <View style={styles.subtitleRow}>
-                <Text style={styles.subtitle}>{MEAL_LABELS[selectedMeal]}</Text>
+                <Text
+                  style={[
+                    styles.subtitle,
+                    {
+                      color: colors[selectedMeal],
+                      fontWeight: "800",
+                      textTransform: "uppercase",
+                      letterSpacing: 0.6,
+                    },
+                  ]}
+                >
+                  {MEAL_LABELS[selectedMeal]}
+                </Text>
                 <Text style={styles.subtitle}>{isEditing ? entryDate : date}</Text>
               </View>
             </View>
@@ -596,111 +616,109 @@ export default function AddFoodScreen() {
             isKeyboardVisible && styles.bottomDockKeyboard,
           ]}
         >
-          <View style={[styles.portionCard, isKeyboardVisible && styles.portionCardKeyboard]}>
-            <View style={styles.portionHeaderRow}>
-              <Text style={styles.portionTitle} numberOfLines={1}>
-                Portion and serving
-              </Text>
-              <View style={styles.headerBadgeGroup}>
-                {isKeyboardVisible ? (
-                  <Pressable
-                    onPress={() => Keyboard.dismiss()}
-                    hitSlop={12}
-                    style={styles.keyboardDismissBtn}
-                    accessibilityRole="button"
-                    accessibilityLabel="Dismiss keyboard"
-                  >
-                    <Feather name="chevron-down" size={14} color={colors.textMuted} />
-                  </Pressable>
-                ) : null}
-              </View>
-            </View>
-
-            {/* Serving Unit Chips */}
-            {servingOptions.length > 0 ? (
-              <View style={styles.servingBlock}>
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={styles.servingRow}
-                  keyboardShouldPersistTaps="handled"
-                >
-                  {servingOptions.map((option) => {
-                    const key = servingOptionKey(option)
-                    const selected = key === selectedServingKey
-                    return (
-                      <Pressable
-                        key={key}
-                        style={[styles.chip, selected && styles.chipSelected]}
-                        onPress={() => selectServing(option)}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Serving: ${formatServingOption(option, unit)}`}
-                        accessibilityState={{ selected }}
-                      >
-                        <Text style={[styles.chipText, selected && styles.chipTextSelected]}>
-                          {formatServingOption(option, unit)}
-                        </Text>
-                      </Pressable>
-                    )
-                  })}
-                </ScrollView>
-              </View>
-            ) : null}
-
-            {/* Amount Stepper Control */}
-            <View style={[styles.stepperContainer, isKeyboardVisible && { marginVertical: 0 }]}>
-              <View style={styles.stepperWrapper}>
-                <NumberStepper
-                  value={amount}
-                  onChangeText={(text) => {
-                    amountTouched.current = true
-                    setAmount(text)
-                  }}
-                  onSubmit={() => void handleSave()}
-                  step={stepperStep}
-                  decimals={unit === "g" || unit === "ml" ? 1 : 0}
-                  accessibilityLabel={`Amount in ${displayUnit(unit)}`}
-                  restoreOnEmpty
-                  unit={
-                    isCountableUnit(unit)
-                      ? formatUnitName(unit, Number(amount) || 1)
-                      : displayUnit(unit)
-                  }
-                  style={{ flex: 1 }}
-                />
+          <Plate>
+            <View style={[styles.portionCard, isKeyboardVisible && styles.portionCardKeyboard]}>
+              <View style={styles.portionHeaderRow}>
+                <Text style={styles.portionTitle} numberOfLines={1}>
+                  Portion and serving
+                </Text>
+                <View style={styles.headerBadgeGroup}>
+                  {isKeyboardVisible ? (
+                    <Pressable
+                      onPress={() => Keyboard.dismiss()}
+                      hitSlop={12}
+                      style={styles.keyboardDismissBtn}
+                      accessibilityRole="button"
+                      accessibilityLabel="Dismiss keyboard"
+                    >
+                      <Feather name="chevron-down" size={14} color={colors.textMuted} />
+                    </Pressable>
+                  ) : null}
+                </View>
               </View>
 
-              {portionSummary?.isPiece ? (
-                <View style={[styles.glanceableCallout, isKeyboardVisible && { marginTop: 4 }]}>
-                  <Text style={styles.glanceableCalloutMain} numberOfLines={1}>
-                    {portionSummary.countText}
-                  </Text>
+              {/* Serving Unit Chips */}
+              {servingOptions.length > 0 ? (
+                <View style={styles.servingBlock}>
+                  <View style={styles.servingRow}>
+                    {servingOptions.map((option) => {
+                      const key = servingOptionKey(option)
+                      const selected = key === selectedServingKey
+                      return (
+                        <Pressable
+                          key={key}
+                          style={[styles.chip, selected && styles.chipSelected]}
+                          onPress={() => selectServing(option)}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Serving: ${formatServingOption(option, unit)}`}
+                          accessibilityState={{ selected }}
+                        >
+                          <Text style={[styles.chipText, selected && styles.chipTextSelected]}>
+                            {formatServingOption(option, unit)}
+                          </Text>
+                        </Pressable>
+                      )
+                    })}
+                  </View>
                 </View>
               ) : null}
-            </View>
 
-            {/* Quick Multiplier Chips */}
-            {!isKeyboardVisible && (
-              <View style={styles.multiplierRow}>
-                {[0.5, 1, 1.5, 2, 3].map((mult) => (
-                  <Pressable
-                    key={mult}
-                    onPress={() => {
-                      const base = food.serving.amount || (unit === "g" || unit === "ml" ? 100 : 1)
-                      const val = Math.round(base * mult * 10) / 10
+              {/* Amount Stepper Control */}
+              <View style={[styles.stepperContainer, isKeyboardVisible && { marginVertical: 0 }]}>
+                <View style={styles.stepperWrapper}>
+                  <NumberStepper
+                    value={amount}
+                    onChangeText={(text) => {
                       amountTouched.current = true
-                      setAmount(String(val))
+                      setAmount(text)
                     }}
-                    style={styles.multiplierChip}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Scale to ${mult}× serving`}
-                  >
-                    <Text style={styles.multiplierText}>{mult}×</Text>
-                  </Pressable>
-                ))}
+                    onSubmit={() => void handleSave()}
+                    step={stepperStep}
+                    decimals={unit === "g" || unit === "ml" ? 1 : 0}
+                    accessibilityLabel={`Amount in ${displayUnit(unit)}`}
+                    restoreOnEmpty
+                    unit={
+                      isCountableUnit(unit)
+                        ? formatUnitName(unit, Number(amount) || 1)
+                        : displayUnit(unit)
+                    }
+                    style={{ flex: 1 }}
+                  />
+                </View>
+
+                {portionSummary?.isPiece ? (
+                  <View style={[styles.glanceableCallout, isKeyboardVisible && { marginTop: 4 }]}>
+                    <Text style={styles.glanceableCalloutMain} numberOfLines={1}>
+                      {portionSummary.countText}
+                    </Text>
+                  </View>
+                ) : null}
               </View>
-            )}
-          </View>
+
+              {/* Quick Multiplier Chips */}
+              {!isKeyboardVisible && (
+                <View style={styles.multiplierRow}>
+                  {[0.5, 1, 1.5, 2, 3].map((mult) => (
+                    <Pressable
+                      key={mult}
+                      onPress={() => {
+                        const base =
+                          food.serving.amount || (unit === "g" || unit === "ml" ? 100 : 1)
+                        const val = Math.round(base * mult * 10) / 10
+                        amountTouched.current = true
+                        setAmount(String(val))
+                      }}
+                      style={styles.multiplierChip}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Scale to ${mult}× serving`}
+                    >
+                      <Text style={styles.multiplierText}>{mult}×</Text>
+                    </Pressable>
+                  ))}
+                </View>
+              )}
+            </View>
+          </Plate>
 
           <View style={styles.dockActionRow}>
             <Pressable
@@ -708,8 +726,14 @@ export default function AddFoodScreen() {
                 Keyboard.dismiss()
                 safeBack()
               }}
+              onPressIn={dockBackPress.onPressIn}
+              onPressOut={dockBackPress.onPressOut}
               hitSlop={12}
-              style={[styles.dockBackBtn, isKeyboardVisible && { minHeight: 46, height: 46 }]}
+              style={[
+                styles.dockBackBtn,
+                isKeyboardVisible && { minHeight: 46, height: 46 },
+                dockBackPress.pressed && { transform: [{ translateX: 3 }, { translateY: 3 }] },
+              ]}
               accessibilityRole="button"
               accessibilityLabel="Go back"
             >
@@ -717,12 +741,15 @@ export default function AddFoodScreen() {
             </Pressable>
             <Pressable
               onPress={() => void handleSave()}
+              onPressIn={dockSavePress.onPressIn}
+              onPressOut={dockSavePress.onPressOut}
               disabled={saving}
               hitSlop={12}
               style={[
                 styles.dockSaveBtn,
                 saving && styles.dockSaveBtnDisabled,
                 isKeyboardVisible && { minHeight: 46, height: 46 },
+                dockSavePress.pressed && { transform: [{ translateX: 3 }, { translateY: 3 }] },
               ]}
               accessibilityRole="button"
               accessibilityLabel={
@@ -734,7 +761,7 @@ export default function AddFoodScreen() {
               }
               accessibilityState={{ disabled: saving }}
             >
-              <Feather name="check" size={20} color={colors.onPrimary} aria-hidden />
+              <Feather name="check" size={20} color={onVoltOf(colors)} aria-hidden />
               <Text style={styles.dockSaveText} numberOfLines={1}>
                 {saving
                   ? "Saving…"
@@ -762,7 +789,7 @@ const createStyles = (colors: ColorPalette) =>
     container: { flex: 1, backgroundColor: colors.background },
     scroll: { flex: 1 },
     content: { flexGrow: 1 },
-    page: { paddingHorizontal: spacing.md, paddingVertical: spacing.sm, gap: spacing.sm },
+    page: { paddingHorizontal: spacing.md, paddingVertical: spacing.sm, gap: spacing.md },
     center: {
       flex: 1,
       backgroundColor: colors.background,
@@ -786,8 +813,8 @@ const createStyles = (colors: ColorPalette) =>
     },
     titleBlock: { flex: 1 },
     title: {
-      fontSize: 20,
-      fontWeight: "700",
+      fontSize: 24,
+      fontWeight: "800",
       color: colors.text,
       letterSpacing: -0.2,
       fontFamily: fonts.mono,
@@ -871,10 +898,10 @@ const createStyles = (colors: ColorPalette) =>
       letterSpacing: 0.3,
     },
     nutritionSection: {
-      gap: spacing.xs,
+      gap: spacing.md,
     },
     noteSection: {
-      marginTop: spacing.xs,
+      marginTop: 0,
     },
     noteInput: {
       minHeight: 64,
@@ -912,35 +939,38 @@ const createStyles = (colors: ColorPalette) =>
     },
     dockBackBtn: {
       width: 52,
-      minHeight: 52,
+      minHeight: 56,
       borderRadius: radii.none,
       borderWidth: borders.width,
       borderColor: colors.border,
-      backgroundColor: colors.surfaceAlt,
+      backgroundColor: colors.surface,
       alignItems: "center",
       justifyContent: "center",
       flexShrink: 0,
+      boxShadow: `3px 3px 0 ${colors.border}`,
     },
     dockSaveBtn: {
       flex: 1,
-      minHeight: 52,
+      minHeight: 56,
       borderRadius: radii.none,
       borderWidth: borders.width,
-      borderColor: colors.primary,
-      backgroundColor: colors.primary,
+      borderColor: colors.border,
+      backgroundColor: voltOf(colors),
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "center",
       gap: spacing.sm,
       paddingHorizontal: spacing.md,
+      boxShadow: `3px 3px 0 ${colors.border}`,
     },
     dockSaveBtnDisabled: {
       opacity: 0.5,
+      boxShadow: "none",
     },
     dockSaveText: {
-      fontSize: 14,
+      fontSize: 15,
       fontWeight: "800",
-      color: colors.onPrimary,
+      color: onVoltOf(colors),
       fontFamily: fonts.mono,
       textTransform: "uppercase",
       letterSpacing: 0.5,
@@ -992,6 +1022,7 @@ const createStyles = (colors: ColorPalette) =>
     },
     servingRow: {
       flexDirection: "row",
+      flexWrap: "wrap",
       gap: 6,
       paddingBottom: 2,
     },

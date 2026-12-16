@@ -20,7 +20,7 @@ import { withAlpha } from "@/utils/color"
 import { confirmAction } from "@/utils/confirm"
 import { AI_PRESETS, presetPrompt, type AiPreset } from "@/services/ai/presets"
 import type { PendingConfirmation } from "@/services/ai/assistant"
-import { fonts, borders, radii } from "@/theme"
+import { fonts, borders, radii, layout } from "@/theme"
 import { Box } from "@ui/box"
 import { Text } from "@ui/text"
 
@@ -154,7 +154,7 @@ export default function AiScreen() {
               accessibilityRole="button"
               accessibilityLabel={`Preset: ${preset.title}`}
               accessibilityState={{ disabled: !configured || busy }}
-              className="rounded-none border p-3 active:opacity-80"
+              className="rounded-none border p-3 active:bg-background-100"
               style={{
                 borderWidth: borders.width,
                 borderColor: colors.border,
@@ -243,7 +243,7 @@ export default function AiScreen() {
         }}
         accessibilityRole="button"
         accessibilityLabel="Open AI settings"
-        className="rounded-none border px-3 py-1.5 active:opacity-80"
+        className="rounded-none border px-3 py-1.5 active:bg-background-100"
         style={{
           borderWidth: borders.width,
           borderColor: colors.warning,
@@ -297,7 +297,7 @@ export default function AiScreen() {
             onPress={() => void confirm(true)}
             accessibilityRole="button"
             accessibilityLabel="Approve assistant changes"
-            className="flex-1 items-center rounded-none border py-2.5 active:opacity-80"
+            className="flex-1 items-center rounded-none border py-2.5 active:bg-background-100"
             style={{
               borderWidth: borders.width,
               borderColor: colors.primary,
@@ -318,7 +318,7 @@ export default function AiScreen() {
             onPress={() => void confirm(false)}
             accessibilityRole="button"
             accessibilityLabel="Decline assistant changes"
-            className="flex-1 items-center rounded-none border py-2.5 active:opacity-80"
+            className="flex-1 items-center rounded-none border py-2.5 active:bg-background-100"
             style={{
               borderWidth: borders.width,
               borderColor: colors.border,
@@ -347,7 +347,7 @@ export default function AiScreen() {
         style={{
           flex: 1,
           width: "100%",
-          maxWidth: isLarge ? 1360 : isWide ? 1280 : undefined,
+          maxWidth: isWide ? layout.maxWidthXl : undefined,
           alignSelf: "center",
         }}
       >
@@ -472,7 +472,7 @@ export default function AiScreen() {
                       accessibilityRole="button"
                       accessibilityLabel={`Preset: ${preset.title}`}
                       accessibilityState={{ disabled: !configured || busy }}
-                      className="rounded-none border p-3 active:opacity-80"
+                      className="rounded-none border p-3 active:bg-background-100"
                       style={{
                         borderWidth: borders.width,
                         borderColor: colors.border,
