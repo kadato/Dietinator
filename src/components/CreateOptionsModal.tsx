@@ -4,7 +4,8 @@ import { useRouter } from "expo-router"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { useTheme } from "@/hooks/useTheme"
 import { useLayout } from "@/hooks/useLayout"
-import { withAlpha } from "@/utils/color"
+import { ModalHeader } from "@/components/ModalHeader"
+import { Plate } from "@/components/Plate"
 import { useEscapeToClose } from "@/hooks/useEscapeToClose"
 import { Fab } from "@/components/Fab"
 import { FabCluster } from "@/components/FabCluster"
@@ -102,123 +103,96 @@ export function CreateOptionsModal({ visible, mealType, date, onClose }: Props) 
           accessibilityRole="button"
           accessibilityLabel="Dismiss options"
         />
-        <Box
-          accessibilityViewIsModal={true}
-          className="w-full max-w-[420px] self-center rounded-none border p-5"
-          style={{
-            borderWidth: borders.width,
-            borderColor: colors.border,
-            borderRadius: radii.none,
-            backgroundColor: colors.surface,
-            boxShadow: "none",
-            elevation: 0,
-          }}
-        >
-          <View
+        <Plate style={{ width: "100%", maxWidth: 420 }}>
+          <Box
+            accessibilityViewIsModal={true}
+            className="w-full overflow-hidden rounded-none border"
             style={{
-              height: 5,
-              backgroundColor: colors[mealType],
-              marginTop: -20,
-              marginHorizontal: -20,
-              marginBottom: 16,
+              borderWidth: borders.width,
+              borderColor: colors.border,
+              borderRadius: radii.none,
+              backgroundColor: colors.surface,
+              elevation: 0,
             }}
-          />
-          <Box className="pb-3">
-            <Text
-              size="xl"
-              bold
-              className=""
-              style={{
-                color: colors.text,
-                fontFamily: fonts.mono,
-                textTransform: "uppercase",
-                letterSpacing: 0.4,
-              }}
-            >
-              Create
-            </Text>
-            <Text
-              size="xs"
-              className="mt-0.5"
-              style={{
-                color: colors.textMuted,
-                fontFamily: fonts.mono,
-                fontVariant: ["tabular-nums"],
-              }}
-            >
-              What would you like to log or create?
-            </Text>
-          </Box>
-
-          <Box className="gap-2.5 pt-1">
-            {OPTIONS.map((option) => {
-              const tint = optionColor(option.id, colors)
-              return (
-                <Pressable
-                  key={option.id}
-                  onPress={() => onSelect(option)}
-                  accessibilityRole="button"
-                  // No aria-label: the visible title + description is the
-                  // accessible name, which satisfies 2.5.3 label-in-name.
-                  style={[{ opacity: 1 }]}
-                >
-                  <Box
-                    className="flex-row items-center gap-3.5 rounded-none border p-3.5"
-                    style={{
-                      borderWidth: borders.width,
-                      borderColor: colors.border,
-                      borderRadius: radii.none,
-                      backgroundColor: colors.surface,
-                      boxShadow: "none",
-                      elevation: 0,
-                    }}
-                  >
-                    <Box
-                      className="h-11 w-11 items-center justify-center rounded-none border"
-                      style={{
-                        backgroundColor: withAlpha(tint, 0.14),
-                        borderWidth: borders.width,
-                        borderColor: colors.border,
-                        borderRadius: radii.none,
-                        boxShadow: "none",
-                        elevation: 0,
-                      }}
+          >
+            <ModalHeader
+              icon="plus"
+              accent={colors[mealType]}
+              title="Create"
+              subtitle="What would you like to log or create?"
+            />
+            <View style={{ padding: 16 }}>
+              <Box className="gap-2.5">
+                {OPTIONS.map((option) => {
+                  const tint = optionColor(option.id, colors)
+                  return (
+                    <Pressable
+                      key={option.id}
+                      onPress={() => onSelect(option)}
+                      accessibilityRole="button"
+                      // No aria-label: the visible title + description is the
+                      // accessible name, which satisfies 2.5.3 label-in-name.
+                      style={[{ opacity: 1 }]}
                     >
-                      <Feather name={option.icon} size={20} color={tint} />
-                    </Box>
-                    <Box className="flex-1">
-                      <Text
-                        size="md"
-                        bold
-                        className=""
+                      <Box
+                        className="flex-row items-center gap-3.5 rounded-none border p-3.5"
                         style={{
-                          color: colors.text,
-                          fontFamily: fonts.mono,
-                          textTransform: "uppercase",
-                          letterSpacing: 0.4,
+                          borderWidth: borders.width,
+                          borderColor: colors.border,
+                          borderRadius: radii.none,
+                          backgroundColor: colors.surface,
+                          boxShadow: "none",
+                          elevation: 0,
                         }}
                       >
-                        {option.title}
-                      </Text>
-                      <Text
-                        size="xs"
-                        className="mt-0.5 leading-4"
-                        style={{
-                          color: colors.textMuted,
-                          fontFamily: fonts.mono,
-                          fontVariant: ["tabular-nums"],
-                        }}
-                      >
-                        {option.description}
-                      </Text>
-                    </Box>
-                    <Feather name="chevron-right" size={16} color={colors.textMuted} />
-                  </Box>
-                </Pressable>
-              )
-            })}
+                        <Box
+                          className="h-11 w-11 items-center justify-center rounded-none border"
+                          style={{
+                            backgroundColor: tint,
+                            borderWidth: borders.width,
+                            borderColor: colors.border,
+                            borderRadius: radii.none,
+                            boxShadow: "none",
+                            elevation: 0,
+                          }}
+                        >
+                          <Feather name={option.icon} size={20} color={colors.onPrimary} />
+                        </Box>
+                        <Box className="flex-1">
+                          <Text
+                            size="md"
+                            bold
+                            className=""
+                            style={{
+                              color: colors.text,
+                              fontFamily: fonts.mono,
+                              textTransform: "uppercase",
+                              letterSpacing: 0.4,
+                            }}
+                          >
+                            {option.title}
+                          </Text>
+                          <Text
+                            size="xs"
+                            className="mt-0.5 leading-4"
+                            style={{
+                              color: colors.textMuted,
+                              fontFamily: fonts.mono,
+                              fontVariant: ["tabular-nums"],
+                            }}
+                          >
+                            {option.description}
+                          </Text>
+                        </Box>
+                        <Feather name="chevron-right" size={16} color={colors.textMuted} />
+                      </Box>
+                    </Pressable>
+                  )
+                })}
+              </Box>
+            </View>
           </Box>
-        </Box>
+        </Plate>
 
         <FabCluster
           bottomOffset={insets.bottom + 16}

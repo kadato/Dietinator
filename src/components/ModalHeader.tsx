@@ -1,9 +1,7 @@
-import { View } from "react-native"
+import { Text, View } from "react-native"
 import { Feather } from "@expo/vector-icons"
 import { useTheme } from "@/hooks/useTheme"
 import { fonts, borders } from "@/theme"
-import { Box } from "@ui/box"
-import { Text } from "@ui/text"
 
 type Props = {
   icon: keyof typeof Feather.glyphMap
@@ -14,25 +12,26 @@ type Props = {
 }
 
 /**
- * Shared dialog header. A 5px accent bar owns the top edge, then a tinted
- * band carries a solid accent icon well, an ink title, and muted subtitle.
- * Every modal takes it so dialogs read as one family.
+ * Shared dialog header. A 4px accent bar owns the top edge, then a tinted
+ * band closed by a 3px accent rule carries a solid accent icon well, an
+ * accent title, and a muted subtitle. Every modal takes it so dialogs
+ * read as one family. Horizontal padding matches modal content gutters.
  */
 export function ModalHeader({ icon, accent, title, subtitle }: Props) {
   const { colors } = useTheme()
   return (
     <View>
-      <View style={{ height: 5, backgroundColor: accent }} />
+      <View style={{ height: 4, backgroundColor: accent }} />
       <View
         style={{
           flexDirection: "row",
           alignItems: "center",
           gap: 12,
-          paddingHorizontal: 20,
-          paddingVertical: 12,
-          backgroundColor: `${accent}1A`,
-          borderBottomWidth: borders.width,
-          borderBottomColor: colors.border,
+          paddingHorizontal: 16,
+          paddingVertical: 14,
+          backgroundColor: `${accent}26`,
+          borderBottomWidth: 3,
+          borderBottomColor: accent,
         }}
       >
         <View
@@ -46,17 +45,17 @@ export function ModalHeader({ icon, accent, title, subtitle }: Props) {
             borderColor: colors.border,
           }}
         >
-          <Feather name={icon} size={20} color={colors.onPrimary} />
+          <Feather name={icon} size={22} color={colors.onPrimary} />
         </View>
-        <Box className="min-w-0 flex-1">
+        <View style={{ minWidth: 0, flex: 1 }}>
           <Text
-            bold
             numberOfLines={1}
             style={{
               fontFamily: fonts.mono,
+              fontWeight: "700",
               textTransform: "uppercase",
               letterSpacing: 0.04,
-              fontSize: 15,
+              fontSize: 17,
               color: accent,
             }}
           >
@@ -64,7 +63,7 @@ export function ModalHeader({ icon, accent, title, subtitle }: Props) {
           </Text>
           {subtitle ? (
             <Text
-              numberOfLines={1}
+              numberOfLines={2}
               style={{
                 fontFamily: fonts.mono,
                 fontSize: 13,
@@ -76,7 +75,7 @@ export function ModalHeader({ icon, accent, title, subtitle }: Props) {
               {subtitle}
             </Text>
           ) : null}
-        </Box>
+        </View>
       </View>
     </View>
   )

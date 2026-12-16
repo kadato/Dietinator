@@ -420,7 +420,7 @@ const createToastStyles = (colors: ColorPalette) =>
       borderRadius: radii.none,
       borderWidth: borders.width,
       overflow: "hidden",
-      boxShadow: "none",
+      boxShadow: `3px 3px 0 ${colors.border}`,
       elevation: 0,
     },
     row: {

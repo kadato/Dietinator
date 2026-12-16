@@ -16,7 +16,7 @@ export function OfflineBanner({ visible, message = "YAZIO offline - cached" }: P
   const { colors } = useTheme()
   const insets = useSafeAreaInsets()
 
-  if (!visible && isOnline) return null
+  if (!visible) return null
 
   const text = isOnline ? message : "Offline - sync later"
 

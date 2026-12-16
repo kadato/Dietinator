@@ -146,7 +146,7 @@ function AiChatModalContent() {
               accessibilityRole="button"
               accessibilityLabel={`Preset: ${preset.title}`}
               accessibilityState={{ disabled: !configured }}
-              className="rounded-none border p-3 active:opacity-80"
+              className="rounded-none border p-3 active:bg-background-100"
               style={{
                 borderWidth: borders.width,
                 borderColor: colors.border,
@@ -247,7 +247,7 @@ function AiChatModalContent() {
         }}
         accessibilityRole="button"
         accessibilityLabel="Open AI settings"
-        className="rounded-none border px-3 py-1.5 active:opacity-80"
+        className="rounded-none border px-3 py-1.5 active:bg-background-100"
         style={{
           borderWidth: borders.width,
           borderColor: colors.warning,
@@ -314,7 +314,7 @@ function AiChatModalContent() {
             onPress={() => void confirm(true)}
             accessibilityRole="button"
             accessibilityLabel="Approve assistant changes"
-            className="flex-1 items-center rounded-none border py-2.5 active:opacity-80"
+            className="flex-1 items-center rounded-none border py-2.5 active:bg-background-100"
             style={{
               borderWidth: borders.width,
               borderColor: colors.primary,
@@ -341,7 +341,7 @@ function AiChatModalContent() {
             onPress={() => void confirm(false)}
             accessibilityRole="button"
             accessibilityLabel="Decline assistant changes"
-            className="flex-1 items-center rounded-none border py-2.5 active:opacity-80"
+            className="flex-1 items-center rounded-none border py-2.5 active:bg-background-100"
             style={{
               borderWidth: borders.width,
               borderColor: colors.border,
@@ -521,7 +521,6 @@ function AiChatModalContent() {
                   borderRadius: radii.none,
                   borderWidth: borders.width,
                   borderColor: colors.border,
-                  boxShadow: "none",
                   elevation: 0,
                 },
               ]}

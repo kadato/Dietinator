@@ -164,7 +164,12 @@ export function LogWeightModal({ visible, initialDateKey, onClose, onSaved }: Pr
           },
         ]}
       >
-        <ModalHeader icon="activity" accent={accent} title="Log weight" />
+        <ModalHeader
+          icon="activity"
+          accent={accent}
+          title="Log weight"
+          subtitle={formatDisplayDate(dateKey)}
+        />
         <ScrollView
           style={{ flexGrow: 0, flexShrink: 1 }}
           contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 12, paddingBottom: 16 }}

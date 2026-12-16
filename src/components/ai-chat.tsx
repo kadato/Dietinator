@@ -221,7 +221,7 @@ function ChatMessageInner({ item, compact }: { item: AiChatMessage; compact: boo
                 }}
                 accessibilityRole="button"
                 accessibilityLabel="Open AI and Account settings"
-                className="mt-2.5 cursor-pointer flex-row items-center gap-1.5 self-start rounded-none border px-2.5 py-1.5 active:opacity-80"
+                className="mt-2.5 cursor-pointer flex-row items-center gap-1.5 self-start rounded-none border px-2.5 py-1.5 active:bg-background-100"
                 style={{
                   borderWidth: borders.width,
                   borderColor: colors.primary,
@@ -337,7 +337,7 @@ export function ChatMessageList({
           onPress={jumpToLatest}
           accessibilityRole="button"
           accessibilityLabel="Jump to latest messages"
-          className="cursor-pointer flex-row items-center gap-1.5 self-center rounded-none border px-3 py-2 active:opacity-80"
+          className="cursor-pointer flex-row items-center gap-1.5 self-center rounded-none border px-3 py-2 active:bg-background-100"
           style={{
             position: "absolute",
             bottom: 12,
@@ -446,7 +446,7 @@ export function ChatComposer({
             onPress={onStop}
             accessibilityRole="button"
             accessibilityLabel="Stop generating"
-            className="shrink-0 cursor-pointer items-center justify-center rounded-none border active:opacity-80"
+            className="shrink-0 cursor-pointer items-center justify-center rounded-none border active:bg-background-100"
             style={{
               width: 48,
               minHeight: 48,
@@ -465,7 +465,7 @@ export function ChatComposer({
             disabled={!canSend}
             accessibilityRole="button"
             accessibilityLabel="Send message"
-            className="shrink-0 cursor-pointer items-center justify-center rounded-none border active:opacity-80"
+            className="shrink-0 cursor-pointer items-center justify-center rounded-none border active:bg-background-100"
             style={{
               width: 48,
               minHeight: 48,

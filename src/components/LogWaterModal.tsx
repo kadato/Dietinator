@@ -164,7 +164,12 @@ export function LogWaterModal({ visible, initialDateKey, onClose, onSaved }: Pro
           },
         ]}
       >
-        <ModalHeader icon="droplet" accent={accent} title="Water" />
+        <ModalHeader
+          icon="droplet"
+          accent={accent}
+          title="Log water"
+          subtitle={formatDisplayDate(dateKey)}
+        />
         <ScrollView
           style={{ flexGrow: 0, flexShrink: 1 }}
           contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 24, paddingTop: 12 }}
@@ -257,7 +262,7 @@ export function LogWaterModal({ visible, initialDateKey, onClose, onSaved }: Pro
                 disabled={saving}
                 accessibilityRole="button"
                 accessibilityLabel={`Add ${formatWaterAmount(amount, settings.units)} of water`}
-                className="min-w-[76px] flex-1 items-center rounded-none border px-3 py-2.5 active:opacity-80"
+                className="min-w-[76px] flex-1 items-center rounded-none border px-3 py-2.5 active:bg-background-100"
                 style={{
                   borderWidth: borders.width,
                   borderColor: accent,

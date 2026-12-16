@@ -155,8 +155,8 @@ const createStyles = (colors: ColorPalette) =>
   StyleSheet.create({
     container: {
       paddingHorizontal: spacing.lg,
-      paddingVertical: spacing.md,
-      gap: 14,
+      paddingVertical: spacing.sm,
+      gap: 10,
       borderTopWidth: borders.width,
       borderTopColor: colors.border,
       marginTop: spacing.sm,
@@ -165,9 +165,9 @@ const createStyles = (colors: ColorPalette) =>
       elevation: 0,
     },
     row: {
-      gap: 8,
+      gap: 6,
       borderRadius: radii.none,
-      minHeight: 52,
+      minHeight: 48,
       justifyContent: "center",
     },
     rowHeader: {
@@ -247,7 +247,7 @@ const createStyles = (colors: ColorPalette) =>
       letterSpacing: 0.4,
     },
     barBg: {
-      height: 14,
+      height: 12,
       backgroundColor: colors.surfaceAlt,
       borderRadius: radii.none,
       overflow: "hidden",

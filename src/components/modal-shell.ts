@@ -55,6 +55,7 @@ export function createModalShellStyles(colors: ColorPalette) {
       borderWidth: borders.width,
       borderColor: colors.border,
       overflow: "hidden",
+      boxShadow: `3px 3px 0 ${colors.border}`,
     },
   })
 }

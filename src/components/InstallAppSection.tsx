@@ -102,7 +102,7 @@ export function InstallAppSection() {
           accessibilityState={{ disabled: busy }}
           accessibilityRole="button"
           accessibilityLabel="Install Dietinator"
-          className="flex-row items-center gap-3.5 px-4 py-3.5 active:opacity-80"
+          className="flex-row items-center gap-3.5 px-4 py-3.5 active:bg-background-100"
           style={{ opacity: busy ? 0.6 : 1 }}
         >
           <Box

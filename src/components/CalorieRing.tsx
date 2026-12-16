@@ -7,8 +7,7 @@ import { useThemedStyles } from "@/hooks/useThemedStyles"
 import { formatThousands } from "@/utils/format"
 import { getSwipeDirection } from "@/utils/swipe"
 import { computeMacroRatios } from "@/utils/nutrients"
-import { chipTint } from "@/theme.helpers"
-import { spacing, fonts, type ColorPalette, radii } from "@/theme"
+import { spacing, fonts, borders, type ColorPalette, radii } from "@/theme"
 
 type Props = {
   consumed: number
@@ -32,6 +31,52 @@ export function createSwipeGesture(onSwipeLeft?: () => void, onSwipeRight?: () =
       if (direction === "left") onSwipeLeft?.()
       else if (direction === "right") onSwipeRight?.()
     })
+}
+
+/** Track gap, in perimeter px, cut between macro segments. */
+export const RING_SEGMENT_GAP = 3
+
+export type RingSegment = { len: number; color: string; offset: number }
+
+/**
+ * Perimeter segments for the square gauge. `len` is the rendered length:
+ * every segment except the last visible one gives up `gap` px to the track,
+ * so the macro split reads as separate blocks of ink. `offset` stays on raw
+ * cumulative positions, gaps included. Segments too small to show past
+ * their gap drop out. With no macros the whole fill is one ungapped
+ * protein-colored block. Callers pass gap = stroke width + the visible gap
+ * they want, because the square line cap extends each dash end by half the
+ * stroke width and would otherwise close a small gap entirely.
+ */
+export function ringSegments(
+  fillTotal: number,
+  proteinPct: number,
+  carbsPct: number,
+  hasMacros: boolean,
+  colors: { protein: string; carbs: string; fat: string },
+  gap: number,
+): RingSegment[] {
+  if (!(fillTotal > 0.5)) return []
+
+  const proteinLen = fillTotal * (proteinPct / 100)
+  const carbsLen = fillTotal * (carbsPct / 100)
+  const raw = hasMacros
+    ? [
+        { len: proteinLen, color: colors.protein },
+        { len: carbsLen, color: colors.carbs },
+        { len: fillTotal - proteinLen - carbsLen, color: colors.fat },
+      ]
+    : [{ len: fillTotal, color: colors.protein }]
+
+  const visible = raw.filter((s) => s.len > 0.5)
+  const segments: RingSegment[] = []
+  let offset = 0
+  visible.forEach((seg, index) => {
+    const len = seg.len - (index < visible.length - 1 ? gap : 0)
+    if (len > 0.5) segments.push({ len, color: seg.color, offset })
+    offset += seg.len
+  })
+  return segments
 }
 
 export const CalorieRing = memo(function CalorieRing({
@@ -74,37 +119,57 @@ export const CalorieRing = memo(function CalorieRing({
 
   const { macroKcal: macroSumKcal, proteinPct, carbsPct } = computeMacroRatios(protein, carbs, fat)
 
-  // Macro segments along the perimeter. When no macros are logged the whole
-  // fill is breakfast blue so the user still sees progress.
-  const segments =
-    macroSumKcal > 0
-      ? [
-          { len: fillTotal * (proteinPct / 100), color: colors.breakfast },
-          { len: fillTotal * (carbsPct / 100), color: colors.lunch },
-          {
-            len: fillTotal - fillTotal * (proteinPct / 100) - fillTotal * (carbsPct / 100),
-            color: colors.dinner,
-          },
-        ].filter((s) => s.len > 0.5)
-      : fillTotal > 0.5
-        ? [{ len: fillTotal, color: colors.breakfast }]
-        : []
+  // Macro segments along the perimeter, with track gaps between them. When
+  // no macros are logged the whole fill is breakfast blue.
+  const svgSegments = ringSegments(
+    fillTotal,
+    proteinPct,
+    carbsPct,
+    macroSumKcal > 0,
+    {
+      protein: colors.breakfast,
+      carbs: colors.lunch,
+      fat: colors.dinner,
+    },
+    strokeWidth + RING_SEGMENT_GAP,
+  )
 
-  let offset = 0
-  const svgSegments = segments.map((seg) => {
-    const o = offset
-    offset += seg.len
-    return { ...seg, offset: o }
-  })
+  const pct = goal > 0 ? Math.round(progress * 100) : 0
+  const frameColor = over > 0 ? colors.danger : colors.border
+  const notchSize = Math.max(8, Math.round(9 * scale))
 
   const innerSize = Math.max(size - 2 * strokeWidth - 6, 0)
+  // Fitting text by length, not adjustsFontSizeToFit: web truncates to an
+  // ellipsis before shrinking. Departure Mono advances about 0.79em per
+  // glyph here, so size every center line to the inner square it lives in.
+  // Short counts get a taller cap plus a KCAL unit beside the number: a
+  // lone slashed zero at display size reads as a battery icon, with the
+  // unit it reads as the number it is. The height cap reserves room for
+  // the goal line (and the adjust line when over) under the number, and
+  // the width fit pays for the unit glyphs when present. The card header
+  // already carries consumed/goal, so the center keeps only the count and
+  // what is left; nothing repeats.
+  const consumedLabel = formatThousands(Math.round(consumed))
+  const showUnit = consumedLabel.length <= 2
+  const unitFontSize = Math.min(Math.max(Math.round(11 * scale), 11), 15)
+  const unitWidth = showUnit ? 4 * unitFontSize * 0.79 + 6 : 0
+  const lenCap =
+    consumedLabel.length <= 1 ? 60 * scale : consumedLabel.length === 2 ? 52 * scale : 36 * scale
+  const heightCap = Math.max(innerSize - (28 + 22 * scale), 20)
+  const consumedFontSize = Math.min(
+    lenCap,
+    72,
+    heightCap,
+    Math.max(20, (innerSize - 16 - unitWidth) / Math.max(consumedLabel.length, 1) / 0.79),
+  )
+  const subFontSize = Math.max(Math.round(11 * scale), 11)
 
   return (
     <View style={styles.container}>
       <GestureDetector gesture={swipePan}>
         <View
           style={[styles.ringWrap, { width: size, height: size, minWidth: 44, minHeight: 44 }]}
-          accessibilityLabel={`Daily calories. ${Math.round(consumed)} eaten of ${Math.round(goal)} goal. Swipe left for next day, right for previous day.`}
+          accessibilityLabel={`Daily calories. ${Math.round(consumed)} eaten of ${Math.round(goal)} goal${goal > 0 && over === 0 ? `, ${pct} percent` : ""}. Swipe left for next day, right for previous day.`}
           accessibilityHint="Swipes left or right to change the selected day"
         >
           <Svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} style={styles.gaugeSvg}>
@@ -114,7 +179,7 @@ export const CalorieRing = memo(function CalorieRing({
               width={rectW}
               height={rectH}
               fill="none"
-              stroke={chipTint(colors.primary, 0.18)}
+              stroke={colors.surfaceAlt}
               strokeWidth={T}
             />
             {svgSegments.map((seg, index) => (
@@ -134,19 +199,43 @@ export const CalorieRing = memo(function CalorieRing({
                 strokeMiterlimit={4}
               />
             ))}
+            <Rect
+              x={1}
+              y={1}
+              width={S - 2}
+              height={S - 2}
+              fill="none"
+              stroke={frameColor}
+              strokeWidth={borders.width}
+            />
+            <Rect x={0} y={0} width={notchSize} height={notchSize} fill={frameColor} />
           </Svg>
 
           <View style={[styles.ringCenter, { width: innerSize, height: innerSize }]}>
-            <Text
-              numberOfLines={1}
-              adjustsFontSizeToFit
-              minimumFontScale={0.7}
-              style={[styles.consumedValue, { fontSize: Math.min(36 * scale, 44) }]}
-              accessibilityRole="header"
-              accessibilityLabel={`${formatThousands(Math.round(consumed))} kilocalories eaten`}
-            >
-              {formatThousands(Math.round(consumed))}
-            </Text>
+            {showUnit ? (
+              <View style={styles.countRow}>
+                <Text
+                  numberOfLines={1}
+                  style={[styles.consumedValue, { fontSize: consumedFontSize }]}
+                  accessibilityRole="header"
+                  accessibilityLabel={`${formatThousands(Math.round(consumed))} kilocalories eaten`}
+                >
+                  {consumedLabel}
+                </Text>
+                <Text style={[styles.unitLabel, { fontSize: unitFontSize }]}>KCAL</Text>
+              </View>
+            ) : (
+              <Text
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.7}
+                style={[styles.consumedValue, { fontSize: consumedFontSize }]}
+                accessibilityRole="header"
+                accessibilityLabel={`${formatThousands(Math.round(consumed))} kilocalories eaten`}
+              >
+                {consumedLabel}
+              </Text>
+            )}
             <Text
               numberOfLines={1}
               adjustsFontSizeToFit
@@ -164,16 +253,7 @@ export const CalorieRing = memo(function CalorieRing({
                   : "no goal set"}
             </Text>
             {over > 0 ? (
-              <Text
-                numberOfLines={1}
-                style={{
-                  fontSize: Math.max(Math.round(11 * scale), 11),
-                  fontFamily: fonts.mono,
-                  color: colors.textMuted,
-                  letterSpacing: 0.3,
-                  marginTop: 2,
-                }}
-              >
+              <Text numberOfLines={1} style={[styles.subLine, { fontSize: subFontSize }]}>
                 Adjust tomorrow
               </Text>
             ) : null}
@@ -187,8 +267,9 @@ export const CalorieRing = memo(function CalorieRing({
 const createStyles = (colors: ColorPalette) =>
   StyleSheet.create({
     container: {
-      padding: spacing.lg,
-      paddingBottom: spacing.md,
+      paddingHorizontal: spacing.lg,
+      paddingTop: spacing.md,
+      paddingBottom: spacing.sm,
       alignItems: "center",
       borderRadius: radii.none,
       borderWidth: 0,
@@ -211,6 +292,27 @@ const createStyles = (colors: ColorPalette) =>
       alignItems: "center",
       justifyContent: "center",
       paddingHorizontal: 8,
+    },
+    subLine: {
+      fontSize: 11,
+      color: colors.textMuted,
+      fontFamily: fonts.mono,
+      fontVariant: ["tabular-nums"],
+      letterSpacing: 0.3,
+      marginTop: 2,
+      textAlign: "center",
+    },
+    countRow: {
+      flexDirection: "row",
+      alignItems: "baseline",
+      justifyContent: "center",
+      gap: 6,
+    },
+    unitLabel: {
+      fontWeight: "700",
+      color: colors.textMuted,
+      fontFamily: fonts.mono,
+      letterSpacing: 0.8,
     },
     consumedValue: {
       fontSize: 36,

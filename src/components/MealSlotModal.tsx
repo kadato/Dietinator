@@ -5,6 +5,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { DatePickerModal } from "@/components/DatePickerModal"
 import { Fab } from "@/components/Fab"
 import { FabCluster } from "@/components/FabCluster"
+import { ModalHeader } from "@/components/ModalHeader"
+import { Plate } from "@/components/Plate"
 import { useTheme } from "@/hooks/useTheme"
 import { useLayout } from "@/hooks/useLayout"
 import { formatDisplayDate, shiftDateKey, toDateKey } from "@/utils/date"
@@ -81,178 +83,170 @@ export function MealSlotModal({ visible, title, initialDateKey, onSelect, onClos
           accessibilityRole="button"
           accessibilityLabel="Dismiss meal slot picker"
         />
-        <Box
-          accessibilityViewIsModal={true}
-          className="w-full max-w-[420px] self-center rounded-none p-4"
-          style={{
-            borderWidth: borders.width,
-            borderColor: colors.border,
-            borderRadius: radii.none,
-            backgroundColor: colors.surface,
-          }}
-        >
-          <View
+        <Plate style={{ width: "100%", maxWidth: 420 }}>
+          <Box
+            accessibilityViewIsModal={true}
+            className="w-full overflow-hidden rounded-none"
             style={{
-              height: 5,
-              backgroundColor: colors.primary,
-              marginTop: -16,
-              marginHorizontal: -16,
-              marginBottom: 12,
+              borderWidth: borders.width,
+              borderColor: colors.border,
+              borderRadius: radii.none,
+              backgroundColor: colors.surface,
             }}
-          />
-          <Text
-            size="lg"
-            bold
-            className="mb-3 px-1 uppercase tracking-widest"
-            style={{ fontFamily: fonts.mono, letterSpacing: 0.04, color: colors.text }}
           >
-            {title}
-          </Text>
-
-          <Box className="mb-3 flex-row items-center justify-between gap-2 px-1">
-            <Pressable
-              onPress={() => setDateKey((current) => shiftDateKey(current, -1))}
-              onPressIn={prevPress.onPressIn}
-              onPressOut={prevPress.onPressOut}
-              hitSlop={8}
-              accessibilityRole="button"
-              accessibilityLabel="Previous day"
-            >
-              <Box
-                className="items-center justify-center"
-                style={{
-                  width: 44,
-                  height: 44,
-                  borderWidth: borders.width,
-                  borderColor: colors.border,
-                  borderStyle: "solid",
-                  borderRadius: radii.none,
-                  backgroundColor: prevPress.pressed ? `${colors.primary}20` : colors.surfaceAlt,
-                }}
-              >
-                <Feather name="chevron-left" size={20} color={colors.text} />
-              </Box>
-            </Pressable>
-
-            <Pressable
-              onPress={() => setPickerOpen(true)}
-              onPressIn={calPress.onPressIn}
-              onPressOut={calPress.onPressOut}
-              className="min-w-0 flex-1"
-              accessibilityRole="button"
-              accessibilityLabel="Choose date"
-            >
-              <Box
-                className="w-full flex-row items-center justify-center"
-                style={{
-                  height: 44,
-                  paddingHorizontal: 12,
-                  gap: 6,
-                  borderWidth: borders.width,
-                  borderColor: colors.border,
-                  borderStyle: "solid",
-                  borderRadius: radii.none,
-                  backgroundColor: calPress.pressed ? `${colors.primary}20` : colors.surfaceAlt,
-                }}
-              >
-                <Feather name="calendar" size={15} color={colors.primary} />
-                <Text
-                  size="sm"
-                  bold
-                  numberOfLines={1}
-                  style={{
-                    fontFamily: fonts.mono,
-                    textTransform: "uppercase",
-                    letterSpacing: 0.04,
-                    color: colors.text,
-                  }}
-                >
-                  {formatDisplayDate(dateKey)}
-                </Text>
-              </Box>
-            </Pressable>
-
-            <Pressable
-              onPress={() => setDateKey((current) => shiftDateKey(current, 1))}
-              onPressIn={nextPress.onPressIn}
-              onPressOut={nextPress.onPressOut}
-              hitSlop={8}
-              accessibilityRole="button"
-              accessibilityLabel="Next day"
-            >
-              <Box
-                className="items-center justify-center"
-                style={{
-                  width: 44,
-                  height: 44,
-                  borderWidth: borders.width,
-                  borderColor: colors.border,
-                  borderStyle: "solid",
-                  borderRadius: radii.none,
-                  backgroundColor: nextPress.pressed ? `${colors.primary}20` : colors.surfaceAlt,
-                }}
-              >
-                <Feather name="chevron-right" size={20} color={colors.text} />
-              </Box>
-            </Pressable>
-          </Box>
-
-          <Box className="gap-2">
-            {MEAL_TYPES.map((slot) => {
-              const press = pressedSlots[slot]
-              return (
+            <ModalHeader
+              icon="clock"
+              accent={colors.primary}
+              title={title}
+              subtitle={formatDisplayDate(dateKey)}
+            />
+            <View style={{ padding: 16 }}>
+              <Box className="mb-3 flex-row items-center justify-between gap-2 px-1">
                 <Pressable
-                  key={slot}
-                  onPress={() => onSelect(slot, dateKey)}
-                  onPressIn={press.onPressIn}
-                  onPressOut={press.onPressOut}
-                  className="flex-row items-center gap-3.5 rounded-none border px-3 py-3"
-                  style={{
-                    borderWidth: borders.width,
-                    borderColor: colors.border,
-                    borderRadius: radii.none,
-                    backgroundColor: press.pressed ? colors.surfaceAlt : colors.surface,
-                  }}
+                  onPress={() => setDateKey((current) => shiftDateKey(current, -1))}
+                  onPressIn={prevPress.onPressIn}
+                  onPressOut={prevPress.onPressOut}
+                  hitSlop={8}
                   accessibilityRole="button"
-                  accessibilityLabel={`Log into ${MEAL_LABELS[slot]}`}
+                  accessibilityLabel="Previous day"
                 >
                   <Box
-                    className="h-10 w-10 items-center justify-center rounded-none border"
+                    className="items-center justify-center"
                     style={{
-                      backgroundColor: colors[slot],
-                      borderColor: colors.border,
+                      width: 44,
+                      height: 52,
                       borderWidth: borders.width,
+                      borderColor: colors.border,
+                      borderStyle: "solid",
                       borderRadius: radii.none,
+                      backgroundColor: prevPress.pressed ? `${colors.primary}20` : colors.surface,
                     }}
                   >
-                    <MaterialCommunityIcons
-                      name={
-                        slot === "breakfast"
-                          ? "coffee"
-                          : slot === "lunch"
-                            ? "silverware-fork-knife"
-                            : slot === "dinner"
-                              ? "weather-night"
-                              : "cookie"
-                      }
-                      size={20}
-                      color={colors.onPrimary}
-                    />
+                    <Feather name="chevron-left" size={20} color={colors.text} />
                   </Box>
-                  <Text
-                    size="md"
-                    bold
-                    className="flex-1 uppercase tracking-widest"
-                    style={{ fontFamily: fonts.mono, letterSpacing: 0.04, color: colors.text }}
-                  >
-                    {MEAL_LABELS[slot]}
-                  </Text>
-                  <Feather name="chevron-right" size={18} color={colors.textMuted} />
                 </Pressable>
-              )
-            })}
+
+                <Pressable
+                  onPress={() => setPickerOpen(true)}
+                  onPressIn={calPress.onPressIn}
+                  onPressOut={calPress.onPressOut}
+                  className="min-w-0 flex-1"
+                  accessibilityRole="button"
+                  accessibilityLabel="Choose date"
+                >
+                  <Box
+                    className="w-full flex-row items-center justify-center"
+                    style={{
+                      height: 52,
+                      paddingHorizontal: 12,
+                      gap: 6,
+                      borderWidth: borders.width,
+                      borderColor: colors.border,
+                      borderStyle: "solid",
+                      borderRadius: radii.none,
+                      backgroundColor: calPress.pressed ? `${colors.primary}20` : colors.surface,
+                    }}
+                  >
+                    <Feather name="calendar" size={15} color={colors.primary} />
+                    <Text
+                      size="sm"
+                      bold
+                      numberOfLines={1}
+                      style={{
+                        fontFamily: fonts.mono,
+                        textTransform: "uppercase",
+                        letterSpacing: 0.04,
+                        color: colors.text,
+                      }}
+                    >
+                      {formatDisplayDate(dateKey)}
+                    </Text>
+                  </Box>
+                </Pressable>
+
+                <Pressable
+                  onPress={() => setDateKey((current) => shiftDateKey(current, 1))}
+                  onPressIn={nextPress.onPressIn}
+                  onPressOut={nextPress.onPressOut}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel="Next day"
+                >
+                  <Box
+                    className="items-center justify-center"
+                    style={{
+                      width: 44,
+                      height: 52,
+                      borderWidth: borders.width,
+                      borderColor: colors.border,
+                      borderStyle: "solid",
+                      borderRadius: radii.none,
+                      backgroundColor: nextPress.pressed ? `${colors.primary}20` : colors.surface,
+                    }}
+                  >
+                    <Feather name="chevron-right" size={20} color={colors.text} />
+                  </Box>
+                </Pressable>
+              </Box>
+
+              <Box className="gap-2">
+                {MEAL_TYPES.map((slot) => {
+                  const press = pressedSlots[slot]
+                  return (
+                    <Pressable
+                      key={slot}
+                      onPress={() => onSelect(slot, dateKey)}
+                      onPressIn={press.onPressIn}
+                      onPressOut={press.onPressOut}
+                      className="flex-row items-center gap-3.5 rounded-none border px-3 py-3"
+                      style={{
+                        borderWidth: borders.width,
+                        borderColor: colors.border,
+                        borderRadius: radii.none,
+                        backgroundColor: press.pressed ? colors.surfaceAlt : colors.surface,
+                      }}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Log into ${MEAL_LABELS[slot]}`}
+                    >
+                      <Box
+                        className="h-10 w-10 items-center justify-center rounded-none border"
+                        style={{
+                          backgroundColor: colors[slot],
+                          borderColor: colors.border,
+                          borderWidth: borders.width,
+                          borderRadius: radii.none,
+                        }}
+                      >
+                        <MaterialCommunityIcons
+                          name={
+                            slot === "breakfast"
+                              ? "coffee"
+                              : slot === "lunch"
+                                ? "silverware-fork-knife"
+                                : slot === "dinner"
+                                  ? "weather-night"
+                                  : "cookie"
+                          }
+                          size={20}
+                          color={colors.onPrimary}
+                        />
+                      </Box>
+                      <Text
+                        size="md"
+                        bold
+                        className="flex-1 uppercase tracking-widest"
+                        style={{ fontFamily: fonts.mono, letterSpacing: 0.04, color: colors.text }}
+                      >
+                        {MEAL_LABELS[slot]}
+                      </Text>
+                      <Feather name="chevron-right" size={18} color={colors.textMuted} />
+                    </Pressable>
+                  )
+                })}
+              </Box>
+            </View>
           </Box>
-        </Box>
+        </Plate>
 
         <FabCluster
           bottomOffset={safeBottom + 16}

@@ -196,7 +196,7 @@ const SortableItem = memo(function SortableItem({
         </GestureDetector>
 
         <Pressable
-          className="min-w-0 flex-1 flex-row items-center pr-1 active:opacity-80"
+          className="min-w-0 flex-1 flex-row items-center pr-1 active:bg-background-100"
           onPress={() => onOpenFood(item)}
           accessibilityRole="button"
         >

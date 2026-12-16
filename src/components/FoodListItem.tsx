@@ -9,8 +9,9 @@ import { getFoodIcon } from "@/utils/food-icon"
 import { useTheme } from "@/hooks/useTheme"
 import { useLayout } from "@/hooks/useLayout"
 import { MacroPills } from "@/components/MacroPills"
+import { Plate } from "@/components/Plate"
 import { fonts, borders, radii } from "@/theme"
-import { chipTint, cardStyle } from "@/theme/helpers"
+import { cardStyle } from "@/theme/helpers"
 import { Box } from "@ui/box"
 import { Text } from "@ui/text"
 
@@ -110,247 +111,251 @@ export const FoodListItem = memo(function FoodListItem({
     : `${food.name} ${prefix}${portion}, ${Math.round(nutrients.kcal)} kcal ${macroText}`
 
   return (
-    <Box
-      className="mx-3 mb-2 flex-row items-center rounded-none px-3 py-2.5"
-      style={{
-        ...cardStyle(colors),
-        borderLeftWidth: 3,
-        borderLeftColor: accent,
-      }}
-    >
-      <Pressable
-        className="min-w-0 flex-1 flex-row items-center active:opacity-80"
-        onPress={() => onPress(food)}
-        accessibilityRole="button"
-        accessibilityLabel={`${rowText}, ${kcalText}`}
+    <Plate style={{ marginHorizontal: 12, marginBottom: 12 }}>
+      <Box
+        className="flex-row items-center rounded-none px-3 py-2.5"
+        style={{
+          ...cardStyle(colors),
+          borderLeftWidth: 3,
+          borderLeftColor: accent,
+        }}
       >
-        <Box
-          className="mr-3 h-10 w-10 shrink-0 items-center justify-center rounded-none"
-          style={{
-            borderWidth: borders.width,
-            borderColor: colors.border,
-            borderRadius: radii.none,
-            backgroundColor: chipTint(accent),
-            boxShadow: "none",
-            elevation: 0,
-          }}
+        <Pressable
+          className="min-w-0 flex-1 flex-row items-center active:bg-background-100"
+          onPress={() => onPress(food)}
+          accessibilityRole="button"
+          accessibilityLabel={`${rowText}, ${kcalText}`}
         >
-          <MaterialCommunityIcons
-            name={getFoodIcon(food.name, food.nutrients)}
-            size={24}
-            color={accent}
-          />
-        </Box>
-        <Box className="min-w-0 flex-1 gap-1">
-          <Text
-            size="md"
-            bold
-            className="text-[15.5px] leading-5"
+          <Box
+            className="mr-3 h-10 w-10 shrink-0 items-center justify-center rounded-none"
             style={{
-              color: colors.text,
-              fontFamily: fonts.mono,
-              fontWeight: "600",
-              letterSpacing: 0,
-              flexWrap: "wrap",
+              borderWidth: borders.width,
+              borderColor: colors.border,
+              borderRadius: radii.none,
+              backgroundColor: accent,
+              boxShadow: "none",
+              elevation: 0,
             }}
           >
-            {food.name}{" "}
-          </Text>
-          {subtitle ? (
+            <MaterialCommunityIcons
+              name={getFoodIcon(food.name, food.nutrients)}
+              size={24}
+              color={colors.onPrimary}
+            />
+          </Box>
+          <Box className="min-w-0 flex-1 gap-1">
             <Text
-              size="xs"
-              className="text-[12.5px] leading-4"
+              size="md"
+              bold
+              className="text-[15.5px] leading-5"
               style={{
-                color: colors.textMuted,
+                color: colors.text,
                 fontFamily: fonts.mono,
-                textTransform: "uppercase",
-                letterSpacing: 0.4,
-                fontVariant: ["tabular-nums"],
+                fontWeight: "600",
+                letterSpacing: 0,
+                flexWrap: "wrap",
               }}
             >
-              {subtitle}
+              {food.name}{" "}
             </Text>
-          ) : (
-            <View className="flex-row flex-wrap items-center gap-x-1 gap-y-0.5">
+            {subtitle ? (
               <Text
                 size="xs"
                 className="text-[12.5px] leading-4"
                 style={{
                   color: colors.textMuted,
                   fontFamily: fonts.mono,
-                  fontVariant: ["tabular-nums"],
                   textTransform: "uppercase",
                   letterSpacing: 0.4,
+                  fontVariant: ["tabular-nums"],
                 }}
               >
-                {prefix}
-                {portion},
+                {subtitle}
               </Text>
-              {/* Keep the calorie figure on one line. One `Text` element used
+            ) : (
+              <View className="flex-row flex-wrap items-center gap-x-1 gap-y-0.5">
+                <Text
+                  size="xs"
+                  className="text-[12.5px] leading-4"
+                  style={{
+                    color: colors.textMuted,
+                    fontFamily: fonts.mono,
+                    fontVariant: ["tabular-nums"],
+                    textTransform: "uppercase",
+                    letterSpacing: 0.4,
+                  }}
+                >
+                  {prefix}
+                  {portion},
+                </Text>
+                {/* Keep the calorie figure on one line. One `Text` element used
                   to wrap between "89" and "kcal" on narrow phones. */}
-              <Text
-                size="xs"
-                numberOfLines={1}
-                className="text-[12.5px] leading-4"
-                style={{
-                  color: colors.textMuted,
-                  fontFamily: fonts.mono,
-                  fontVariant: ["tabular-nums"],
-                  textTransform: "uppercase",
-                  letterSpacing: 0.4,
-                }}
-              >
-                {Math.round(nutrients.kcal)} kcal
-              </Text>
-              <MacroPills
-                protein={nutrients.protein}
-                carbs={nutrients.carbs}
-                fat={nutrients.fat}
-                size="xs"
+                <Text
+                  size="xs"
+                  numberOfLines={1}
+                  className="text-[12.5px] leading-4"
+                  style={{
+                    color: colors.textMuted,
+                    fontFamily: fonts.mono,
+                    fontVariant: ["tabular-nums"],
+                    textTransform: "uppercase",
+                    letterSpacing: 0.4,
+                  }}
+                >
+                  {Math.round(nutrients.kcal)} kcal
+                </Text>
+                <MacroPills
+                  protein={nutrients.protein}
+                  carbs={nutrients.carbs}
+                  fat={nutrients.fat}
+                  size="xs"
+                />
+              </View>
+            )}
+          </Box>
+        </Pressable>
+        {isReordering ? (
+          <Box className="ml-2 flex-row items-center gap-1.5">
+            <Pressable
+              onPress={onMoveUp}
+              disabled={!canMoveUp}
+              hitSlop={6}
+              className="h-9 w-9 items-center justify-center rounded-none active:bg-background-200"
+              style={{
+                borderWidth: borders.width,
+                borderColor: colors.border,
+                borderRadius: radii.none,
+                backgroundColor: colors.surfaceAlt,
+                boxShadow: "none",
+                elevation: 0,
+                opacity: canMoveUp ? 1 : 0.3,
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={`Move ${food.name} up`}
+            >
+              <Feather
+                name="chevron-up"
+                size={18}
+                color={canMoveUp ? colors.text : colors.textMuted}
               />
-            </View>
-          )}
-        </Box>
-      </Pressable>
-      {isReordering ? (
-        <Box className="ml-2 flex-row items-center gap-1.5">
-          <Pressable
-            onPress={onMoveUp}
-            disabled={!canMoveUp}
-            hitSlop={6}
-            className="h-9 w-9 items-center justify-center rounded-none active:bg-background-200"
-            style={{
-              borderWidth: borders.width,
-              borderColor: colors.border,
-              borderRadius: radii.none,
-              backgroundColor: colors.surfaceAlt,
-              boxShadow: "none",
-              elevation: 0,
-              opacity: canMoveUp ? 1 : 0.3,
-            }}
-            accessibilityRole="button"
-            accessibilityLabel={`Move ${food.name} up`}
-          >
-            <Feather
-              name="chevron-up"
-              size={18}
-              color={canMoveUp ? colors.text : colors.textMuted}
-            />
-          </Pressable>
-          <Pressable
-            onPress={onMoveDown}
-            disabled={!canMoveDown}
-            hitSlop={6}
-            className="h-9 w-9 items-center justify-center rounded-none active:bg-background-200"
-            style={{
-              borderWidth: borders.width,
-              borderColor: colors.border,
-              borderRadius: radii.none,
-              backgroundColor: colors.surfaceAlt,
-              boxShadow: "none",
-              elevation: 0,
-              opacity: canMoveDown ? 1 : 0.3,
-            }}
-            accessibilityRole="button"
-            accessibilityLabel={`Move ${food.name} down`}
-          >
-            <Feather
-              name="chevron-down"
-              size={18}
-              color={canMoveDown ? colors.text : colors.textMuted}
-            />
-          </Pressable>
-        </Box>
-      ) : onQuickAdd ? (
-        quickAddVariant === "pill" ? (
-          <Pressable
-            onPress={() => onQuickAdd(food, amount)}
-            disabled={quickAdding}
-            hitSlop={6}
-            className="ml-2 flex-row items-center justify-center rounded-none px-2.5 py-1.5 active:opacity-85"
-            style={{
-              backgroundColor: accent,
-              borderWidth: borders.width,
-              borderColor: accent,
-              borderRadius: radii.none,
-              minHeight: 44,
-              minWidth: 44,
-              paddingHorizontal: narrow ? 0 : undefined,
-              boxShadow: "none",
-              elevation: 0,
-            }}
-            accessibilityRole="button"
-            accessibilityLabel={`Add ${portion} of ${food.name} to diary`}
-          >
-            {quickAdding ? (
-              <ActivityIndicator size="small" color={colors.onPrimary} />
-            ) : narrow ? (
-              <Feather name={justAdded ? "check" : "plus"} size={18} color={colors.onPrimary} />
-            ) : justAdded ? (
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
-                <Feather name="check" size={16} color={colors.onPrimary} />
-                <Text
-                  size="xs"
-                  bold
-                  className="text-[12px] leading-4"
-                  style={{
-                    color: colors.onPrimary,
-                    fontFamily: fonts.mono,
-                    fontVariant: ["tabular-nums"],
-                    textTransform: "uppercase",
-                    letterSpacing: 0.4,
-                  }}
-                >
-                  {portion}
-                </Text>
-              </View>
-            ) : (
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
-                <Feather name="plus" size={16} color={colors.onPrimary} />
-                <Text
-                  size="xs"
-                  bold
-                  className="text-[12px] leading-4"
-                  style={{
-                    color: colors.onPrimary,
-                    fontFamily: fonts.mono,
-                    fontVariant: ["tabular-nums"],
-                    textTransform: "uppercase",
-                    letterSpacing: 0.4,
-                  }}
-                >
-                  {portion}
-                </Text>
-              </View>
-            )}
-          </Pressable>
-        ) : (
-          <Pressable
-            onPress={() => onQuickAdd(food, amount)}
-            disabled={quickAdding}
-            hitSlop={12}
-            className="p-1 pl-2"
-            style={{
-              borderWidth: borders.width,
-              borderColor: "transparent",
-              borderRadius: radii.none,
-              backgroundColor: "transparent",
-              boxShadow: "none",
-              elevation: 0,
-            }}
-            accessibilityRole="button"
-            accessibilityLabel={`Add ${food.name} to diary`}
-          >
-            {quickAdding ? (
-              <ActivityIndicator size="small" color={accent} />
-            ) : (
-              <Feather name="plus-circle" size={24} color={accent} />
-            )}
-          </Pressable>
-        )
-      ) : !isReordering && !onQuickAdd ? (
-        <Feather name="chevron-right" size={18} color={colors.textMuted} />
-      ) : null}
-    </Box>
+            </Pressable>
+            <Pressable
+              onPress={onMoveDown}
+              disabled={!canMoveDown}
+              hitSlop={6}
+              className="h-9 w-9 items-center justify-center rounded-none active:bg-background-200"
+              style={{
+                borderWidth: borders.width,
+                borderColor: colors.border,
+                borderRadius: radii.none,
+                backgroundColor: colors.surfaceAlt,
+                boxShadow: "none",
+                elevation: 0,
+                opacity: canMoveDown ? 1 : 0.3,
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={`Move ${food.name} down`}
+            >
+              <Feather
+                name="chevron-down"
+                size={18}
+                color={canMoveDown ? colors.text : colors.textMuted}
+              />
+            </Pressable>
+          </Box>
+        ) : onQuickAdd ? (
+          quickAddVariant === "pill" ? (
+            <Plate style={{ marginLeft: 8 }}>
+              <Pressable
+                onPress={() => onQuickAdd(food, amount)}
+                disabled={quickAdding}
+                hitSlop={6}
+                className="flex-row items-center justify-center rounded-none px-2.5 py-1.5 active:bg-background-100"
+                style={{
+                  backgroundColor: accent,
+                  borderWidth: borders.width,
+                  borderColor: accent,
+                  borderRadius: radii.none,
+                  minHeight: 44,
+                  minWidth: 44,
+                  paddingHorizontal: narrow ? 0 : undefined,
+                  boxShadow: "none",
+                  elevation: 0,
+                }}
+                accessibilityRole="button"
+                accessibilityLabel={`Add ${portion} of ${food.name} to diary`}
+              >
+                {quickAdding ? (
+                  <ActivityIndicator size="small" color={colors.onPrimary} />
+                ) : narrow ? (
+                  <Feather name={justAdded ? "check" : "plus"} size={18} color={colors.onPrimary} />
+                ) : justAdded ? (
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
+                    <Feather name="check" size={16} color={colors.onPrimary} />
+                    <Text
+                      size="xs"
+                      bold
+                      className="text-[12px] leading-4"
+                      style={{
+                        color: colors.onPrimary,
+                        fontFamily: fonts.mono,
+                        fontVariant: ["tabular-nums"],
+                        textTransform: "uppercase",
+                        letterSpacing: 0.4,
+                      }}
+                    >
+                      {portion}
+                    </Text>
+                  </View>
+                ) : (
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
+                    <Feather name="plus" size={16} color={colors.onPrimary} />
+                    <Text
+                      size="xs"
+                      bold
+                      className="text-[12px] leading-4"
+                      style={{
+                        color: colors.onPrimary,
+                        fontFamily: fonts.mono,
+                        fontVariant: ["tabular-nums"],
+                        textTransform: "uppercase",
+                        letterSpacing: 0.4,
+                      }}
+                    >
+                      {portion}
+                    </Text>
+                  </View>
+                )}
+              </Pressable>
+            </Plate>
+          ) : (
+            <Pressable
+              onPress={() => onQuickAdd(food, amount)}
+              disabled={quickAdding}
+              hitSlop={12}
+              className="p-1 pl-2"
+              style={{
+                borderWidth: borders.width,
+                borderColor: "transparent",
+                borderRadius: radii.none,
+                backgroundColor: "transparent",
+                boxShadow: "none",
+                elevation: 0,
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={`Add ${food.name} to diary`}
+            >
+              {quickAdding ? (
+                <ActivityIndicator size="small" color={accent} />
+              ) : (
+                <Feather name="plus-circle" size={24} color={accent} />
+              )}
+            </Pressable>
+          )
+        ) : !isReordering && !onQuickAdd ? (
+          <Feather name="chevron-right" size={18} color={colors.textMuted} />
+        ) : null}
+      </Box>
+    </Plate>
   )
 })

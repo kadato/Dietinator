@@ -10,6 +10,8 @@ import { spacing, fonts, type ColorPalette, borders, radii } from "@/theme"
 import { useEscapeToClose } from "@/hooks/useEscapeToClose"
 import { Fab } from "@/components/Fab"
 import { FabCluster } from "@/components/FabCluster"
+import { Plate } from "@/components/Plate"
+import { voltOf, onVoltOf } from "@/theme"
 import { usePressedState } from "@/hooks/usePressedState"
 
 type Props = {
@@ -112,103 +114,107 @@ export function DatePickerModal({ visible, dateKey, onSelect, onClose }: Props) 
             },
           ]}
         >
-          <View style={styles.sheet}>
-            <View
-              style={{
-                height: 5,
-                backgroundColor: colors.primary,
-                marginTop: -12,
-                marginHorizontal: -12,
-                marginBottom: 12,
-              }}
-            />
-            <View style={styles.monthRow}>
-              <Pressable
-                onPress={() => shiftMonth(-1)}
-                hitSlop={10}
-                onPressIn={prevPress.onPressIn}
-                onPressOut={prevPress.onPressOut}
-                style={[styles.navBtn, prevPress.pressed && styles.navBtnPressed]}
-                accessibilityRole="button"
-                accessibilityLabel="Previous month"
-              >
-                <Feather name="chevron-left" size={20} color={colors.text} />
-              </Pressable>
-              <Text style={styles.monthLabel}>{monthLabel}</Text>
-              <Pressable
-                onPress={() => shiftMonth(1)}
-                hitSlop={10}
-                onPressIn={nextPress.onPressIn}
-                onPressOut={nextPress.onPressOut}
-                style={[styles.navBtn, nextPress.pressed && styles.navBtnPressed]}
-                accessibilityRole="button"
-                accessibilityLabel="Next month"
-              >
-                <Feather name="chevron-right" size={20} color={colors.text} />
-              </Pressable>
-            </View>
+          <Plate style={{ width: "100%", maxWidth: 420, alignSelf: "center" }}>
+            <View style={styles.sheet}>
+              <View
+                style={{
+                  height: 4,
+                  backgroundColor: colors.primary,
+                  marginTop: -12,
+                  marginHorizontal: -12,
+                  marginBottom: 12,
+                }}
+              />
+              <View style={styles.monthRow}>
+                <Pressable
+                  onPress={() => shiftMonth(-1)}
+                  hitSlop={10}
+                  onPressIn={prevPress.onPressIn}
+                  onPressOut={prevPress.onPressOut}
+                  style={[styles.navBtn, prevPress.pressed && styles.navBtnPressed]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Previous month"
+                >
+                  <Feather name="chevron-left" size={20} color={colors.text} />
+                </Pressable>
+                <Text style={styles.monthLabel}>{monthLabel}</Text>
+                <Pressable
+                  onPress={() => shiftMonth(1)}
+                  hitSlop={10}
+                  onPressIn={nextPress.onPressIn}
+                  onPressOut={nextPress.onPressOut}
+                  style={[styles.navBtn, nextPress.pressed && styles.navBtnPressed]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Next month"
+                >
+                  <Feather name="chevron-right" size={20} color={colors.text} />
+                </Pressable>
+              </View>
 
-            <View style={styles.weekRow}>
-              {WEEKDAYS.map((label) => (
-                <Text key={label} style={styles.weekday}>
-                  {label}
-                </Text>
-              ))}
-            </View>
+              <View style={styles.weekRow}>
+                {WEEKDAYS.map((label) => (
+                  <Text key={label} style={styles.weekday}>
+                    {label}
+                  </Text>
+                ))}
+              </View>
 
-            <View style={styles.grid}>
-              {cells.map((day, index) => {
-                if (day === null) return <View key={`blank-${index}`} style={styles.cell} />
-                const key = toDateKey(new Date(view.year, view.month, day))
-                const isSelected = key === dateKey
-                const isToday = key === todayKey
-                const cellStyle = isSelected
-                  ? { backgroundColor: colors.primary, borderColor: colors.primary }
-                  : isToday
-                    ? {
-                        borderWidth: borders.width,
-                        borderColor: colors.primary,
-                        backgroundColor: "transparent",
-                      }
-                    : null
-                const dayTextStyle = isSelected
-                  ? { color: colors.onPrimary, fontWeight: "700" as const }
-                  : isToday
-                    ? { color: colors.primary, fontWeight: "700" as const }
-                    : null
-                return (
-                  <Pressable
-                    key={key}
-                    style={cellStyle ? { ...styles.cell, ...cellStyle } : styles.cell}
-                    onPress={() => pick(day)}
-                    accessibilityRole="button"
-                    accessibilityLabel={formatDisplayDate(key)}
-                    accessibilityState={{ selected: isSelected }}
-                  >
-                    <Text
-                      style={dayTextStyle ? { ...styles.dayText, ...dayTextStyle } : styles.dayText}
+              <View style={styles.grid}>
+                {cells.map((day, index) => {
+                  if (day === null) return <View key={`blank-${index}`} style={styles.cell} />
+                  const key = toDateKey(new Date(view.year, view.month, day))
+                  const isSelected = key === dateKey
+                  const isToday = key === todayKey
+                  const cellStyle = isSelected
+                    ? { backgroundColor: colors.primary, borderColor: colors.primary }
+                    : isToday
+                      ? {
+                          borderWidth: borders.width,
+                          borderColor: colors.primary,
+                          backgroundColor: "transparent",
+                        }
+                      : null
+                  const dayTextStyle = isSelected
+                    ? { color: colors.onPrimary, fontWeight: "700" as const }
+                    : isToday
+                      ? { color: colors.primary, fontWeight: "700" as const }
+                      : null
+                  return (
+                    <Pressable
+                      key={key}
+                      style={cellStyle ? { ...styles.cell, ...cellStyle } : styles.cell}
+                      onPress={() => pick(day)}
+                      accessibilityRole="button"
+                      accessibilityLabel={formatDisplayDate(key)}
+                      accessibilityState={{ selected: isSelected }}
                     >
-                      {day}
-                    </Text>
-                  </Pressable>
-                )
-              })}
-            </View>
+                      <Text
+                        style={
+                          dayTextStyle ? { ...styles.dayText, ...dayTextStyle } : styles.dayText
+                        }
+                      >
+                        {day}
+                      </Text>
+                    </Pressable>
+                  )
+                })}
+              </View>
 
-            <Pressable
-              onPressIn={todayPress.onPressIn}
-              onPressOut={todayPress.onPressOut}
-              style={[styles.todayBtn, todayPress.pressed && styles.todayBtnPressed]}
-              onPress={() => {
-                onSelect(todayKey)
-                onClose()
-              }}
-              accessibilityRole="button"
-              accessibilityLabel="Go to today"
-            >
-              <Text style={styles.todayText}>TODAY</Text>
-            </Pressable>
-          </View>
+              <Pressable
+                onPressIn={todayPress.onPressIn}
+                onPressOut={todayPress.onPressOut}
+                style={[styles.todayBtn, todayPress.pressed && styles.todayBtnPressed]}
+                onPress={() => {
+                  onSelect(todayKey)
+                  onClose()
+                }}
+                accessibilityRole="button"
+                accessibilityLabel="Go to today"
+              >
+                <Text style={styles.todayText}>TODAY</Text>
+              </Pressable>
+            </View>
+          </Plate>
         </View>
 
         <FabCluster
@@ -256,23 +262,23 @@ const createStyles = (colors: ColorPalette) =>
       borderRadius: radii.none,
     },
     navBtn: {
-      width: 44,
-      height: 44,
+      width: 48,
+      height: 48,
       alignItems: "center",
       justifyContent: "center",
       borderRadius: radii.none,
       borderWidth: borders.width,
       borderColor: colors.border,
-      backgroundColor: colors.surfaceAlt,
+      backgroundColor: colors.surface,
       elevation: 0,
     },
     navBtnPressed: {
-      opacity: 0.7,
+      transform: [{ translateX: 3 }, { translateY: 3 }],
     },
     monthLabel: {
       flex: 1,
       textAlign: "center",
-      fontSize: 14,
+      fontSize: 16,
       fontWeight: "700",
       color: colors.text,
       fontFamily: fonts.mono,
@@ -319,23 +325,23 @@ const createStyles = (colors: ColorPalette) =>
     },
     todayBtn: {
       width: "100%",
+      height: 52,
       alignItems: "center",
       justifyContent: "center",
-      marginTop: spacing.sm,
-      paddingVertical: 12,
+      marginTop: spacing.md,
       borderRadius: radii.none,
       borderWidth: borders.width,
-      borderColor: colors.primary,
-      backgroundColor: colors.primary,
+      borderColor: colors.border,
+      backgroundColor: voltOf(colors),
       elevation: 0,
     },
     todayBtnPressed: {
-      opacity: 0.85,
+      transform: [{ translateX: 3 }, { translateY: 3 }],
     },
     todayText: {
-      fontSize: 14,
+      fontSize: 15,
       fontWeight: "800",
-      color: colors.onPrimary,
+      color: onVoltOf(colors),
       fontFamily: fonts.mono,
       fontVariant: ["tabular-nums"],
       textTransform: "uppercase",

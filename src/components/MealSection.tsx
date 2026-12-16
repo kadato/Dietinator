@@ -4,6 +4,7 @@ import { Feather } from "@expo/vector-icons"
 import type { DiaryEntry, MealType } from "@/types"
 import { DiaryEntryRow } from "@/components/DiaryEntryRow"
 import { MacroPills } from "@/components/MacroPills"
+import { Plate } from "@/components/Plate"
 import { MEAL_LABELS, MEAL_ICONS } from "@/utils/meals"
 import { formatEntryAmount } from "@/utils/food-display"
 import { Box } from "@ui/box"
@@ -54,253 +55,264 @@ export const MealSection = memo(function MealSection({
   const totalFat = entries.reduce((s, e) => s + (e.fat || 0), 0)
 
   return (
-    <Box
-      className="meal-card mb-2.5 overflow-hidden rounded-none border p-0"
-      style={{
-        backgroundColor: colors.surface,
-        borderWidth: borders.width,
-        borderColor: colors.border,
-        borderRadius: 0,
-      }}
-    >
-      <View style={{ height: 5, backgroundColor: accent, width: "100%" }} />
-      {/* Header: icon + title on one line, kcal + add on the right. */}
+    <Plate style={{ marginBottom: 12 }}>
       <Box
-        className="flex-row items-center justify-between gap-2.5 px-3 py-2.5"
-        style={{ backgroundColor: `${accent}1A` }}
+        className="meal-card overflow-hidden rounded-none border p-0"
+        style={{
+          backgroundColor: colors.surface,
+          borderWidth: borders.width,
+          borderColor: colors.border,
+          borderRadius: 0,
+        }}
       >
-        <Pressable
-          onPress={() => {
-            if (entries.length === 0) onAdd(mealType)
-            else setExpanded((v) => !v)
+        {/* Header: icon + title on one line, kcal + add on the right. The 3px
+          accent rule closes the tinted band instead of a separate top strip. */}
+        <Box
+          className="flex-row items-center justify-between gap-2.5 px-3 py-2.5"
+          style={{
+            backgroundColor: `${accent}26`,
+            borderBottomWidth: 3,
+            borderBottomColor: accent,
           }}
-          className="min-w-0 flex-1 cursor-pointer flex-row items-center gap-2.5"
-          accessibilityRole="button"
-          accessibilityLabel={`${MEAL_LABELS[mealType]} ${Math.round(totalKcal)} kcal, ${entries.length} ${entries.length === 1 ? "item" : "items"}`}
-          accessibilityState={entries.length > 0 ? { expanded } : undefined}
-          accessibilityHint="Toggles meal details or adds food"
         >
-          <Box
-            className="h-10 w-10 shrink-0 items-center justify-center rounded-none border"
-            style={{
-              backgroundColor: accent,
-              borderColor: colors.border,
-              borderWidth: borders.width,
-              borderRadius: 0,
+          <Pressable
+            onPress={() => {
+              if (entries.length === 0) onAdd(mealType)
+              else setExpanded((v) => !v)
             }}
+            className="min-w-0 flex-1 cursor-pointer flex-row items-center gap-2.5"
+            accessibilityRole="button"
+            accessibilityLabel={`${MEAL_LABELS[mealType]} ${Math.round(totalKcal)} kcal, ${entries.length} ${entries.length === 1 ? "item" : "items"}`}
+            accessibilityState={entries.length > 0 ? { expanded } : undefined}
+            accessibilityHint="Toggles meal details or adds food"
           >
-            <Feather name={MEAL_ICONS[mealType]} size={18} color={colors.onPrimary} aria-hidden />
-          </Box>
+            <Box
+              className="h-10 w-10 shrink-0 items-center justify-center rounded-none border"
+              style={{
+                backgroundColor: accent,
+                borderColor: colors.border,
+                borderWidth: borders.width,
+                borderRadius: 0,
+              }}
+            >
+              <Feather name={MEAL_ICONS[mealType]} size={18} color={colors.onPrimary} aria-hidden />
+            </Box>
 
-          <Box className="min-w-0 flex-1 gap-1">
-            <Box className="flex-row items-baseline justify-between gap-2">
-              <Box className="flex-row items-center gap-1">
+            <Box className="min-w-0 flex-1 gap-1">
+              <Box className="flex-row items-baseline justify-between gap-2">
+                <Box className="flex-row items-center gap-1">
+                  <Text
+                    size="sm"
+                    bold
+                    className="text-[13px] uppercase tracking-wider"
+                    style={{ letterSpacing: 0.06, fontFamily: fonts.mono, color: accent }}
+                  >
+                    {MEAL_LABELS[mealType]}
+                  </Text>
+                  {entries.length > 0 ? (
+                    <Feather
+                      name={expanded ? "chevron-up" : "chevron-down"}
+                      size={12}
+                      color={colors.textMuted}
+                      aria-hidden
+                    />
+                  ) : null}
+                </Box>
                 <Text
                   size="sm"
                   bold
-                  className="text-[13px] uppercase tracking-wider"
-                  style={{ letterSpacing: 0.06, fontFamily: fonts.mono, color: accent }}
+                  className="font-tabular text-[15px]"
+                  style={{ color: colors.text }}
                 >
-                  {MEAL_LABELS[mealType]}
+                  {Math.round(totalKcal)}{" "}
+                  <Text
+                    size="2xs"
+                    className="font-normal tracking-wider"
+                    style={{ color: colors.textMuted }}
+                  >
+                    kcal
+                  </Text>
                 </Text>
-                {entries.length > 0 ? (
-                  <Feather
-                    name={expanded ? "chevron-up" : "chevron-down"}
-                    size={12}
-                    color={colors.textMuted}
-                    aria-hidden
-                  />
-                ) : null}
               </Box>
-              <Text
-                size="sm"
-                bold
-                className="font-tabular text-[15px]"
-                style={{ color: colors.text }}
-              >
-                {Math.round(totalKcal)}{" "}
-                <Text
-                  size="2xs"
-                  className="font-normal tracking-wider"
-                  style={{ color: colors.textMuted }}
-                >
-                  kcal
-                </Text>
-              </Text>
+
+              {entries.length > 0 ? (
+                <View style={{ marginTop: 2 }}>
+                  <MacroPills protein={totalProtein} carbs={totalCarbs} fat={totalFat} size="xs" />
+                </View>
+              ) : null}
             </Box>
+          </Pressable>
 
-            {entries.length > 0 ? (
-              <View style={{ marginTop: 2 }}>
-                <MacroPills protein={totalProtein} carbs={totalCarbs} fat={totalFat} size="xs" />
-              </View>
-            ) : null}
-          </Box>
-        </Pressable>
-
-        <View
-          style={{ width: 1.5, backgroundColor: colors.border, alignSelf: "stretch", opacity: 0.6 }}
-        />
-
-        <Pressable
-          className="h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-none hover:opacity-90 active:opacity-80"
-          style={{
-            backgroundColor: accent,
-            borderWidth: borders.width,
-            borderColor: colors.border,
-            minHeight: 44,
-            minWidth: 44,
-          }}
-          onPress={() => onAdd(mealType)}
-          hitSlop={8}
-          accessibilityRole="button"
-          accessibilityLabel={`Add food to ${MEAL_LABELS[mealType]}`}
-        >
-          <Feather name="plus" size={20} color={colors.onPrimary} />
-        </Pressable>
-      </Box>
-
-      {/* Goal track and budget badge share one row below the header */}
-      {goal ? (
-        <Box
-          className={`flex-row items-center gap-2.5 px-3 pt-2.5 ${
-            entries.length > 0 && !expanded ? "pb-2" : "pb-2.5"
-          }`}
-        >
           <View
-            accessible={true}
-            accessibilityRole="progressbar"
-            accessibilityLabel={`${MEAL_LABELS[mealType]} calorie progress`}
-            accessibilityValue={{
-              min: 0,
-              max: Math.round(goal),
-              now: Math.round(Math.max(0, totalKcal)),
-            }}
-            className="min-w-0 flex-1 overflow-hidden rounded-none border"
             style={{
+              width: 1.5,
+              backgroundColor: colors.border,
+              alignSelf: "stretch",
+              opacity: 0.6,
+            }}
+          />
+
+          <Pressable
+            className="h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-none hover:opacity-90 active:bg-background-100"
+            style={{
+              backgroundColor: accent,
               borderWidth: borders.width,
               borderColor: colors.border,
-              borderRadius: radii.none,
-              height: 14,
-              backgroundColor: chipTint(accent, 0.18),
+              minHeight: 44,
+              minWidth: 44,
             }}
+            onPress={() => onAdd(mealType)}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel={`Add food to ${MEAL_LABELS[mealType]}`}
+          >
+            <Feather name="plus" size={20} color={colors.onPrimary} />
+          </Pressable>
+        </Box>
+
+        {/* Goal track and budget badge share one row below the header */}
+        {goal ? (
+          <Box
+            className={`flex-row items-center gap-2.5 px-3 pt-2.5 ${
+              entries.length > 0 && !expanded ? "pb-2" : "pb-2.5"
+            }`}
           >
             <View
-              style={{
-                width: `${Math.min((totalKcal / goal) * 100, 100)}%`,
-                height: "100%",
-                backgroundColor: overKcal ? colors.danger : accent,
-                ...barHighlight,
+              accessible={true}
+              accessibilityRole="progressbar"
+              accessibilityLabel={`${MEAL_LABELS[mealType]} calorie progress`}
+              accessibilityValue={{
+                min: 0,
+                max: Math.round(goal),
+                now: Math.round(Math.max(0, totalKcal)),
               }}
-            />
-          </View>
-          <View
-            className="shrink-0 rounded-none border px-2.5 py-1"
-            style={{
-              borderWidth: borders.width,
-              borderColor: overKcal ? colors.danger : accent,
-              backgroundColor: overKcal ? chipTint(colors.danger) : chipTint(accent),
-              borderRadius: radii.none,
-              minHeight: 28,
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            <Text
-              size="2xs"
-              bold
-              className="font-mono uppercase tracking-wider"
+              className="min-w-0 flex-1 overflow-hidden rounded-none border"
               style={{
-                fontSize: 12,
-                letterSpacing: 0.04,
-                color: overKcal ? colors.danger : accent,
-                fontFamily: fonts.mono,
+                borderWidth: borders.width,
+                borderColor: colors.border,
+                borderRadius: radii.none,
+                height: 14,
+                backgroundColor: chipTint(accent, 0.18),
               }}
             >
-              {overKcal
-                ? `+${Math.round(overKcal)} over`
-                : `${Math.round(remainingKcal ?? 0)} left`}
-            </Text>
-          </View>
-        </Box>
-      ) : null}
+              <View
+                style={{
+                  width: `${Math.min((totalKcal / goal) * 100, 100)}%`,
+                  height: "100%",
+                  backgroundColor: overKcal ? colors.danger : accent,
+                  ...barHighlight,
+                }}
+              />
+            </View>
+            <View
+              className="shrink-0 rounded-none border px-2.5 py-1"
+              style={{
+                borderWidth: borders.width,
+                borderColor: overKcal ? colors.danger : accent,
+                backgroundColor: overKcal ? chipTint(colors.danger) : chipTint(accent),
+                borderRadius: radii.none,
+                minHeight: 28,
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <Text
+                size="2xs"
+                bold
+                className="font-mono uppercase tracking-wider"
+                style={{
+                  fontSize: 12,
+                  letterSpacing: 0.04,
+                  color: overKcal ? colors.danger : accent,
+                  fontFamily: fonts.mono,
+                }}
+              >
+                {overKcal
+                  ? `+${Math.round(overKcal)} over`
+                  : `${Math.round(remainingKcal ?? 0)} left`}
+              </Text>
+            </View>
+          </Box>
+        ) : null}
 
-      {!expanded && entries.length > 0 ? (
-        <Pressable
-          onPress={() => setExpanded(true)}
-          className={`cursor-pointer gap-1 px-3 pb-2.5 ${goal ? "pt-0" : "pt-2"}`}
-          accessibilityRole="button"
-          accessibilityLabel={`Expand ${MEAL_LABELS[mealType]}`}
-        >
-          {entries.slice(0, 2).map((entry) => (
-            <Box key={entry.id} className="flex-row items-center justify-between">
-              <Box className="min-w-0 flex-1 flex-row items-center gap-2 pr-2">
+        {!expanded && entries.length > 0 ? (
+          <Pressable
+            onPress={() => setExpanded(true)}
+            className={`cursor-pointer gap-1 px-3 pb-2.5 ${goal ? "pt-0" : "pt-2"}`}
+            accessibilityRole="button"
+            accessibilityLabel={`Expand ${MEAL_LABELS[mealType]}`}
+          >
+            {entries.slice(0, 2).map((entry) => (
+              <Box key={entry.id} className="flex-row items-center justify-between">
+                <Box className="min-w-0 flex-1 flex-row items-center gap-2 pr-2">
+                  <Text
+                    size="xs"
+                    numberOfLines={1}
+                    className="shrink font-mono"
+                    style={{ color: colors.text, fontFamily: fonts.mono, fontSize: 13 }}
+                  >
+                    {entry.food_name}
+                  </Text>
+                  <Text
+                    size="2xs"
+                    numberOfLines={1}
+                    className="shrink-0 font-mono"
+                    style={{
+                      color: accent,
+                      fontFamily: fonts.mono,
+                      fontSize: 12,
+                      fontWeight: "600",
+                    }}
+                  >
+                    {formatEntryAmount(entry)}
+                  </Text>
+                </Box>
                 <Text
                   size="xs"
                   numberOfLines={1}
-                  className="shrink font-mono"
-                  style={{ color: colors.text, fontFamily: fonts.mono, fontSize: 13 }}
-                >
-                  {entry.food_name}
-                </Text>
-                <Text
-                  size="2xs"
-                  numberOfLines={1}
-                  className="shrink-0 font-mono"
+                  className="ml-2 shrink-0 font-mono tabular-nums"
                   style={{
-                    color: accent,
+                    color: colors.textMuted,
                     fontFamily: fonts.mono,
-                    fontSize: 12,
-                    fontWeight: "600",
+                    fontVariant: ["tabular-nums"] as never,
+                    fontSize: 13,
                   }}
                 >
-                  {formatEntryAmount(entry)}
+                  {Math.round(entry.kcal)} kcal
                 </Text>
               </Box>
+            ))}
+            {entries.length > 2 ? (
               <Text
-                size="xs"
-                numberOfLines={1}
-                className="ml-2 shrink-0 font-mono tabular-nums"
+                size="2xs"
+                className="font-mono uppercase tracking-wider"
                 style={{
                   color: colors.textMuted,
                   fontFamily: fonts.mono,
-                  fontVariant: ["tabular-nums"] as never,
-                  fontSize: 13,
+                  fontSize: 12,
+                  letterSpacing: 0.04,
                 }}
               >
-                {Math.round(entry.kcal)} kcal
+                +{entries.length - 2} more
               </Text>
-            </Box>
-          ))}
-          {entries.length > 2 ? (
-            <Text
-              size="2xs"
-              className="font-mono uppercase tracking-wider"
-              style={{
-                color: colors.textMuted,
-                fontFamily: fonts.mono,
-                fontSize: 12,
-                letterSpacing: 0.04,
-              }}
-            >
-              +{entries.length - 2} more
-            </Text>
-          ) : null}
-        </Pressable>
-      ) : null}
+            ) : null}
+          </Pressable>
+        ) : null}
 
-      {expanded && entries.length > 0 ? (
-        <Box className="mt-0 border-t border-outline-100 px-1.5 pb-2 pt-1.5">
-          {entries.map((entry) => (
-            <DiaryEntryRow
-              key={`${dateKey}-${entry.id}`}
-              entry={entry}
-              accentColor={accent}
-              onEdit={handleEdit}
-              onDelete={handleDelete}
-            />
-          ))}
-        </Box>
-      ) : null}
-    </Box>
+        {expanded && entries.length > 0 ? (
+          <Box className="mt-0 border-t border-outline-100 px-1.5 pb-2 pt-1.5">
+            {entries.map((entry) => (
+              <DiaryEntryRow
+                key={`${dateKey}-${entry.id}`}
+                entry={entry}
+                accentColor={accent}
+                onEdit={handleEdit}
+                onDelete={handleDelete}
+              />
+            ))}
+          </Box>
+        ) : null}
+      </Box>
+    </Plate>
   )
 })

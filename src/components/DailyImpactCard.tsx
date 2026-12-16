@@ -4,10 +4,12 @@ import { Feather } from "@expo/vector-icons"
 import { useTheme } from "@/hooks/useTheme"
 import { useThemedStyles } from "@/hooks/useThemedStyles"
 import { useLayout } from "@/hooks/useLayout"
+import { usePressedState } from "@/hooks/usePressedState"
 import { formatThousands } from "@/utils/format"
 import { DAILY_RECOMMENDED_INTAKE } from "@/utils/nutrients"
 import type { AppSettings, FoodNutrients } from "@/types"
-import { spacing, fonts, type ColorPalette, borders, radii } from "@/theme"
+import { spacing, fonts, type ColorPalette, borders, radii, voltOf, onVoltOf } from "@/theme"
+import { Plate } from "@/components/Plate"
 
 type Props = {
   currentDayNutrients: FoodNutrients
@@ -46,10 +48,8 @@ const MacroCompareRow = memo(function MacroCompareRow({
     <View style={styles.macroRow}>
       <View style={styles.macroRowHeader}>
         <View style={styles.labelGroup}>
-          <View
-            style={[styles.iconBox, { backgroundColor: `${color}18`, borderColor: colors.border }]}
-          >
-            <Feather name={iconName} size={12} color={color} />
+          <View style={[styles.iconBox, { backgroundColor: color, borderColor: colors.border }]}>
+            <Feather name={iconName} size={13} color={colors.onPrimary} />
           </View>
           <Text style={[styles.macroLabel, { color }]}>{label}</Text>
         </View>
@@ -181,6 +181,7 @@ export const DailyImpactCard = memo(function DailyImpactCard({
   const { width } = useLayout()
   const narrow = width < 360
   const [showMicros, setShowMicros] = useState(false)
+  const accordionPress = usePressedState()
 
   const currentKcal = Math.round(currentDayNutrients.kcal)
   const addedKcal = Math.round(itemNutrients.kcal)
@@ -219,235 +220,236 @@ export const DailyImpactCard = memo(function DailyImpactCard({
   )
 
   return (
-    <View style={styles.card}>
-      <View style={styles.cardHeader}>
-        <View style={styles.headerTitleWrap}>
-          <View style={styles.headerIconBox}>
-            <Feather name="bar-chart-2" size={14} color={colors.primary} />
+    <Plate>
+      <View style={styles.card}>
+        <View style={styles.cardHeader}>
+          <View style={styles.headerTitleWrap}>
+            <View style={styles.headerIconBox}>
+              <Feather name="bar-chart-2" size={14} color={colors.onPrimary} />
+            </View>
+            <Text style={styles.cardTitle}>Daily budget impact</Text>
           </View>
-          <Text style={styles.cardTitle}>Daily budget impact</Text>
         </View>
-      </View>
 
-      <View style={styles.calorieHero}>
-        <View style={styles.calorieTopRow}>
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={styles.heroLabel}>After logging</Text>
-            <Text
-              style={[styles.heroBig, narrow && { fontSize: 21 }]}
-              numberOfLines={1}
-              adjustsFontSizeToFit
-              minimumFontScale={0.7}
-            >
-              {formatThousands(projectedKcal)} <Text style={styles.heroBigUnit}>kcal</Text>
-            </Text>
-          </View>
-
-          {goalKcal > 0 ? (
-            <View
-              style={[
-                styles.calorieBadge,
-                {
-                  backgroundColor: badgeFlash
-                    ? overKcal
-                      ? colors.danger
-                      : colors.primary
-                    : overKcal
-                      ? `${colors.danger}20`
-                      : `${colors.primary}20`,
-                  borderColor: overKcal ? colors.danger : colors.primary,
-                },
-              ]}
-            >
+        <View style={styles.calorieHero}>
+          <View style={styles.calorieTopRow}>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={styles.heroLabel}>After logging</Text>
               <Text
+                style={[styles.heroBig, narrow && { fontSize: 21 }]}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.7}
+              >
+                {formatThousands(projectedKcal)} <Text style={styles.heroBigUnit}>kcal</Text>
+              </Text>
+            </View>
+
+            {goalKcal > 0 ? (
+              <View
                 style={[
-                  styles.calorieBadgeText,
+                  styles.calorieBadge,
                   {
-                    color: badgeFlash
-                      ? colors.onPrimary
+                    backgroundColor: badgeFlash
+                      ? voltOf(colors)
                       : overKcal
                         ? colors.danger
                         : colors.primary,
+                    borderColor: colors.border,
                   },
                 ]}
               >
-                {overKcal
-                  ? `+${formatThousands(overKcal)} over`
-                  : `${formatThousands(remainingKcal ?? 0)} left`}
-              </Text>
+                <Text
+                  style={[
+                    styles.calorieBadgeText,
+                    {
+                      color: badgeFlash ? onVoltOf(colors) : colors.onPrimary,
+                    },
+                  ]}
+                >
+                  {overKcal
+                    ? `+${formatThousands(overKcal)} over`
+                    : `${formatThousands(remainingKcal ?? 0)} left`}
+                </Text>
+              </View>
+            ) : null}
+          </View>
+
+          {goalKcal > 0 ? (
+            <View style={styles.heroBarTrack}>
+              <View
+                style={[
+                  styles.heroBarSegment,
+                  {
+                    width: `${currentKcalPct}%`,
+                    backgroundColor: colors.primary,
+                    opacity: 0.45,
+                  },
+                ]}
+              />
+              <View
+                style={[
+                  styles.heroBarSegment,
+                  {
+                    width: `${addedKcalPct}%`,
+                    backgroundColor: overKcal ? colors.danger : colors.primary,
+                  },
+                ]}
+              />
             </View>
           ) : null}
         </View>
 
-        {goalKcal > 0 ? (
-          <View style={styles.heroBarTrack}>
-            <View
+        <View style={styles.macrosSection}>
+          <MacroCompareRow
+            label="Protein"
+            current={currentDayNutrients.protein}
+            added={itemNutrients.protein}
+            goal={settings.protein_goal}
+            color={colors.breakfast}
+            styles={styles}
+            colors={colors}
+          />
+          <MacroCompareRow
+            label="Carbs"
+            current={currentDayNutrients.carbs}
+            added={itemNutrients.carbs}
+            goal={settings.carbs_goal}
+            color={colors.lunch}
+            styles={styles}
+            colors={colors}
+          />
+          <MacroCompareRow
+            label="Fat"
+            current={currentDayNutrients.fat}
+            added={itemNutrients.fat}
+            goal={settings.fat_goal}
+            color={colors.dinner}
+            styles={styles}
+            colors={colors}
+          />
+        </View>
+
+        {hasMicros ? (
+          <View style={styles.microsAccordion}>
+            <Pressable
+              onPress={() => setShowMicros((v) => !v)}
+              onPressIn={accordionPress.onPressIn}
+              onPressOut={accordionPress.onPressOut}
               style={[
-                styles.heroBarSegment,
-                {
-                  width: `${currentKcalPct}%`,
-                  backgroundColor: colors.primary,
-                  opacity: 0.45,
-                },
+                styles.accordionBtn,
+                accordionPress.pressed && { backgroundColor: colors.surfaceAlt },
               ]}
-            />
-            <View
-              style={[
-                styles.heroBarSegment,
-                {
-                  width: `${addedKcalPct}%`,
-                  backgroundColor: overKcal ? colors.danger : colors.primary,
-                },
-              ]}
-            />
+              accessibilityRole="button"
+            >
+              <View style={styles.accordionLeft}>
+                <Feather name="sun" size={14} color={colors.textMuted} aria-hidden />
+                <Text style={styles.accordionTitle}>Micronutrient and sub-macro impact</Text>
+              </View>
+              <Feather
+                name={showMicros ? "chevron-up" : "chevron-down"}
+                size={16}
+                color={colors.textMuted}
+                aria-hidden
+              />
+            </Pressable>
+
+            {showMicros ? (
+              <View style={styles.microsList}>
+                {itemNutrients.fiber !== undefined ? (
+                  <MicroCompareRow
+                    label="Dietary Fiber"
+                    current={currentDayNutrients.fiber ?? 0}
+                    added={itemNutrients.fiber}
+                    unit="g"
+                    rdi={DAILY_RECOMMENDED_INTAKE.fiber.value}
+                    styles={styles}
+                    colors={colors}
+                  />
+                ) : null}
+                {itemNutrients.sugar !== undefined ? (
+                  <MicroCompareRow
+                    label="Sugars"
+                    current={currentDayNutrients.sugar ?? 0}
+                    added={itemNutrients.sugar}
+                    unit="g"
+                    rdi={DAILY_RECOMMENDED_INTAKE.sugar.value}
+                    styles={styles}
+                    colors={colors}
+                  />
+                ) : null}
+                {itemNutrients.saturated_fat !== undefined ? (
+                  <MicroCompareRow
+                    label="Saturated Fat"
+                    current={currentDayNutrients.saturated_fat ?? 0}
+                    added={itemNutrients.saturated_fat}
+                    unit="g"
+                    rdi={DAILY_RECOMMENDED_INTAKE.saturated_fat.value}
+                    styles={styles}
+                    colors={colors}
+                  />
+                ) : null}
+                {itemNutrients.sodium !== undefined ? (
+                  <MicroCompareRow
+                    label="Sodium"
+                    current={currentDayNutrients.sodium ?? 0}
+                    added={itemNutrients.sodium}
+                    unit="mg"
+                    rdi={DAILY_RECOMMENDED_INTAKE.sodium.value}
+                    styles={styles}
+                    colors={colors}
+                  />
+                ) : null}
+                {itemNutrients.potassium !== undefined ? (
+                  <MicroCompareRow
+                    label="Potassium"
+                    current={currentDayNutrients.potassium ?? 0}
+                    added={itemNutrients.potassium}
+                    unit="mg"
+                    rdi={DAILY_RECOMMENDED_INTAKE.potassium.value}
+                    styles={styles}
+                    colors={colors}
+                  />
+                ) : null}
+                {itemNutrients.calcium !== undefined ? (
+                  <MicroCompareRow
+                    label="Calcium"
+                    current={currentDayNutrients.calcium ?? 0}
+                    added={itemNutrients.calcium}
+                    unit="mg"
+                    rdi={DAILY_RECOMMENDED_INTAKE.calcium.value}
+                    styles={styles}
+                    colors={colors}
+                  />
+                ) : null}
+                {itemNutrients.iron !== undefined ? (
+                  <MicroCompareRow
+                    label="Iron"
+                    current={currentDayNutrients.iron ?? 0}
+                    added={itemNutrients.iron}
+                    unit="mg"
+                    rdi={DAILY_RECOMMENDED_INTAKE.iron.value}
+                    styles={styles}
+                    colors={colors}
+                  />
+                ) : null}
+                {itemNutrients.vitamin_c !== undefined ? (
+                  <MicroCompareRow
+                    label="Vitamin C"
+                    current={currentDayNutrients.vitamin_c ?? 0}
+                    added={itemNutrients.vitamin_c}
+                    unit="mg"
+                    rdi={DAILY_RECOMMENDED_INTAKE.vitamin_c.value}
+                    styles={styles}
+                    colors={colors}
+                  />
+                ) : null}
+              </View>
+            ) : null}
           </View>
         ) : null}
       </View>
-
-      <View style={styles.macrosSection}>
-        <MacroCompareRow
-          label="Protein"
-          current={currentDayNutrients.protein}
-          added={itemNutrients.protein}
-          goal={settings.protein_goal}
-          color={colors.breakfast}
-          styles={styles}
-          colors={colors}
-        />
-        <MacroCompareRow
-          label="Carbs"
-          current={currentDayNutrients.carbs}
-          added={itemNutrients.carbs}
-          goal={settings.carbs_goal}
-          color={colors.lunch}
-          styles={styles}
-          colors={colors}
-        />
-        <MacroCompareRow
-          label="Fat"
-          current={currentDayNutrients.fat}
-          added={itemNutrients.fat}
-          goal={settings.fat_goal}
-          color={colors.dinner}
-          styles={styles}
-          colors={colors}
-        />
-      </View>
-
-      {hasMicros ? (
-        <View style={styles.microsAccordion}>
-          <Pressable
-            onPress={() => setShowMicros((v) => !v)}
-            style={[styles.accordionBtn]}
-            accessibilityRole="button"
-          >
-            <View style={styles.accordionLeft}>
-              <Feather name="sun" size={14} color={colors.textMuted} aria-hidden />
-              <Text style={styles.accordionTitle}>Micronutrient and sub-macro impact</Text>
-            </View>
-            <Feather
-              name={showMicros ? "chevron-up" : "chevron-down"}
-              size={16}
-              color={colors.textMuted}
-              aria-hidden
-            />
-          </Pressable>
-
-          {showMicros ? (
-            <View style={styles.microsList}>
-              {itemNutrients.fiber !== undefined ? (
-                <MicroCompareRow
-                  label="Dietary Fiber"
-                  current={currentDayNutrients.fiber ?? 0}
-                  added={itemNutrients.fiber}
-                  unit="g"
-                  rdi={DAILY_RECOMMENDED_INTAKE.fiber.value}
-                  styles={styles}
-                  colors={colors}
-                />
-              ) : null}
-              {itemNutrients.sugar !== undefined ? (
-                <MicroCompareRow
-                  label="Sugars"
-                  current={currentDayNutrients.sugar ?? 0}
-                  added={itemNutrients.sugar}
-                  unit="g"
-                  rdi={DAILY_RECOMMENDED_INTAKE.sugar.value}
-                  styles={styles}
-                  colors={colors}
-                />
-              ) : null}
-              {itemNutrients.saturated_fat !== undefined ? (
-                <MicroCompareRow
-                  label="Saturated Fat"
-                  current={currentDayNutrients.saturated_fat ?? 0}
-                  added={itemNutrients.saturated_fat}
-                  unit="g"
-                  rdi={DAILY_RECOMMENDED_INTAKE.saturated_fat.value}
-                  styles={styles}
-                  colors={colors}
-                />
-              ) : null}
-              {itemNutrients.sodium !== undefined ? (
-                <MicroCompareRow
-                  label="Sodium"
-                  current={currentDayNutrients.sodium ?? 0}
-                  added={itemNutrients.sodium}
-                  unit="mg"
-                  rdi={DAILY_RECOMMENDED_INTAKE.sodium.value}
-                  styles={styles}
-                  colors={colors}
-                />
-              ) : null}
-              {itemNutrients.potassium !== undefined ? (
-                <MicroCompareRow
-                  label="Potassium"
-                  current={currentDayNutrients.potassium ?? 0}
-                  added={itemNutrients.potassium}
-                  unit="mg"
-                  rdi={DAILY_RECOMMENDED_INTAKE.potassium.value}
-                  styles={styles}
-                  colors={colors}
-                />
-              ) : null}
-              {itemNutrients.calcium !== undefined ? (
-                <MicroCompareRow
-                  label="Calcium"
-                  current={currentDayNutrients.calcium ?? 0}
-                  added={itemNutrients.calcium}
-                  unit="mg"
-                  rdi={DAILY_RECOMMENDED_INTAKE.calcium.value}
-                  styles={styles}
-                  colors={colors}
-                />
-              ) : null}
-              {itemNutrients.iron !== undefined ? (
-                <MicroCompareRow
-                  label="Iron"
-                  current={currentDayNutrients.iron ?? 0}
-                  added={itemNutrients.iron}
-                  unit="mg"
-                  rdi={DAILY_RECOMMENDED_INTAKE.iron.value}
-                  styles={styles}
-                  colors={colors}
-                />
-              ) : null}
-              {itemNutrients.vitamin_c !== undefined ? (
-                <MicroCompareRow
-                  label="Vitamin C"
-                  current={currentDayNutrients.vitamin_c ?? 0}
-                  added={itemNutrients.vitamin_c}
-                  unit="mg"
-                  rdi={DAILY_RECOMMENDED_INTAKE.vitamin_c.value}
-                  styles={styles}
-                  colors={colors}
-                />
-              ) : null}
-            </View>
-          ) : null}
-        </View>
-      ) : null}
-    </View>
+    </Plate>
   )
 })
 
@@ -459,7 +461,6 @@ const createStyles = (colors: ColorPalette) =>
       borderWidth: borders.width,
       borderColor: colors.primary,
       padding: spacing.md,
-      marginBottom: spacing.sm,
       boxShadow: "none",
       elevation: 0,
     },
@@ -472,12 +473,12 @@ const createStyles = (colors: ColorPalette) =>
       gap: 6,
     },
     headerIconBox: {
-      width: 22,
-      height: 22,
+      width: 24,
+      height: 24,
       borderRadius: radii.none,
       borderWidth: borders.width,
       borderColor: colors.border,
-      backgroundColor: `${colors.primary}14`,
+      backgroundColor: colors.primary,
       alignItems: "center",
       justifyContent: "center",
       boxShadow: "none",
@@ -493,12 +494,13 @@ const createStyles = (colors: ColorPalette) =>
       letterSpacing: 0.4,
     },
     calorieHero: {
-      backgroundColor: `${colors.primary}14`,
+      backgroundColor: `${colors.primary}26`,
       borderRadius: radii.none,
       borderWidth: borders.width,
       borderColor: colors.primary,
+      borderBottomWidth: 4,
+      borderBottomColor: colors.primary,
       padding: spacing.md,
-      marginBottom: spacing.sm,
       boxShadow: "none",
       elevation: 0,
     },
@@ -519,7 +521,7 @@ const createStyles = (colors: ColorPalette) =>
       fontVariant: ["tabular-nums"],
     },
     heroBig: {
-      fontSize: 28,
+      fontSize: 34,
       fontWeight: "800",
       color: colors.text,
       fontFamily: fonts.mono,
@@ -555,7 +557,7 @@ const createStyles = (colors: ColorPalette) =>
       letterSpacing: 0.4,
     },
     heroBarTrack: {
-      height: 10,
+      height: 14,
       backgroundColor: colors.surface,
       borderRadius: radii.none,
       borderWidth: borders.width,
@@ -655,7 +657,7 @@ const createStyles = (colors: ColorPalette) =>
       letterSpacing: 0.4,
     },
     barTrack: {
-      height: 9,
+      height: 12,
       backgroundColor: colors.surfaceAlt,
       borderRadius: radii.none,
       borderWidth: borders.width,

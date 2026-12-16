@@ -8,6 +8,7 @@ import { useLayout } from "@/hooks/useLayout"
 import { MacroPills } from "@/components/MacroPills"
 import { Box } from "@ui/box"
 import { Text } from "@ui/text"
+import { Plate } from "@/components/Plate"
 
 type Props = {
   meal: Meal
@@ -46,120 +47,126 @@ export const MealListItem = memo(function MealListItem({
   const foodCount = meal.items.length === 1 ? "1 food" : `${meal.items.length} foods`
 
   return (
-    <Box
-      className={`mb-2.5 rounded-none px-4 py-3.5 ${
-        stackedActions ? "flex-col gap-2" : "flex-row items-center gap-2"
-      }`}
-      style={{
-        borderWidth: borders.width,
-        borderColor: colors.border,
-        borderLeftWidth: 3,
-        borderLeftColor: accent,
-        backgroundColor: colors.surface,
-      }}
-    >
-      <Pressable
-        className={`min-w-0 flex-row items-center gap-3 active:opacity-80 ${
-          stackedActions ? "w-full" : "flex-1"
-        }`}
-        onPress={onPress}
-        disabled={logging}
-        // No aria-label: the accessible name is the visible row text, which always
-        // satisfies 2.5.3 label-in-name.
-        accessibilityRole="button"
-      >
-        <Box
-          className="h-11 w-11 shrink-0 items-center justify-center rounded-none"
-          style={{ backgroundColor: `${accent}1f` }}
-        >
-          {logging ? (
-            <ActivityIndicator size="small" color={accent} />
-          ) : (
-            <Feather name="shopping-bag" size={21} color={accent} />
-          )}
-        </Box>
-        <Box className="min-w-0 flex-1">
-          <Text
-            size="md"
-            bold
-            className="text-[15.5px] leading-5"
-            style={{ color: colors.text, flexWrap: "wrap" }}
-          >
-            {meal.name}{" "}
-          </Text>
-          <View className="mt-1 min-w-0 flex-row flex-wrap items-center gap-1.5">
-            <Text
-              size="xs"
-              className="font-tabular text-[12.5px]"
-              style={{ color: colors.textMuted }}
-            >
-              {foodCount}, {kcal} kcal
-            </Text>
-            {totals ? <MacroPills protein={protein} carbs={carbs} fat={fat} size="xs" /> : null}
-          </View>
-        </Box>
-      </Pressable>
-
+    <Plate style={{ marginHorizontal: 12, marginBottom: 12 }}>
       <Box
-        className={stackedActions ? "flex-row justify-end gap-2" : "flex-row items-center gap-2"}
+        className={`rounded-none px-4 py-3.5 ${
+          stackedActions ? "flex-col gap-2" : "flex-row items-center gap-2"
+        }`}
+        style={{
+          borderWidth: borders.width,
+          borderColor: colors.border,
+          borderLeftWidth: 3,
+          borderLeftColor: accent,
+          backgroundColor: colors.surface,
+        }}
       >
-        {onLog ? (
-          <Pressable
-            onPress={onLog}
-            disabled={logging}
-            hitSlop={8}
-            className="h-9 w-9 items-center justify-center rounded-none"
-            style={{ backgroundColor: accent }}
-            accessibilityRole="button"
-            accessibilityLabel={`Log ${meal.name}`}
+        <Pressable
+          className={`min-w-0 flex-row items-center gap-3 active:bg-background-100 ${
+            stackedActions ? "w-full" : "flex-1"
+          }`}
+          onPress={onPress}
+          disabled={logging}
+          // No aria-label: the accessible name is the visible row text, which always
+          // satisfies 2.5.3 label-in-name.
+          accessibilityRole="button"
+        >
+          <Box
+            className="h-11 w-11 shrink-0 items-center justify-center rounded-none border"
+            style={{
+              backgroundColor: accent,
+              borderWidth: borders.width,
+              borderColor: colors.border,
+            }}
           >
             {logging ? (
               <ActivityIndicator size="small" color={colors.onPrimary} />
             ) : (
-              <Feather name="plus" size={20} color={colors.onPrimary} />
+              <Feather name="shopping-bag" size={21} color={colors.onPrimary} />
             )}
-          </Pressable>
-        ) : null}
+          </Box>
+          <Box className="min-w-0 flex-1">
+            <Text
+              size="md"
+              bold
+              className="text-[15.5px] leading-5"
+              style={{ color: colors.text, flexWrap: "wrap" }}
+            >
+              {meal.name}{" "}
+            </Text>
+            <View className="mt-1 min-w-0 flex-row flex-wrap items-center gap-1.5">
+              <Text
+                size="xs"
+                className="font-tabular text-[12.5px]"
+                style={{ color: colors.textMuted }}
+              >
+                {foodCount}, {kcal} kcal
+              </Text>
+              {totals ? <MacroPills protein={protein} carbs={carbs} fat={fat} size="xs" /> : null}
+            </View>
+          </Box>
+        </Pressable>
 
-        {onEdit ? (
-          <Pressable
-            onPress={onEdit}
-            hitSlop={8}
-            className="h-9 w-9 items-center justify-center rounded-none active:bg-background-200"
-            accessibilityRole="button"
-            accessibilityLabel={`Edit ${meal.name}`}
-            style={{ backgroundColor: colors.surfaceAlt }}
-          >
-            <Feather name="edit-2" size={16} color={colors.textMuted} />
-          </Pressable>
-        ) : null}
+        <Box
+          className={stackedActions ? "flex-row justify-end gap-2" : "flex-row items-center gap-2"}
+        >
+          {onLog ? (
+            <Pressable
+              onPress={onLog}
+              disabled={logging}
+              hitSlop={8}
+              className="h-9 w-9 items-center justify-center rounded-none"
+              style={{ backgroundColor: accent }}
+              accessibilityRole="button"
+              accessibilityLabel={`Log ${meal.name}`}
+            >
+              {logging ? (
+                <ActivityIndicator size="small" color={colors.onPrimary} />
+              ) : (
+                <Feather name="plus" size={20} color={colors.onPrimary} />
+              )}
+            </Pressable>
+          ) : null}
 
-        {onDuplicate ? (
-          <Pressable
-            onPress={onDuplicate}
-            hitSlop={8}
-            className="h-9 w-9 items-center justify-center rounded-none active:bg-background-200"
-            accessibilityRole="button"
-            accessibilityLabel={`Duplicate ${meal.name}`}
-            style={{ backgroundColor: colors.surfaceAlt }}
-          >
-            <Feather name="copy" size={16} color={colors.textMuted} />
-          </Pressable>
-        ) : null}
+          {onEdit ? (
+            <Pressable
+              onPress={onEdit}
+              hitSlop={8}
+              className="h-9 w-9 items-center justify-center rounded-none active:bg-background-200"
+              accessibilityRole="button"
+              accessibilityLabel={`Edit ${meal.name}`}
+              style={{ backgroundColor: colors.surfaceAlt }}
+            >
+              <Feather name="edit-2" size={16} color={colors.textMuted} />
+            </Pressable>
+          ) : null}
 
-        {onDelete ? (
-          <Pressable
-            onPress={onDelete}
-            hitSlop={6}
-            className="h-8 w-8 items-center justify-center rounded-none"
-            style={{ backgroundColor: `${colors.danger}14` }}
-            accessibilityRole="button"
-            accessibilityLabel={`Delete ${meal.name}`}
-          >
-            <Feather name="trash-2" size={15} color={colors.danger} />
-          </Pressable>
-        ) : null}
+          {onDuplicate ? (
+            <Pressable
+              onPress={onDuplicate}
+              hitSlop={8}
+              className="h-9 w-9 items-center justify-center rounded-none active:bg-background-200"
+              accessibilityRole="button"
+              accessibilityLabel={`Duplicate ${meal.name}`}
+              style={{ backgroundColor: colors.surfaceAlt }}
+            >
+              <Feather name="copy" size={16} color={colors.textMuted} />
+            </Pressable>
+          ) : null}
+
+          {onDelete ? (
+            <Pressable
+              onPress={onDelete}
+              hitSlop={6}
+              className="h-8 w-8 items-center justify-center rounded-none"
+              style={{ backgroundColor: `${colors.danger}14` }}
+              accessibilityRole="button"
+              accessibilityLabel={`Delete ${meal.name}`}
+            >
+              <Feather name="trash-2" size={15} color={colors.danger} />
+            </Pressable>
+          ) : null}
+        </Box>
       </Box>
-    </Box>
+    </Plate>
   )
 })
