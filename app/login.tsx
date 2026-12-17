@@ -517,7 +517,7 @@ export default function LoginScreen() {
                   accessibilityState={{ expanded: googleHelpExpanded }}
                   accessibilityLabel="Registered with Google? Show instructions"
                 >
-                  <Box className="flex-1 flex-row items-start gap-2">
+                  <Box className="flex-1 flex-row items-center gap-2">
                     <IconWell icon="help-circle" accent={colors.primary} size={32} tone="tint" />
                     <Text
                       size="sm"

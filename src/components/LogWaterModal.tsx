@@ -263,7 +263,7 @@ export function LogWaterModal({ visible, initialDateKey, onClose, onSaved }: Pro
                 disabled={saving}
                 accessibilityRole="button"
                 accessibilityLabel={`Add ${formatWaterAmount(amount, settings.units)} of water`}
-                className="min-w-[76px] flex-1 items-center rounded-none border px-3 py-2.5 active:bg-background-100"
+                className="min-w-[76px] flex-1 items-center rounded-none border px-2 py-2.5 active:bg-background-100"
                 style={{
                   borderWidth: borders.width,
                   borderColor: accent,
@@ -275,6 +275,9 @@ export function LogWaterModal({ visible, initialDateKey, onClose, onSaved }: Pro
                 <Text
                   size="sm"
                   bold
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.7}
                   className="font-tabular"
                   style={{
                     color: colors.onPrimary,

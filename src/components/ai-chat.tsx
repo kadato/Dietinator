@@ -490,13 +490,18 @@ export function ChatComposer({
   )
 }
 
+// The composer row is 48 tall, the send key's minHeight. Symmetric vertical
+// padding makes the single-line field and its placeholder 48 tall on native
+// too. The placeholder then centers against the key instead of sitting low.
+const INPUT_PADDING_Y = Platform.select({ ios: 14, android: 13, default: 11 })
+
 const styles = StyleSheet.create({
   input: {
     fontSize: 14,
     lineHeight: 20,
     maxHeight: 110,
-    paddingTop: Platform.select({ ios: 10, android: 8, default: 11 }),
-    paddingBottom: Platform.select({ ios: 10, android: 8, default: 11 }),
+    paddingTop: INPUT_PADDING_Y,
+    paddingBottom: INPUT_PADDING_Y,
     paddingHorizontal: 0,
     fontFamily: fonts.mono,
     includeFontPadding: false,

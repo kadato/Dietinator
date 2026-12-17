@@ -1618,7 +1618,10 @@ const createStyles = (colors: ColorPalette) =>
       marginBottom: spacing.md,
     },
     tabItem: {
-      flex: 1,
+      // Do not use flex: 1 here. Inside Plate's auto-height wrapper, flex
+      // overrides the fixed height on Android and collapses the key to a
+      // label-less sliver.
+      width: "100%",
       minWidth: 0,
       height: 52,
       flexDirection: "row",

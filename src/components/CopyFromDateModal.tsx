@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import {
   ActivityIndicator,
   Modal,
@@ -8,6 +8,8 @@ import {
   StyleSheet,
   Text,
   View,
+  useWindowDimensions,
+  type LayoutChangeEvent,
 } from "react-native"
 import { Feather } from "@expo/vector-icons"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
@@ -55,9 +57,20 @@ export function CopyFromDateModal({
   useEscapeToClose(visible, onClose)
   const { colors } = useTheme()
   const { isMedium } = useLayout()
+  const { height: windowHeight } = useWindowDimensions()
   const insets = useSafeAreaInsets()
   const safeBottom = insets.bottom
   const styles = useThemedStyles(createStyles)
+  // A definite height lets the inner column size the preview list and keep
+  // the actions docked on native. Percentage max heights alone let the flex
+  // child collapse on Android, clipping the whole sheet to its header.
+  const sheetHeight = Math.min(Math.round(windowHeight * 0.88), 720)
+  const [headerHeight, setHeaderHeight] = useState(79)
+  const onHeaderLayout = useCallback((event: LayoutChangeEvent) => {
+    const measured = event.nativeEvent.layout.height
+    setHeaderHeight((prev) => (Math.abs(prev - measured) > 0.5 ? measured : prev))
+  }, [])
+  const bodyHeight = Math.max(sheetHeight - headerHeight - borders.width * 2, 0)
   const prevPress = usePressedState()
   const nextPress = usePressedState()
   const cancelPress = usePressedState()
@@ -221,15 +234,17 @@ export function CopyFromDateModal({
             },
           ]}
         >
-          <Plate style={{ width: "100%", maxWidth: 420, maxHeight: "88%" }}>
-            <View style={styles.sheet}>
-              <ModalHeader
-                icon="copy"
-                accent={colors.primary}
-                title="Copy from date"
-                subtitle={`to ${formatDisplayDate(targetDateKey)}`}
-              />
-              <View style={{ padding: spacing.md, flex: 1, minHeight: 0 }}>
+          <Plate style={{ width: "100%", maxWidth: 420, height: sheetHeight }}>
+            <View style={[styles.sheet, { height: sheetHeight }]}>
+              <View onLayout={onHeaderLayout}>
+                <ModalHeader
+                  icon="copy"
+                  accent={colors.primary}
+                  title="Copy from date"
+                  subtitle={`to ${formatDisplayDate(targetDateKey)}`}
+                />
+              </View>
+              <View style={{ padding: spacing.md, height: bodyHeight, minHeight: 0 }}>
                 <View style={styles.monthRow}>
                   <Plate style={{ flexShrink: 0 }}>
                     <Pressable
@@ -506,9 +521,10 @@ export function CopyFromDateModal({
                       onPress={onClose}
                       onPressIn={cancelPress.onPressIn}
                       onPressOut={cancelPress.onPressOut}
-                      className="flex-1 items-center justify-center"
+                      className="items-center justify-center"
                       style={[
                         {
+                          width: "100%",
                           height: 52,
                           borderWidth: borders.width,
                           borderColor: colors.border,
@@ -546,9 +562,10 @@ export function CopyFromDateModal({
                       onPressIn={copyPress.onPressIn}
                       onPressOut={copyPress.onPressOut}
                       disabled={!canCopy}
-                      className="flex-1 items-center justify-center"
+                      className="items-center justify-center"
                       style={[
                         {
+                          width: "100%",
                           height: 52,
                           borderWidth: borders.width,
                           borderColor: colors.border,
@@ -608,7 +625,6 @@ const createStyles = (colors: ColorPalette) =>
       borderColor: colors.border,
       width: "100%",
       maxWidth: 420,
-      maxHeight: "100%",
       overflow: "hidden",
       alignSelf: "center",
       elevation: 0,
@@ -716,10 +732,10 @@ const createStyles = (colors: ColorPalette) =>
       borderColor: colors.border,
       backgroundColor: colors.surfaceAlt,
       padding: spacing.sm,
-      // Flexes within the sheet's max height instead of a fixed 260px, so
-      // the calendar, preview, and actions always fit on short screens.
+      // Flexes within the sheet's height instead of a fixed 260px, so the
+      // calendar, preview, and actions always fit on short screens.
       flex: 1,
-      minHeight: 170,
+      minHeight: 0,
       overflow: "hidden",
     },
     previewHeader: {
@@ -786,6 +802,7 @@ const createStyles = (colors: ColorPalette) =>
     },
     previewContent: {
       flex: 1,
+      minHeight: 0,
       position: "relative",
     },
     loadingOverlay: {

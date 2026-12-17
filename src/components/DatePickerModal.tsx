@@ -313,7 +313,10 @@ const createStyles = (colors: ColorPalette) =>
     },
     cell: {
       width: `${100 / 7}%`,
-      aspectRatio: 1.05,
+      // An explicit height keeps the day label centered inside the cell on
+      // Android. With a wrapped percentage width, aspectRatio resolved to a
+      // short box there and pushed the number to the bottom edge.
+      height: 44,
       alignItems: "center",
       justifyContent: "center",
       borderRadius: radii.none,

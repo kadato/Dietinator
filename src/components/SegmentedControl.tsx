@@ -34,15 +34,18 @@ export function SegmentedControl<T extends string>({
         return (
           <Plate key={option.value} style={{ flex: 1 }}>
             <Pressable
-              className={`min-w-0 flex-1 items-center py-2 ${narrow ? "px-1" : "px-2"}`}
+              className={`min-w-0 items-center ${narrow ? "px-1" : "px-2"}`}
               style={{
+                width: "100%",
                 backgroundColor: active ? accent : colors.surface,
                 borderWidth: borders.width,
                 borderColor: colors.border,
                 borderRadius: radii.none,
                 // Fixed 48 height, not minHeight: stacked SettingsRows stretch
                 // children vertically, which inflated segments to row height.
-                // Deterministic height keeps labels dead-center everywhere.
+                // Do not use flex: 1 here. In an auto-height row, flex
+                // overrides the height on Android and collapses the control
+                // to zero.
                 height: 48,
                 justifyContent: "center",
               }}
