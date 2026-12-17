@@ -282,7 +282,7 @@ Left rail mirrors the mobile dock rotated vertical: separated keys on the paper 
 
 ### Calorie gauge
 
-Square perimeter gauge, not a circle. Size runs 176 to 208 by viewport. The `surfaceAlt` track sits inside a 1.5px ink frame, so the square reads at 0%. Macro segments run clockwise from the top-left corner at 10 stroke scaled by size, sharp mitred corners, with a 3px track gap between segments and a filled notch marking the start corner. Over goal, the frame and notch turn danger. Center stacks only the eaten count in mono extra bold tabular fit by text length (one or two digits get a taller cap plus a KCAL unit, so a lone slashed 0 reads as a number) over a LEFT or OVER line, then Adjust tomorrow when over. The card header band already carries consumed and goal, so the center never repeats them. The gauge and the container share the same square.
+Square perimeter gauge, not a circle. Size runs 176 to 208 by viewport. The `surfaceAlt` track sits inside a 1.5px ink frame, so the square reads at 0%. Macro segments run clockwise from the top-left corner at 10 stroke scaled by size, with sharp mitred corners and no gap between segments. A filled notch marks the start corner only when the gauge has fill. Over goal, the frame and notch turn danger. Center stacks only the eaten count in mono extra bold tabular fit by text length (one or two digits get a taller cap plus a KCAL unit, so a lone slashed 0 reads as a number) over a LEFT or OVER line, then Adjust tomorrow when over. The card header band already carries consumed and goal, so the center never repeats them. The gauge and the container share the same square.
 
 ### Loading spinner
 
