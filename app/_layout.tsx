@@ -186,6 +186,15 @@ function RootNavigator() {
   // segments was still [] on first frame and router.replace hadn't fired yet.
   // Keeping a spinner here forever looked like a frozen splash.
 
+  const modalOptions = {
+    presentation: "modal",
+    // Modal screens are sheets and dismiss with a downward swipe on iOS.
+    // The horizontal card direction below would otherwise leave sheets with
+    // no working vertical gesture.
+    gestureDirection: "vertical",
+    fullScreenGestureEnabled: true,
+  } as const
+
   return (
     <NavigationThemeProvider value={navTheme}>
       <StatusBar style={isDark ? "light" : "dark"} />
@@ -194,20 +203,20 @@ function RootNavigator() {
           headerShown: false,
           contentStyle: { backgroundColor: colors.background },
           gestureEnabled: true,
+          // Card screens use edge-only swipe back. Full-screen swipe conflicts
+          // with horizontal serving chips and the calorie ring.
           gestureDirection: "horizontal",
-          // Use only edge swipe. Full-screen swipe conflicts with horizontal serving
-          // chips, swipeable diary rows, and the calorie ring.
           fullScreenGestureEnabled: false,
         }}
       >
         <Stack.Screen name="login" />
         <Stack.Screen name="privacy" />
         <Stack.Screen name="(tabs)" />
-        <Stack.Screen name="log-meal" options={{ presentation: "modal" }} />
-        <Stack.Screen name="manual-entry" options={{ presentation: "modal" }} />
-        <Stack.Screen name="meal-builder" options={{ presentation: "modal" }} />
-        <Stack.Screen name="scan" options={{ presentation: "modal" }} />
-        <Stack.Screen name="add-food" options={{ presentation: "modal" }} />
+        <Stack.Screen name="log-meal" options={modalOptions} />
+        <Stack.Screen name="manual-entry" options={modalOptions} />
+        <Stack.Screen name="meal-builder" options={modalOptions} />
+        <Stack.Screen name="scan" options={modalOptions} />
+        <Stack.Screen name="add-food" options={modalOptions} />
       </Stack>
     </NavigationThemeProvider>
   )

@@ -137,6 +137,8 @@ Every query that summarizes history stops at today with `toDateKey()`. Keep that
 
 When you change storage, camera, or native modules, test both native and web.
 
+Keep `android.predictiveBackGestureEnabled` false. React Native 0.86 only registers its predictive-back callback on Android 16 and later. On Android 13-15, enabling the setting makes BackHandler events never arrive. System Back, from the hardware key or an edge swipe, then exits the app instead of popping screens or dismissing Settings drilldowns. `react-native-screens` has no predictive back animation for the setting to enable.
+
 ## TypeScript
 
 - `strict` is on. Avoid `any` without justification. Prefer `unknown` and narrowing for errors.
