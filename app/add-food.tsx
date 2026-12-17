@@ -3,7 +3,7 @@ import { usePressedState } from "@/hooks/usePressedState"
 import { View, Text, StyleSheet, Pressable, ScrollView, Keyboard, TextInput } from "react-native"
 import { useKeyboardInset } from "@/hooks/useKeyboardVisible"
 import { LoadingSpinner } from "@/components/LoadingSpinner"
-import { useLocalSearchParams } from "expo-router"
+import { Stack, useLocalSearchParams, useNavigation } from "expo-router"
 import { Feather, MaterialCommunityIcons } from "@expo/vector-icons"
 import { getDiaryEntriesForDate, logFood, updateDiaryEntry } from "@/services/diary"
 import { getFoodRemote, isUsableCacheRow } from "@/services/yazio/foods"
@@ -37,6 +37,7 @@ import {
 } from "@/utils/food-display"
 import { routeParam } from "@/utils/route"
 import { formatDisplayDate, toDateKey } from "@/utils/date"
+import { confirmAction } from "@/utils/confirm"
 import { DailyImpactCard } from "@/components/DailyImpactCard"
 import { NutritionFactsCard } from "@/components/NutritionFactsCard"
 import { DatePickerModal } from "@/components/DatePickerModal"
@@ -150,6 +151,7 @@ async function resolveFoodFresh(
 
 export default function AddFoodScreen() {
   const safeBack = useSafeBack()
+  const navigation = useNavigation()
   const styles = useThemedStyles(createStyles)
   const { colors } = useTheme()
   const { isWide } = useLayout()
@@ -174,6 +176,7 @@ export default function AddFoodScreen() {
   const [isFavorite, setIsFavorite] = useState(false)
   const [amount, setAmount] = useState("")
   const [saving, setSaving] = useState(false)
+  const [draftDirty, setDraftDirty] = useState(false)
   const dockBackPress = usePressedState()
   const dockSavePress = usePressedState()
   const [favoriteToggling, setFavoriteToggling] = useState(false)
@@ -185,6 +188,28 @@ export default function AddFoodScreen() {
   // True once the user edits the amount. Background detail patches must not
   // clobber a typed or history-prefilled portion.
   const amountTouched = useRef(false)
+  // Synchronous save flag, same as manual-entry. Route removal during save
+  // must bypass the discard guard.
+  const savingRef = useRef(false)
+  const isDirty = draftDirty && !saving
+
+  // Disable the iOS sheet swipe while edits are unsaved. The beforeRemove
+  // guard below covers the back button and system back on every platform.
+  const gestureOptions = useMemo(() => ({ gestureEnabled: !isDirty }), [isDirty])
+
+  useEffect(() => {
+    const unsub = navigation.addListener("beforeRemove", (e) => {
+      if (savingRef.current || !isDirty) return
+      e.preventDefault()
+      confirmAction({
+        title: "Discard changes?",
+        message: "This food has unsaved edits. Discard them and go back?",
+        confirmLabel: "Discard",
+        onConfirm: () => navigation.dispatch(e.data.action),
+      })
+    })
+    return unsub
+  }, [navigation, isDirty])
 
   useEffect(() => {
     let cancelled = false
@@ -367,13 +392,20 @@ export default function AddFoodScreen() {
   const selectServing = useCallback(
     (option: FoodServing) => {
       if (!food) return
-      setFood({
-        ...food,
-        serving: resolveServingOption(food.nutrients, food.serving, food.base_unit || "g", option),
-      })
+      const nextServing = resolveServingOption(
+        food.nutrients,
+        food.serving,
+        food.base_unit || "g",
+        option,
+      )
+      const changed =
+        servingOptionKey(food.serving) !== servingOptionKey(nextServing) ||
+        String(option.amount) !== amount
+      setFood({ ...food, serving: nextServing })
       setAmount(String(option.amount))
+      if (changed) setDraftDirty(true)
     },
-    [food],
+    [amount, food],
   )
 
   const handleToggleFavorite = async () => {
@@ -391,13 +423,14 @@ export default function AddFoodScreen() {
 
   const handleSave = async () => {
     Keyboard.dismiss()
-    if (saving) return
+    if (saving || savingRef.current) return
     if (!food) return
     const amt = Number(amount)
     if (!amt || amt <= 0) {
       showWarning("Enter a positive amount.", "Invalid amount")
       return
     }
+    savingRef.current = true
     setSaving(true)
     try {
       if (isEditing && entryId) {
@@ -418,6 +451,7 @@ export default function AddFoodScreen() {
       }
       safeBack()
     } catch (error) {
+      savingRef.current = false
       showError(error, "Could not save entry.")
     } finally {
       setSaving(false)
@@ -469,6 +503,7 @@ export default function AddFoodScreen() {
 
   return (
     <View style={styles.container} onLayout={onRootLayout}>
+      <Stack.Screen options={gestureOptions} />
       <ModalContainer maxWidth={560} topOffset={TOP_OFFSET}>
         <ScrollView
           style={styles.scroll}
@@ -555,7 +590,11 @@ export default function AddFoodScreen() {
                         <Plate key={meal}>
                           <Pressable
                             style={[styles.mealChip, active && styles.mealChipSelected]}
-                            onPress={() => setSelectedMeal(meal)}
+                            onPress={() => {
+                              if (meal === selectedMeal) return
+                              setSelectedMeal(meal)
+                              setDraftDirty(true)
+                            }}
                             accessibilityRole="button"
                             accessibilityLabel={MEAL_LABELS[meal]}
                             accessibilityState={{ selected: active }}
@@ -614,7 +653,10 @@ export default function AddFoodScreen() {
               <Plate>
                 <TextInput
                   value={note}
-                  onChangeText={setNote}
+                  onChangeText={(text) => {
+                    setNote(text)
+                    setDraftDirty(true)
+                  }}
                   placeholder="Extra sauce, lunch with Ana…"
                   placeholderTextColor={colors.textMuted}
                   accessibilityLabel="Entry note"
@@ -694,6 +736,7 @@ export default function AddFoodScreen() {
                     value={amount}
                     onChangeText={(text) => {
                       amountTouched.current = true
+                      setDraftDirty(true)
                       setAmount(text)
                     }}
                     onSubmit={() => void handleSave()}
@@ -730,6 +773,7 @@ export default function AddFoodScreen() {
                           food.serving.amount || (unit === "g" || unit === "ml" ? 100 : 1)
                         const val = Math.round(base * mult * 10) / 10
                         amountTouched.current = true
+                        setDraftDirty(true)
                         setAmount(String(val))
                       }}
                       style={styles.multiplierChip}
@@ -805,7 +849,12 @@ export default function AddFoodScreen() {
       <DatePickerModal
         visible={datePickerOpen}
         dateKey={entryDate}
-        onSelect={(key) => setEntryDate(key)}
+        onSelect={(key) => {
+          if (key !== entryDate) {
+            setEntryDate(key)
+            setDraftDirty(true)
+          }
+        }}
         onClose={() => setDatePickerOpen(false)}
       />
     </View>
