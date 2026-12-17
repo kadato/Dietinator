@@ -36,25 +36,25 @@ describe("CalorieRing swipe gesture", () => {
 
 describe("ringSegments", () => {
   it("returns nothing at zero fill", () => {
-    expect(ringSegments(0, 40, 30, true, SEGMENT_COLORS, 3)).toEqual([])
+    expect(ringSegments(0, 40, 30, true, SEGMENT_COLORS)).toEqual([])
   })
 
-  it("cuts the given gap between macro segments and keeps raw offsets", () => {
-    const segments = ringSegments(300, 40, 30, true, SEGMENT_COLORS, 3)
+  it("joins macro segments edge to edge with no gap", () => {
+    const segments = ringSegments(300, 40, 30, true, SEGMENT_COLORS)
     expect(segments).toEqual([
-      { len: 117, color: "#p", offset: 0 },
-      { len: 87, color: "#c", offset: 120 },
+      { len: 120, color: "#p", offset: 0 },
+      { len: 90, color: "#c", offset: 120 },
       { len: 90, color: "#f", offset: 210 },
     ])
   })
 
-  it("drops a segment too small to show past its gap", () => {
-    const segments = ringSegments(300, 0.5, 50, true, SEGMENT_COLORS, 3)
+  it("drops a segment too small to show", () => {
+    const segments = ringSegments(300, 0.1, 50, true, SEGMENT_COLORS)
     expect(segments.map((s) => s.color)).toEqual(["#c", "#f"])
   })
 
-  it("renders one ungapped segment when no macros are logged", () => {
-    expect(ringSegments(120, 0, 0, false, SEGMENT_COLORS, 3)).toEqual([
+  it("renders one segment when no macros are logged", () => {
+    expect(ringSegments(120, 0, 0, false, SEGMENT_COLORS)).toEqual([
       { len: 120, color: "#p", offset: 0 },
     ])
   })

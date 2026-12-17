@@ -33,20 +33,14 @@ export function createSwipeGesture(onSwipeLeft?: () => void, onSwipeRight?: () =
     })
 }
 
-/** Track gap, in perimeter px, cut between macro segments. */
-export const RING_SEGMENT_GAP = 3
-
 export type RingSegment = { len: number; color: string; offset: number }
 
 /**
- * Perimeter segments for the square gauge. `len` is the rendered length:
- * every segment except the last visible one gives up `gap` px to the track,
- * so the macro split reads as separate blocks of ink. `offset` stays on raw
- * cumulative positions, gaps included. Segments too small to show past
- * their gap drop out. With no macros the whole fill is one ungapped
- * protein-colored block. Callers pass gap = stroke width + the visible gap
- * they want, because the square line cap extends each dash end by half the
- * stroke width and would otherwise close a small gap entirely.
+ * Perimeter segments for the square gauge. `len` is the rendered length and
+ * `offset` is the cumulative start along the perimeter. Segments meet edge
+ * to edge with no gap. The square line caps overlap at each join, so no track
+ * shows between colors. Segments too small to show are dropped. With no
+ * macros the whole fill is one protein-colored block.
  */
 export function ringSegments(
   fillTotal: number,
@@ -54,7 +48,6 @@ export function ringSegments(
   carbsPct: number,
   hasMacros: boolean,
   colors: { protein: string; carbs: string; fat: string },
-  gap: number,
 ): RingSegment[] {
   if (!(fillTotal > 0.5)) return []
 
@@ -68,14 +61,13 @@ export function ringSegments(
       ]
     : [{ len: fillTotal, color: colors.protein }]
 
-  const visible = raw.filter((s) => s.len > 0.5)
   const segments: RingSegment[] = []
   let offset = 0
-  visible.forEach((seg, index) => {
-    const len = seg.len - (index < visible.length - 1 ? gap : 0)
-    if (len > 0.5) segments.push({ len, color: seg.color, offset })
+  for (const seg of raw) {
+    if (seg.len <= 0.5) continue
+    segments.push({ len: seg.len, color: seg.color, offset })
     offset += seg.len
-  })
+  }
   return segments
 }
 
@@ -119,20 +111,13 @@ export const CalorieRing = memo(function CalorieRing({
 
   const { macroKcal: macroSumKcal, proteinPct, carbsPct } = computeMacroRatios(protein, carbs, fat)
 
-  // Macro segments along the perimeter, with track gaps between them. When
-  // no macros are logged the whole fill is breakfast blue.
-  const svgSegments = ringSegments(
-    fillTotal,
-    proteinPct,
-    carbsPct,
-    macroSumKcal > 0,
-    {
-      protein: colors.breakfast,
-      carbs: colors.lunch,
-      fat: colors.dinner,
-    },
-    strokeWidth + RING_SEGMENT_GAP,
-  )
+  // Macro segments along the perimeter, meeting edge to edge. When no macros
+  // are logged the whole fill is breakfast blue.
+  const svgSegments = ringSegments(fillTotal, proteinPct, carbsPct, macroSumKcal > 0, {
+    protein: colors.breakfast,
+    carbs: colors.lunch,
+    fat: colors.dinner,
+  })
 
   const pct = goal > 0 ? Math.round(progress * 100) : 0
   const frameColor = over > 0 ? colors.danger : colors.border
@@ -208,7 +193,9 @@ export const CalorieRing = memo(function CalorieRing({
               stroke={frameColor}
               strokeWidth={borders.width}
             />
-            <Rect x={0} y={0} width={notchSize} height={notchSize} fill={frameColor} />
+            {svgSegments.length > 0 ? (
+              <Rect x={0} y={0} width={notchSize} height={notchSize} fill={frameColor} />
+            ) : null}
           </Svg>
 
           <View style={[styles.ringCenter, { width: innerSize, height: innerSize }]}>
