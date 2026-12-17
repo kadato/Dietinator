@@ -236,6 +236,7 @@ export default function AiScreen() {
         }}
         accessibilityRole="button"
         accessibilityLabel="Open AI settings"
+        hitSlop={8}
         className="rounded-none border px-3 py-1.5 active:bg-background-100"
         style={{
           borderWidth: borders.width,

@@ -949,6 +949,8 @@ const createStyles = (colors: ColorPalette) =>
       gap: 6,
     },
     mealChip: {
+      minHeight: 44,
+      justifyContent: "center",
       paddingHorizontal: spacing.md,
       paddingVertical: 7,
       borderRadius: radii.none,
@@ -971,6 +973,7 @@ const createStyles = (colors: ColorPalette) =>
       fontFamily: fonts.mono,
     },
     dateChip: {
+      minHeight: 44,
       flexDirection: "row",
       alignItems: "center",
       alignSelf: "flex-start",
