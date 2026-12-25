@@ -5,30 +5,31 @@
  * - Serves `dist/` with the COEP/COOP headers wa-sqlite needs (SharedArrayBuffer)
  * - Proxies `/api/yazio/*` to the YAZIO API exactly like the Metro dev middleware,
  *   so the production web build keeps the same online behavior as `npm start`
- * - Gzip-compresses static assets for snappier loads
+ * - Compresses static assets with Brotli or Gzip
  *
  * Usage: npm run serve:web   (PORT env overrides the default 8082)
  */
 import { createServer } from "node:http"
 import { createReadStream, existsSync, readdirSync, readFileSync, statSync } from "node:fs"
-import { join, normalize, relative } from "node:path"
-import { brotliCompressSync, gzipSync } from "node:zlib"
+import { join, normalize, relative, resolve, sep } from "node:path"
+import { brotliCompressSync, constants as zlibConstants, gzipSync } from "node:zlib"
 import { fileURLToPath } from "node:url"
 import { createRequire } from "node:module"
 
 // MCP server + agent snapshot bridge (shared with the Metro dev middleware).
 const require = createRequire(import.meta.url)
 const { createSnapshotStore, createAgentMiddleware } = require("./mcp-server.cjs")
+const { YAZIO_PROXY_PREFIX, proxyYazioRequest } = require("./yazio-proxy.cjs")
 
 const PORT = Number(process.env.PORT ?? 8082)
-const ROOT = join(
+const ROOT = resolve(
   fileURLToPath(new URL(".", import.meta.url)),
   "..",
   process.env.DIST_DIR ?? "dist",
 )
+const ROOT_PREFIX = ROOT.endsWith(sep) ? ROOT : `${ROOT}${sep}`
 
-const YAZIO_API_BASE = "https://yzapi.yazio.com/v15"
-const YAZIO_PROXY_PREFIX = "/api/yazio"
+const BROTLI_QUALITY = 5
 
 const MIME = {
   ".html": "text/html; charset=utf-8",
@@ -47,57 +48,9 @@ const MIME = {
   ".woff2": "font/woff2",
 }
 
-function readRequestBody(req) {
-  return new Promise((resolve, reject) => {
-    const chunks = []
-    req.on("data", (chunk) => chunks.push(chunk))
-    req.on("end", () => resolve(Buffer.concat(chunks)))
-    req.on("error", reject)
-  })
-}
-
-async function proxyYazioRequest(req, res) {
-  const requestUrl = new URL(req.url ?? "/", `http://localhost:${PORT}`)
-  const targetPath = requestUrl.pathname.replace(YAZIO_PROXY_PREFIX, "") + requestUrl.search
-  const targetUrl = `${YAZIO_API_BASE}${targetPath}`
-
-  const headers = { ...req.headers }
-  delete headers.host
-  delete headers.connection
-
-  const hasBody = req.method !== "GET" && req.method !== "HEAD"
-  const body = hasBody ? await readRequestBody(req) : undefined
-
-  // A hung upstream must fail fast as a 502, not leave the browser spinning.
-  // The app wraps YAZIO calls in withRetry and will retry a 502.
-  const upstream = await fetch(targetUrl, {
-    method: req.method,
-    headers,
-    body: body?.length ? body : undefined,
-    signal: AbortSignal.timeout(15_000),
-  })
-
-  res.statusCode = upstream.status
-  const payload = Buffer.from(await upstream.arrayBuffer())
-  upstream.headers.forEach((value, key) => {
-    const lower = key.toLowerCase()
-    if (
-      lower === "transfer-encoding" ||
-      lower === "content-encoding" ||
-      lower === "content-length"
-    ) {
-      return
-    }
-    res.setHeader(key, value)
-  })
-  res.setHeader("Content-Length", String(payload.length))
-  res.end(payload)
-}
-
 function serveStatic(req, res, urlPath) {
-  setSecurityHeaders(res)
   let filePath = normalize(join(ROOT, urlPath))
-  if (!filePath.startsWith(ROOT)) {
+  if (filePath !== ROOT && !filePath.startsWith(ROOT_PREFIX)) {
     res.statusCode = 403
     res.end("Forbidden")
     return
@@ -190,27 +143,27 @@ function serveStatic(req, res, urlPath) {
     if (!cached) {
       let raw = readFileSync(filePath)
       if (isHtml) raw = Buffer.from(decorateHtml(raw.toString("utf8")), "utf8")
-      const br = acceptEncoding.includes("br")
-        ? brotliCompressSync(raw, { params: { [BROTLI_QUALITY]: 5 } })
-        : null
-      const gz = acceptEncoding.includes("gzip") ? gzipSync(raw) : null
-      cached = { br, gz, raw }
+      cached = {
+        br: brotliCompressSync(raw, {
+          params: { [zlibConstants.BROTLI_PARAM_QUALITY]: BROTLI_QUALITY },
+        }),
+        gz: gzipSync(raw),
+        raw,
+      }
       compressCache.set(cacheKey, cached)
       // Keep the cache bounded, a handful of assets is all a build produces.
       if (compressCache.size > 64) {
         compressCache.delete(compressCache.keys().next().value)
       }
     }
-    let body = null
+    let body = cached.raw
     let encoding = null
-    if (cached.br) {
+    if (acceptEncoding.includes("br")) {
       body = cached.br
       encoding = "br"
-    } else if (cached.gz) {
+    } else if (acceptEncoding.includes("gzip")) {
       body = cached.gz
       encoding = "gzip"
-    } else {
-      body = cached.raw
     }
     res.setHeader("Content-Length", String(body.length))
     if (encoding) res.setHeader("Content-Encoding", encoding)
@@ -281,7 +234,6 @@ if (WORKER_PRELOAD_URL) {
   console.log(`Preloading ${WORKER_PRELOAD_URL} from the HTML shell`)
 }
 
-const BROTLI_QUALITY = 5
 const compressCache = new Map()
 const agentMiddleware = createAgentMiddleware(createSnapshotStore())
 
@@ -316,7 +268,7 @@ function decorateHtml(raw) {
   return out
 }
 
-createServer((req, res) => {
+const server = createServer((req, res) => {
   res.setHeader("Cross-Origin-Embedder-Policy", "credentialless")
   res.setHeader("Cross-Origin-Opener-Policy", "same-origin")
   setSecurityHeaders(res)
@@ -352,3 +304,13 @@ createServer((req, res) => {
     "E2E: npm run test:e2e  |  Dev loop: npm run dev:web  |  Iterate: npm run test:e2e:dev",
   )
 })
+
+// Exit immediately on SIGTERM/SIGINT instead of waiting for keep-alive sockets to drain.
+function shutdown() {
+  server.closeAllConnections?.()
+  server.close(() => process.exit(0))
+  setTimeout(() => process.exit(0), 2000).unref()
+}
+
+process.once("SIGTERM", shutdown)
+process.once("SIGINT", shutdown)

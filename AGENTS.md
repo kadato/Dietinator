@@ -26,7 +26,7 @@ Dietinator is a personal calorie tracker built with Expo SDK 57 and React Native
 | UI           | **gluestack-ui v3** and **NativeWind** v4 in `components/ui` and `global.css`                       |
 | TypeScript   | `strict: true`                                                                                      |
 
-Start scripts go through `scripts/expo-cli.cjs` for the Node version gate and `polyfill-os.cjs`. Unless you debug the wrapper, use `pnpm start`, not raw `npx expo`.
+Start scripts go through `scripts/expo-cli.cjs` for the Node version gate. Unless you debug the wrapper, use `pnpm start`, not raw `npx expo`.
 
 ## Repository layout
 
@@ -183,6 +183,16 @@ pnpm run test:e2e:dev # Playwright against a running `pnpm run dev:web` (fast lo
 **Quality gates.** Husky pre-commit runs `lint-staged` with eslint fix and prettier on staged files. CI in `.github/workflows/ci.yml` runs typecheck, lint, `format:check`, e2e, and a gitleaks secret scan on every push and PR. Dependabot updates pnpm and GitHub Actions weekly. Dependabot ignores `yazio` as an unofficial API, so pin `yazio` manually.
 
 **Iteration notes.** Expo SDK 57 is Metro-only with no Vite. For web UI iteration, use `pnpm run dev:web` and `pnpm run test:e2e:dev`. E2E tests seed a fake local session in localStorage and never need YAZIO credentials. Run only the local-first path. Playwright MCP is configured in `.opencode/opencode.json`. Prefer Playwright MCP over handwritten selectors when you drive the browser.
+
+**Compute and iteration hygiene.**
+
+- Run targeted checks during iteration (`eslint <files>`, `prettier --check <files>`, `jest <files>`, `playwright test <spec>`). Run the full repo gates once before finishing.
+- Do not run `build:web`, Playwright, and Gradle concurrently on low-RAM hosts (~10 GiB). Kill any orphaned `expo-cli.cjs` dev server when done.
+- Do not block turns with `gh run watch` or `sleep 100`/`sleep 120` log-polling loops. Push and check once with `gh run list --limit 3`, and rely on background task exit notifications.
+- Batch `adb` inspections (for example, `screencap` + `uiautomator dump` in one `adb shell` call) instead of separate round-trips, and prefer Fast Refresh or `adb install --fastdeploy` over repeated full release APK reinstalls during UI iteration.
+- On WSL2 mirrored networking, closed ports on `127.0.0.1` can drop SYNs (~150s stall). `playwright.config.ts` and `scripts/capture-screenshots.mjs` probe `[::1]` when loopback IPv6 is present; prefer `pnpm run test:e2e:quick` and `PW_WORKERS` overrides only when RAM allows.
+- `tsc`, `eslint`, and `prettier` are cached/incremental; `jest` caps workers at `50%` so `--runInBand` is normally unnecessary.
+- `metro.config.js` caps Linux workers at `4` (override with `METRO_MAX_WORKERS`). `scripts/expo-cli.cjs` scales the Node heap to 50% of system RAM (2–6 GB).
 
 **Dev Container.** `.devcontainer/devcontainer.json` has Node 22 and runs `pnpm install` on create. It exposes ports 8081, 8082, and 19000 and later.
 

@@ -14,7 +14,7 @@
  *   - Water: get_water, log_water, delete_water
  *   - Weight: get_weight, log_weight, delete_weight
  *   - Meals: get_meals, log_meal, save_meal, delete_meal
- *   - Favorites & Recents: get_favorite_foods, toggle_favorite, get_recent_foods
+ *   - Favorites: get_favorite_foods, toggle_favorite
  *   - Goals & Profile: get_goals, set_goals, get_settings, set_units, set_profile
  *   - Analytics: get_health_summary
  *
@@ -75,8 +75,14 @@ function applyChangeToSnapshot(store, op, payload) {
     case "update_food_entry": {
       if (Array.isArray(store.snapshot.diary)) {
         const entry = store.snapshot.diary.find((e) => e.id === payload.id)
-        if (entry) {
-          entry.amount = payload.amount
+        const amount = Number(payload.amount)
+        if (entry && Number.isFinite(amount) && amount > 0 && entry.amount > 0) {
+          const factor = amount / entry.amount
+          entry.amount = amount
+          entry.kcal = Math.round(entry.kcal * factor)
+          entry.protein = Math.round(entry.protein * factor * 10) / 10
+          entry.carbs = Math.round(entry.carbs * factor * 10) / 10
+          entry.fat = Math.round(entry.fat * factor * 10) / 10
           if (payload.meal_type !== undefined) entry.meal_type = payload.meal_type
         }
       }
@@ -144,6 +150,36 @@ function applyChangeToSnapshot(store, op, payload) {
         store.snapshot.meals = store.snapshot.meals.filter((m) => m.id !== payload.id)
       }
       break
+    case "log_meal": {
+      if (!Array.isArray(store.snapshot.diary)) store.snapshot.diary = []
+      const meal = Array.isArray(store.snapshot.meals)
+        ? store.snapshot.meals.find((m) => m.id === payload.meal_id)
+        : null
+      if (!meal) break
+      const items = Array.isArray(meal.items) ? meal.items : []
+      for (const item of items) {
+        const nutrients = item.nutrients ?? {
+          kcal: item.kcal,
+          protein: item.protein,
+          carbs: item.carbs,
+          fat: item.fat,
+        }
+        store.snapshot.diary.push({
+          id: crypto.randomUUID(),
+          date: payload.date,
+          meal_type: payload.meal_type,
+          food_name: item.name || "Meal item",
+          amount: Number(item.amount) > 0 ? Number(item.amount) : 100,
+          unit: item.base_unit || "g",
+          kcal: Number(nutrients.kcal) || 0,
+          protein: Number(nutrients.protein) || 0,
+          carbs: Number(nutrients.carbs) || 0,
+          fat: Number(nutrients.fat) || 0,
+          created_at: new Date().toISOString(),
+        })
+      }
+      break
+    }
     case "toggle_favorite":
       if (!Array.isArray(store.snapshot.favorites)) store.snapshot.favorites = []
       {
@@ -217,9 +253,8 @@ function toDiaryRow(entry) {
   }
 }
 
-function snapshotSummary(snapshot) {
-  const entries = (snapshot.diary || []).map(toDiaryRow)
-  const totals = entries.reduce(
+function sumMacros(entries) {
+  return entries.reduce(
     (acc, e) => ({
       kcal: acc.kcal + e.kcal,
       protein: acc.protein + e.protein,
@@ -228,14 +263,14 @@ function snapshotSummary(snapshot) {
     }),
     { kcal: 0, protein: 0, carbs: 0, fat: 0 },
   )
+}
+
+function roundMacros(totals) {
   return {
-    entries,
-    totals: {
-      kcal: Math.round(totals.kcal),
-      protein: Math.round(totals.protein * 10) / 10,
-      carbs: Math.round(totals.carbs * 10) / 10,
-      fat: Math.round(totals.fat * 10) / 10,
-    },
+    kcal: Math.round(totals.kcal),
+    protein: Math.round(totals.protein * 10) / 10,
+    carbs: Math.round(totals.carbs * 10) / 10,
+    fat: Math.round(totals.fat * 10) / 10,
   }
 }
 
@@ -252,8 +287,40 @@ function toPositiveNumber(value, fallback) {
   return Number.isFinite(num) && num > 0 ? num : fallback
 }
 
+function toDateKey(date = new Date()) {
+  const y = date.getFullYear()
+  const m = String(date.getMonth() + 1).padStart(2, "0")
+  const d = String(date.getDate()).padStart(2, "0")
+  return `${y}-${m}-${d}`
+}
+
+function shiftDateKey(dateKey, delta) {
+  const [y, m, d] = dateKey.split("-").map(Number)
+  const date = new Date(y, m - 1, d)
+  date.setDate(date.getDate() + delta)
+  return toDateKey(date)
+}
+
 function todayKey() {
-  return new Date().toISOString().slice(0, 10)
+  return toDateKey()
+}
+
+function resolveDays(value) {
+  return Math.min(Math.max(Number(value) || 7, 1), 30)
+}
+
+function recentDateKeys(days) {
+  const today = todayKey()
+  return Array.from({ length: days }, (_, i) => shiftDateKey(today, i - (days - 1)))
+}
+
+function groupByDate(entries) {
+  const byDate = new Map()
+  for (const entry of entries) {
+    if (!byDate.has(entry.date)) byDate.set(entry.date, [])
+    byDate.get(entry.date).push(entry)
+  }
+  return byDate
 }
 
 // MCP tools
@@ -273,30 +340,16 @@ const TOOLS = [
     annotations: { readOnlyHint: true },
     execute(store, args) {
       if (!store.snapshot) return noSnapshotResult()
-      const summary = snapshotSummary(store.snapshot)
+      const allEntries = (store.snapshot.diary || []).map(toDiaryRow)
       const requestedDate = typeof args.date === "string" && args.date ? args.date : null
       const entries = requestedDate
-        ? summary.entries.filter((e) => e.date === requestedDate)
-        : summary.entries
-      const totals = entries.reduce(
-        (acc, e) => ({
-          kcal: acc.kcal + e.kcal,
-          protein: acc.protein + e.protein,
-          carbs: acc.carbs + e.carbs,
-          fat: acc.fat + e.fat,
-        }),
-        { kcal: 0, protein: 0, carbs: 0, fat: 0 },
-      )
+        ? allEntries.filter((e) => e.date === requestedDate)
+        : allEntries
       return {
         success: true,
         date: requestedDate ?? undefined,
         entries,
-        totals: {
-          kcal: Math.round(totals.kcal),
-          protein: Math.round(totals.protein * 10) / 10,
-          carbs: Math.round(totals.carbs * 10) / 10,
-          fat: Math.round(totals.fat * 10) / 10,
-        },
+        totals: roundMacros(sumMacros(entries)),
         goals: {
           calorie_goal: store.snapshot.settings.calorie_goal,
           protein_goal: store.snapshot.settings.protein_goal,
@@ -320,37 +373,13 @@ const TOOLS = [
     annotations: { readOnlyHint: true },
     execute(store, args) {
       if (!store.snapshot) return noSnapshotResult()
-      const days = Math.min(Math.max(Number(args.days) || 7, 1), 30)
-      const today = todayKey()
-      const dates = Array.from({ length: days }, (_, i) => {
-        const d = new Date(today)
-        d.setDate(d.getDate() - (days - 1 - i))
-        return d.toISOString().slice(0, 10)
-      })
-      const byDate = new Map()
-      for (const e of store.snapshot.diary || []) {
-        if (!byDate.has(e.date)) byDate.set(e.date, [])
-        byDate.get(e.date).push(e)
-      }
-      const rows = dates.map((date) => {
-        const entries = byDate.get(date) ?? []
-        const totals = entries.reduce(
-          (acc, e) => ({
-            kcal: acc.kcal + e.kcal,
-            protein: acc.protein + e.protein,
-            carbs: acc.carbs + e.carbs,
-            fat: acc.fat + e.fat,
-          }),
-          { kcal: 0, protein: 0, carbs: 0, fat: 0 },
-        )
-        return {
-          date,
-          kcal: Math.round(totals.kcal),
-          protein: Math.round(totals.protein * 10) / 10,
-          carbs: Math.round(totals.carbs * 10) / 10,
-          fat: Math.round(totals.fat * 10) / 10,
-        }
-      })
+      const days = resolveDays(args.days)
+      const dates = recentDateKeys(days)
+      const byDate = groupByDate(store.snapshot.diary || [])
+      const rows = dates.map((date) => ({
+        date,
+        ...roundMacros(sumMacros(byDate.get(date) ?? [])),
+      }))
       return {
         success: true,
         days_count: days,
@@ -586,7 +615,7 @@ const TOOLS = [
               weight_kg: latest.weight_kg,
               note: latest.note || undefined,
               bmi: bmi || undefined,
-              delta_from_previous_kg: delta || undefined,
+              delta_from_previous_kg: delta ?? undefined,
             }
           : null,
         entries,
@@ -741,22 +770,11 @@ const TOOLS = [
           fat: Number(it.fat) || 0,
         },
       }))
-      const totals = items.reduce(
-        (acc, it) => ({
-          kcal: acc.kcal + it.nutrients.kcal,
-          protein: acc.protein + it.nutrients.protein,
-          carbs: acc.carbs + it.nutrients.carbs,
-          fat: acc.fat + it.nutrients.fat,
-        }),
-        { kcal: 0, protein: 0, carbs: 0, fat: 0 },
-      )
+      const totals = roundMacros(sumMacros(items.map((it) => it.nutrients)))
       const meal = {
         id: typeof args.meal_id === "string" && args.meal_id ? args.meal_id : crypto.randomUUID(),
         name,
-        kcal: Math.round(totals.kcal),
-        protein: Math.round(totals.protein * 10) / 10,
-        carbs: Math.round(totals.carbs * 10) / 10,
-        fat: Math.round(totals.fat * 10) / 10,
+        ...totals,
         items_count: items.length,
         items,
       }
@@ -982,18 +1000,9 @@ const TOOLS = [
     annotations: { readOnlyHint: true },
     execute(store, args) {
       if (!store.snapshot) return noSnapshotResult()
-      const days = Math.min(Math.max(Number(args.days) || 7, 1), 30)
-      const today = todayKey()
-      const dates = Array.from({ length: days }, (_, i) => {
-        const d = new Date(today)
-        d.setDate(d.getDate() - (days - 1 - i))
-        return d.toISOString().slice(0, 10)
-      })
-      const diaryByDate = new Map()
-      for (const e of store.snapshot.diary || []) {
-        if (!diaryByDate.has(e.date)) diaryByDate.set(e.date, [])
-        diaryByDate.get(e.date).push(e)
-      }
+      const days = resolveDays(args.days)
+      const dates = recentDateKeys(days)
+      const diaryByDate = groupByDate(store.snapshot.diary || [])
       const waterByDate = new Map()
       for (const w of store.snapshot.water || []) {
         waterByDate.set(w.date, (waterByDate.get(w.date) || 0) + (Number(w.amount_ml) || 0))
@@ -1009,15 +1018,7 @@ const TOOLS = [
       const history = dates.map((date) => {
         const entries = diaryByDate.get(date) || []
         const waterMl = waterByDate.get(date) || 0
-        const totals = entries.reduce(
-          (acc, e) => ({
-            kcal: acc.kcal + e.kcal,
-            protein: acc.protein + e.protein,
-            carbs: acc.carbs + e.carbs,
-            fat: acc.fat + e.fat,
-          }),
-          { kcal: 0, protein: 0, carbs: 0, fat: 0 },
-        )
+        const totals = sumMacros(entries)
         if (entries.length > 0) daysWithNutrition++
         if (waterMl > 0) daysWithWater++
         totalKcal += totals.kcal
@@ -1027,19 +1028,18 @@ const TOOLS = [
         totalWater += waterMl
         return {
           date,
-          kcal: Math.round(totals.kcal),
-          protein: Math.round(totals.protein * 10) / 10,
-          carbs: Math.round(totals.carbs * 10) / 10,
-          fat: Math.round(totals.fat * 10) / 10,
+          ...roundMacros(totals),
           water_ml: Math.round(waterMl),
         }
       })
 
-      const weights = store.snapshot.weight || []
+      const weights = [...(store.snapshot.weight || [])].sort((a, b) =>
+        String(a.date).localeCompare(String(b.date)),
+      )
       let weightDelta = null
       if (weights.length >= 2) {
         weightDelta =
-          Math.round((weights[0].weight_kg - weights[weights.length - 1].weight_kg) * 100) / 100
+          Math.round((weights[weights.length - 1].weight_kg - weights[0].weight_kg) * 100) / 100
       }
 
       return {
@@ -1065,7 +1065,7 @@ const TOOLS = [
         },
         weight_trend: {
           entries_count: weights.length,
-          latest_weight_kg: weights.length > 0 ? weights[0].weight_kg : null,
+          latest_weight_kg: weights.length > 0 ? weights[weights.length - 1].weight_kg : null,
           delta_kg: weightDelta,
         },
         history,
@@ -1247,11 +1247,7 @@ function createAgentMiddleware(store) {
 
     if (path === "/mcp") {
       if (req.method === "OPTIONS") {
-        if (applyMcpCors(req, res)) {
-          res.statusCode = 204
-          res.end()
-          return
-        }
+        applyMcpCors(req, res)
         res.statusCode = 204
         res.end()
         return
@@ -1337,7 +1333,7 @@ function createAgentMiddleware(store) {
     // Same-origin AI provider proxy: browsers cannot call OpenAI-compatible
     // gateways cross-origin (CORS), so the web app forwards its AI requests
     // here and the server pipes them to the configured provider.
-    if (path === "/api/ai/proxy" && req.method === "POST") {
+    if (path === "/api/ai/proxy" && (req.method === "POST" || req.method === "GET")) {
       if (!isSameOrigin(req)) {
         res.statusCode = 403
         res.end("Forbidden")
@@ -1348,7 +1344,7 @@ function createAgentMiddleware(store) {
         sendJson(res, 400, { ok: false, error: "Missing or invalid x-ai-target-url header." })
         return
       }
-      const body = await readBody(req).catch(() => null)
+      const body = req.method === "POST" ? await readBody(req).catch(() => null) : null
       const headers = {}
       for (const [key, value] of Object.entries(req.headers)) {
         const lower = key.toLowerCase()
@@ -1369,7 +1365,7 @@ function createAgentMiddleware(store) {
       let upstream
       try {
         upstream = await fetch(String(target), {
-          method: "POST",
+          method: req.method,
           headers,
           body: body && body.length > 0 ? body : undefined,
         })

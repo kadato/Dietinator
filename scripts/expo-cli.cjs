@@ -1,19 +1,21 @@
 const path = require("path")
 
-require("./polyfill-os.cjs")
-
 // Metro's web bundle (and full cache-crawl rebuilds) can exceed Node's
 // default ~2GB heap on this project and OOM mid-bundle (the progress bar
 // stalls around 0% and the process dies with "heap out of memory").
-// Re-spawn with a larger heap unless one is already configured.
+// Scale the heap to half of system RAM (clamped to 2–6 GB) so a single Node
+// process never starves low-RAM hosts or WSL2 VMs.
 if (
   !process.execArgv.some((arg) => arg.startsWith("--max-old-space-size")) &&
   !/max-old-space-size/.test(process.env.NODE_OPTIONS || "")
 ) {
+  const os = require("node:os")
   const { spawnSync } = require("node:child_process")
+  const totalMemMb = Math.floor(os.totalmem() / (1024 * 1024))
+  const heapMb = Math.min(6144, Math.max(2048, Math.floor(totalMemMb * 0.5)))
   const result = spawnSync(
     process.execPath,
-    ["--max-old-space-size=8192", __filename, ...process.argv.slice(2)],
+    [`--max-old-space-size=${heapMb}`, __filename, ...process.argv.slice(2)],
     { stdio: "inherit", env: process.env },
   )
   process.exit(result.status ?? 1)

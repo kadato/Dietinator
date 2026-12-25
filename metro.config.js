@@ -1,12 +1,9 @@
-// Polyfill runs in scripts/polyfill-os.cjs before Expo CLI loads. metro.config.js is too late for it.
 const { getDefaultConfig } = require("expo/metro-config")
 const { withNativeWind } = require("nativewind/metro")
 
-const YAZIO_API_BASE = "https://yzapi.yazio.com/v15"
-const YAZIO_PROXY_PREFIX = "/api/yazio"
-
 // MCP server and agent snapshot bridge. Shared with scripts/serve-dist.mjs.
 const { createSnapshotStore, createAgentMiddleware } = require("./scripts/mcp-server.cjs")
+const { YAZIO_PROXY_PREFIX, proxyYazioRequest } = require("./scripts/yazio-proxy.cjs")
 
 /** @type {import('expo/metro-config').MetroConfig} */
 const config = getDefaultConfig(__dirname)
@@ -19,14 +16,17 @@ config.resolver.useWatchman = true
 // On Windows, pnpm deep node_modules plus the per-process file-handle
 // limit, about 8K on this machine, can trigger EMFILE during Metro crawl and
 // concurrent dev SSR renders. Capping workers keeps peak concurrent file
-// opens low. On Linux/macOS the limit is higher, so use all cores minus one
-// for faster transforms and HMR.
-if (process.platform === "win32") {
+// opens low. On Linux/macOS, cap at 4 by default to avoid starving RAM when
+// Jest, Chromium, or Gradle run alongside Metro. Override with METRO_MAX_WORKERS.
+const envWorkers = Number(process.env.METRO_MAX_WORKERS)
+if (Number.isInteger(envWorkers) && envWorkers > 0) {
+  config.maxWorkers = envWorkers
+} else if (process.platform === "win32") {
   config.maxWorkers = 2
 } else {
   const { cpus } = require("node:os")
   const count = cpus().length
-  config.maxWorkers = count > 1 ? count - 1 : 2
+  config.maxWorkers = Math.min(4, Math.max(2, count - 1))
 }
 
 // Expo SDK 57 `new Worker(new URL('./worker', import.meta.url))` for
@@ -45,53 +45,6 @@ if (!config.resolver.assetExts.includes("woff2")) config.resolver.assetExts.push
 config.resolver.extraNodeModules = {
   ...config.resolver.extraNodeModules,
   buffer: require.resolve("buffer/"),
-}
-
-function readRequestBody(req) {
-  return new Promise((resolve, reject) => {
-    const chunks = []
-    req.on("data", (chunk) => chunks.push(chunk))
-    req.on("end", () => resolve(Buffer.concat(chunks)))
-    req.on("error", reject)
-  })
-}
-
-async function proxyYazioRequest(req, res) {
-  const requestUrl = new URL(req.url ?? "/", "http://localhost")
-  const targetPath = requestUrl.pathname.replace(YAZIO_PROXY_PREFIX, "") + requestUrl.search
-  const targetUrl = `${YAZIO_API_BASE}${targetPath}`
-
-  const headers = { ...req.headers }
-  delete headers.host
-  delete headers.connection
-
-  const hasBody = req.method !== "GET" && req.method !== "HEAD"
-  const body = hasBody ? await readRequestBody(req) : undefined
-
-  // A hung upstream must fail fast as a 502, not leave the browser spinning.
-  // The app wraps YAZIO calls in withRetry and will retry a 502.
-  const upstream = await fetch(targetUrl, {
-    method: req.method,
-    headers,
-    body: body?.length ? body : undefined,
-    signal: AbortSignal.timeout(15_000),
-  })
-
-  res.statusCode = upstream.status
-  const payload = Buffer.from(await upstream.arrayBuffer())
-  upstream.headers.forEach((value, key) => {
-    const lower = key.toLowerCase()
-    if (
-      lower === "transfer-encoding" ||
-      lower === "content-encoding" ||
-      lower === "content-length"
-    ) {
-      return
-    }
-    res.setHeader(key, value)
-  })
-  res.setHeader("Content-Length", String(payload.length))
-  res.end(payload)
 }
 
 // SharedArrayBuffer requires cross-origin isolation headers.

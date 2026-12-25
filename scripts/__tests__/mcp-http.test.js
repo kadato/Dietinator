@@ -9,8 +9,7 @@ function makeReq(url, { method = "POST", headers = {}, body = null } = {}) {
     headers: { "content-type": "application/json", host: "localhost:8082", ...headers },
     on(event, handler) {
       if (event === "data" && body) handler(Buffer.from(JSON.stringify(body)))
-      if (event === "end" && body) handler()
-      if (event === "end" && !body) handler()
+      if (event === "end") handler()
     },
   }
 }
@@ -282,50 +281,54 @@ describe("agent HTTP middleware", () => {
       },
       body: Readable.toWeb(Readable.from(["data: hello\n\n"])),
     }))
+    const originalFetch = global.fetch
     global.fetch = upstreamFetch
-
-    // A real Writable so the middleware's pipe() completes.
-    const res = makeRes()
-    const writable = new Writable({
-      write(chunk, _enc, cb) {
-        res.body += chunk.toString()
-        cb()
-      },
-      final(cb) {
-        res.ended = true
-        cb()
-      },
-    })
-    res.write = (chunk) => writable.write(chunk)
-    res.end = (chunk) => writable.end(chunk)
-    res.on = (event, handler) => writable.on(event, handler)
-    res.once = (event, handler) => writable.once(event, handler)
-
-    const finished = new Promise((resolve) => writable.on("finish", resolve))
-    await middleware(
-      makeReq("/api/ai/proxy", {
-        headers: {
-          "x-ai-target-url": "https://provider.example/v1/chat/completions",
-          authorization: "Bearer sk-test",
-          accept: "text/event-stream",
+    try {
+      // A real Writable so the middleware's pipe() completes.
+      const res = makeRes()
+      const writable = new Writable({
+        write(chunk, _enc, cb) {
+          res.body += chunk.toString()
+          cb()
         },
-        body: { model: "m", messages: [] },
-      }),
-      res,
-      () => {},
-    )
-    await finished
+        final(cb) {
+          res.ended = true
+          cb()
+        },
+      })
+      res.write = (chunk) => writable.write(chunk)
+      res.end = (chunk) => writable.end(chunk)
+      res.on = (event, handler) => writable.on(event, handler)
+      res.once = (event, handler) => writable.once(event, handler)
 
-    expect(upstreamFetch).toHaveBeenCalledWith(
-      "https://provider.example/v1/chat/completions",
-      expect.objectContaining({
-        method: "POST",
-        headers: expect.objectContaining({ authorization: "Bearer sk-test" }),
-      }),
-    )
-    expect(res.statusCode).toBe(200)
-    expect(res.headers["content-type"]).toBe("text/event-stream")
-    expect(res.body).toContain("data: hello")
+      const finished = new Promise((resolve) => writable.on("finish", resolve))
+      await middleware(
+        makeReq("/api/ai/proxy", {
+          headers: {
+            "x-ai-target-url": "https://provider.example/v1/chat/completions",
+            authorization: "Bearer sk-test",
+            accept: "text/event-stream",
+          },
+          body: { model: "m", messages: [] },
+        }),
+        res,
+        () => {},
+      )
+      await finished
+
+      expect(upstreamFetch).toHaveBeenCalledWith(
+        "https://provider.example/v1/chat/completions",
+        expect.objectContaining({
+          method: "POST",
+          headers: expect.objectContaining({ authorization: "Bearer sk-test" }),
+        }),
+      )
+      expect(res.statusCode).toBe(200)
+      expect(res.headers["content-type"]).toBe("text/event-stream")
+      expect(res.body).toContain("data: hello")
+    } finally {
+      global.fetch = originalFetch
+    }
   })
 
   it("rejects AI proxy requests without a target or from foreign origins", async () => {

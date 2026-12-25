@@ -54,6 +54,10 @@ playwright/.cache/
 # Jest coverage
 coverage/
 
+# ESLint / Prettier caches
+.eslintcache
+.prettiercache
+
 # Lighthouse reports
 lighthouse-reports/
 

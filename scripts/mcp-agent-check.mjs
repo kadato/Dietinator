@@ -171,7 +171,15 @@ async function startMcpServer() {
     middleware(req, res, () => {
       res.statusCode = 404
       res.end("not found")
-    }).catch(() => undefined)
+    }).catch((error) => {
+      console.error("[agent-api]", error)
+      if (!res.headersSent) {
+        res.statusCode = 500
+        res.end("Agent API error")
+      } else if (!res.writableEnded) {
+        res.end()
+      }
+    })
   })
   await new Promise((resolve) => server.listen(PORT, resolve))
   seedSnapshot(store)
@@ -328,7 +336,7 @@ const missingOps = expectedOps.filter((op) => !feedOps.includes(op))
 console.log("\n" + "-".repeat(72))
 console.log("Scenario".padEnd(20) + "Status".padEnd(8) + "Tools used")
 for (const r of results) {
-  console.log(r.name.padEnd(20) + r.status.padEnd(8) + r.used.join(", ") || r.name)
+  console.log(r.name.padEnd(20) + r.status.padEnd(8) + r.used.join(", "))
   if (r.missing.length > 0) console.log("  missing: " + r.missing.join(", "))
   console.log(`  reply: ${r.replyPreview}`)
 }

@@ -2,6 +2,8 @@
   "extends": "expo/tsconfig.base",
   "compilerOptions": {
     "strict": true,
+    "incremental": true,
+    "tsBuildInfoFile": ".expo/tsconfig.tsbuildinfo",
     "types": ["jest"],
     "paths": {
       "@/*": ["./src/*"],
@@ -9,5 +11,14 @@
       "tailwind.config": ["./tailwind.config.js"]
     }
   },
-  "include": ["**/*.ts", "**/*.tsx", "nativewind-env.d.ts"]
+  "include": ["**/*.ts", "**/*.tsx", "nativewind-env.d.ts"],
+  "exclude": [
+    "dist",
+    "android",
+    "node_modules",
+    "playwright-report",
+    "test-results",
+    ".expo",
+    "coverage"
+  ]
 }

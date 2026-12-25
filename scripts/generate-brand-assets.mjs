@@ -10,7 +10,7 @@ mkdirSync(ASSETS_DIR, { recursive: true })
  * Size is 1024x1024 with viewBox="0 0 1024 1024".
  * Zero soft glows/filters, pure bold geometric slabs, sharp miter corners.
  */
-function createBrutalistGlyphSvg({ isMonochrome = false, size = 1024 } = {}) {
+function createBrutalistGlyphSvg({ isMonochrome = false } = {}) {
   const blue = isMonochrome ? "#ffffff" : "#6aa8ff" // Protein
   const amber = isMonochrome ? "#ffffff" : "#FFB020" // Carbs
   const pink = isMonochrome ? "#ffffff" : "#ff7a92" // Fat
@@ -19,7 +19,7 @@ function createBrutalistGlyphSvg({ isMonochrome = false, size = 1024 } = {}) {
   const darkSurface = isMonochrome ? "#000000" : "#24283b"
 
   return `
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="${size}" height="${size}">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
   <!-- Outer Minimalist Brutalist Frame (Square with corner notches) -->
   <path d="M 220 160 L 804 160 L 864 220 L 864 804 L 804 864 L 220 864 L 160 804 L 160 220 Z"
         fill="none" stroke="${primary}" stroke-width="16" stroke-linejoin="miter" />
@@ -85,116 +85,113 @@ function createHtml(svgContent, bg = "#1a1b26") {
 </html>`
 }
 
+function wrapSvg(size, viewBoxSize, content) {
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${viewBoxSize} ${viewBoxSize}" width="${size}" height="${size}">
+${content}
+</svg>`
+}
+
+const glyph = createBrutalistGlyphSvg()
+const monochromeGlyph = createBrutalistGlyphSvg({ isMonochrome: true })
+
+const ASSETS = [
+  {
+    file: "icon.png",
+    size: 1024,
+    bg: "#1a1b26",
+    omitBackground: false,
+    svg: wrapSvg(
+      1024,
+      1024,
+      `  <rect width="1024" height="1024" fill="#1a1b26" />
+  ${glyph}`,
+    ),
+  },
+  {
+    file: "android-icon-background.png",
+    size: 1024,
+    bg: "#1a1b26",
+    omitBackground: false,
+    svg: wrapSvg(1024, 1024, `  <rect width="1024" height="1024" fill="#1a1b26" />`),
+  },
+  {
+    file: "android-icon-foreground.png",
+    size: 1024,
+    bg: "transparent",
+    omitBackground: true,
+    svg: wrapSvg(
+      1024,
+      1024,
+      `  <g transform="translate(512, 512) scale(0.8) translate(-512, -512)">
+    ${glyph}
+  </g>`,
+    ),
+  },
+  {
+    file: "android-icon-monochrome.png",
+    size: 1024,
+    bg: "transparent",
+    omitBackground: true,
+    svg: wrapSvg(
+      1024,
+      1024,
+      `  <g transform="translate(512, 512) scale(0.8) translate(-512, -512)">
+    ${monochromeGlyph}
+  </g>`,
+    ),
+  },
+  {
+    file: "splash-icon.png",
+    size: 512,
+    bg: "transparent",
+    omitBackground: true,
+    svg: wrapSvg(
+      512,
+      512,
+      `  <g transform="translate(256, 256) scale(0.55) translate(-512, -512)">
+    ${glyph}
+  </g>`,
+    ),
+  },
+  {
+    file: "favicon.png",
+    size: 64,
+    bg: "#1a1b26",
+    omitBackground: false,
+    svg: wrapSvg(
+      64,
+      1024,
+      `  <rect width="1024" height="1024" fill="#1a1b26" />
+  <g transform="translate(512, 512) scale(0.92) translate(-512, -512)">
+    ${glyph}
+  </g>`,
+    ),
+  },
+]
+
 async function generateAll() {
   const browser = await chromium.launch({ headless: true })
-
-  // 1. FULL APP ICON (1024x1024)
-  console.log("Generating minimalist brutalist icon.png (1024x1024)...")
-  const iconPage = await browser.newPage({
-    viewport: { width: 1024, height: 1024 },
-    deviceScaleFactor: 1,
-  })
-  const iconSvg = `
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
-  <rect width="1024" height="1024" fill="#1a1b26" />
-  ${createBrutalistGlyphSvg()}
-</svg>`
-  await iconPage.setContent(createHtml(iconSvg, "#1a1b26"))
-  await iconPage.waitForTimeout(100)
-  await iconPage.screenshot({ path: join(ASSETS_DIR, "icon.png") })
-  await iconPage.close()
-
-  // 2. ANDROID ADAPTIVE BACKGROUND (1024x1024)
-  console.log("Generating android-icon-background.png (1024x1024)...")
-  const bgPage = await browser.newPage({
-    viewport: { width: 1024, height: 1024 },
-    deviceScaleFactor: 1,
-  })
-  const bgSvg = `
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
-  <rect width="1024" height="1024" fill="#1a1b26" />
-</svg>`
-  await bgPage.setContent(createHtml(bgSvg, "#1a1b26"))
-  await bgPage.waitForTimeout(100)
-  await bgPage.screenshot({ path: join(ASSETS_DIR, "android-icon-background.png") })
-  await bgPage.close()
-
-  // 3. ANDROID ADAPTIVE FOREGROUND (1024x1024 with transparent background)
-  console.log("Generating android-icon-foreground.png (1024x1024)...")
-  const fgPage = await browser.newPage({
-    viewport: { width: 1024, height: 1024 },
-    deviceScaleFactor: 1,
-  })
-  const fgSvg = `
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
-  <g transform="translate(512, 512) scale(0.8) translate(-512, -512)">
-    ${createBrutalistGlyphSvg()}
-  </g>
-</svg>`
-  await fgPage.setContent(createHtml(fgSvg, "transparent"))
-  await fgPage.waitForTimeout(100)
-  await fgPage.screenshot({
-    path: join(ASSETS_DIR, "android-icon-foreground.png"),
-    omitBackground: true,
-  })
-  await fgPage.close()
-
-  // 4. ANDROID ADAPTIVE MONOCHROME (1024x1024)
-  console.log("Generating android-icon-monochrome.png (1024x1024)...")
-  const monoPage = await browser.newPage({
-    viewport: { width: 1024, height: 1024 },
-    deviceScaleFactor: 1,
-  })
-  const monoSvg = `
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
-  <g transform="translate(512, 512) scale(0.8) translate(-512, -512)">
-    ${createBrutalistGlyphSvg({ isMonochrome: true })}
-  </g>
-</svg>`
-  await monoPage.setContent(createHtml(monoSvg, "transparent"))
-  await monoPage.waitForTimeout(100)
-  await monoPage.screenshot({
-    path: join(ASSETS_DIR, "android-icon-monochrome.png"),
-    omitBackground: true,
-  })
-  await monoPage.close()
-
-  // 5. SPLASH SCREEN ICON (512x512)
-  console.log("Generating splash-icon.png (512x512)...")
-  const splashPage = await browser.newPage({
-    viewport: { width: 512, height: 512 },
-    deviceScaleFactor: 1,
-  })
-  const splashSvg = `
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
-  <g transform="translate(256, 256) scale(0.55) translate(-512, -512)">
-    ${createBrutalistGlyphSvg()}
-  </g>
-</svg>`
-  await splashPage.setContent(createHtml(splashSvg, "transparent"))
-  await splashPage.waitForTimeout(100)
-  await splashPage.screenshot({ path: join(ASSETS_DIR, "splash-icon.png"), omitBackground: true })
-  await splashPage.close()
-
-  // 6. FAVICON (64x64)
-  console.log("Generating favicon.png (64x64)...")
-  const favPage = await browser.newPage({
-    viewport: { width: 64, height: 64 },
-    deviceScaleFactor: 1,
-  })
-  const favSvg = `
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="64" height="64">
-  <rect width="1024" height="1024" fill="#1a1b26" />
-  <g transform="translate(512, 512) scale(0.92) translate(-512, -512)">
-    ${createBrutalistGlyphSvg()}
-  </g>
-</svg>`
-  await favPage.setContent(createHtml(favSvg, "#1a1b26"))
-  await favPage.waitForTimeout(100)
-  await favPage.screenshot({ path: join(ASSETS_DIR, "favicon.png") })
-  await favPage.close()
-
-  await browser.close()
+  try {
+    for (const asset of ASSETS) {
+      console.log(`Generating ${asset.file} (${asset.size}x${asset.size})...`)
+      const page = await browser.newPage({
+        viewport: { width: asset.size, height: asset.size },
+        deviceScaleFactor: 1,
+      })
+      try {
+        await page.setContent(createHtml(asset.svg, asset.bg))
+        await page.waitForTimeout(100)
+        await page.screenshot({
+          path: join(ASSETS_DIR, asset.file),
+          omitBackground: asset.omitBackground,
+        })
+      } finally {
+        await page.close()
+      }
+    }
+  } finally {
+    await browser.close()
+  }
   console.log("\nAll minimalist brutalist brand assets generated successfully!\n")
 }
 

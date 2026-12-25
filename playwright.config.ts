@@ -8,7 +8,13 @@ import { defineConfig, devices } from "@playwright/test"
  * - Dev loop: `npm run test:e2e:dev` reuses a running `npm run dev:web` Metro server (fast iteration).
  */
 const DEV = process.env.PW_E2E_DEV === "1"
-const PORT = 8082
+const PORT = Number(process.env.PORT ?? (DEV ? 9082 : 8082))
+// On WSL2 mirrored networking, closed ports on 127.0.0.1/localhost silently drop SYNs
+// (~150s timeout), while [::1] returns ECONNREFUSED immediately. Probe [::1] on WSL2
+// so Playwright starts serve-dist.mjs (which binds dual-stack `::`) without stalling.
+const PROBE_HOST =
+  process.env.PW_PROBE_HOST ?? (!DEV && process.env.WSL_DISTRO_NAME ? "[::1]" : "localhost")
+const PROBE_URL = `http://${PROBE_HOST}:${PORT}`
 
 // Optional real-account credentials live in .env.local (gitignored).
 try {
@@ -19,8 +25,8 @@ try {
 
 export default defineConfig({
   testDir: "./e2e",
-  // Serial: the suite shares one dev/prod server and each boot is heavy on this stack.
-  workers: 1,
+  // Serial by default: the suite shares one dev/prod server and each boot is heavy on this stack.
+  workers: Number(process.env.PW_WORKERS ?? 1),
   fullyParallel: false,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
@@ -47,7 +53,7 @@ export default defineConfig({
       }
     : {
         command: `node scripts/serve-dist.mjs`,
-        port: PORT,
+        url: PROBE_URL,
         reuseExistingServer: true,
         timeout: 30_000,
       },

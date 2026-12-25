@@ -76,9 +76,9 @@
     "web": "node scripts/expo-cli.cjs start --web --port 9082",
     "dev:web": "node scripts/expo-cli.cjs start --web --port 9082",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint .",
-    "format": "prettier --write .",
-    "format:check": "prettier --check .",
+    "lint": "eslint --cache --cache-location .eslintcache .",
+    "format": "prettier --cache --write .",
+    "format:check": "prettier --cache --check .",
     "prepare": "husky",
     "test": "jest",
     "test:coverage": "jest --coverage --runInBand",
@@ -106,6 +106,7 @@
   },
   "jest": {
     "preset": "jest-expo",
+    "maxWorkers": "50%",
     "testMatch": [
       "**/__tests__/**/*.test.(ts|tsx|js|jsx)"
     ],

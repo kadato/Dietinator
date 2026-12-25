@@ -11,15 +11,7 @@
  *    dot paths, so the fetch returns HTML and wasm fails with
  *    "expected magic 00 61 73 6d, found 3c 21 44 4f" (HTML). Copy the wasm to
  *    a clean URL and patch the JS bundles.
- * 3. Bundled fonts (legacy): app/+html.tsx previously hard-coded
- *    /assets/fonts/DepartureMono-Regular.otf, but Metro emits the font at
- *    /assets/assets/fonts/DepartureMono-Regular.<hash>.otf. Older HTML shells
- *    and cached service workers still request the unhashed path and would hit
- *    the SPA fallback (HTML) with "OTS parsing error: invalid sfntVersion".
- *    Keep the copy for one release cycle after the HTML now loads the font
- *    via src/utils/web-fonts.ts only. See app/+html.tsx for the current
- *    approach.
- * 4. Vector icons: @expo/vector-icons ships fonts under a .pnpm dot path
+ * 3. Vector icons: @expo/vector-icons ships fonts under a .pnpm dot path
  *    (e.g. /assets/node_modules/.pnpm/.../Feather.ttf). Pages returns HTML
  *    for that dot path on the current Pages build, so icons fail with OTS
  *    errors and the app shows no icons. Copy each ttf to a clean
@@ -37,6 +29,59 @@ const ROOT = join(fileURLToPath(new URL(".", import.meta.url)), "..")
 const DIST = join(ROOT, "dist")
 const ASSETS_SRC = join(ROOT, "assets")
 const PUBLIC_ASSETS = join(ROOT, "public", "assets")
+
+function walkFiles(dir, predicate, { skipDir } = {}) {
+  const files = []
+  const visit = (current) => {
+    for (const entry of readdirSync(current, { withFileTypes: true })) {
+      const full = join(current, entry.name)
+      if (entry.isDirectory()) {
+        if (!skipDir || !skipDir(entry.name)) visit(full)
+      } else if (predicate(full, entry.name)) {
+        files.push(full)
+      }
+    }
+  }
+  visit(dir)
+  return files
+}
+
+function findJsFiles() {
+  const jsRoot = join(DIST, "_expo", "static", "js", "web")
+  if (existsSync(jsRoot)) {
+    return readdirSync(jsRoot)
+      .filter((name) => name.endsWith(".js"))
+      .map((name) => join(jsRoot, name))
+  }
+  return walkFiles(DIST, (full) => full.endsWith(".js"))
+}
+
+function patchJsAssetUrls(pattern, label) {
+  let patchedCount = 0
+  for (const jsPath of findJsFiles()) {
+    let text = readFileSync(jsPath, "utf8")
+    if (!pattern.test(text)) continue
+    pattern.lastIndex = 0
+    const original = text
+    text = text.replace(pattern, (matched) => {
+      const clean = `/assets/${basename(matched)}`
+      console.log(`[fix-web-build] patch ${basename(jsPath)}: ${matched} -> ${clean}`)
+      return clean
+    })
+    if (text !== original) {
+      writeFileSync(jsPath, text, "utf8")
+      patchedCount++
+    }
+  }
+  if (patchedCount === 0) console.log(`[fix-web-build] no JS files needed ${label} patching`)
+  else console.log(`[fix-web-build] patched ${patchedCount} JS bundle(s) for ${label}`)
+}
+
+function collectHtmlFiles() {
+  return walkFiles(DIST, (full) => full.endsWith(".html"), {
+    skipDir: (name) => name.startsWith(".") || name === "_expo" || name === "assets",
+  })
+}
 
 function ensureIcons() {
   if (!existsSync(DIST)) {
@@ -72,15 +117,7 @@ function fixWasm() {
     console.warn("[fix-web-build] dist/assets missing, skip wasm fix")
     return
   }
-  const wasmFiles = []
-  const walk = (dir) => {
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      const full = join(dir, entry.name)
-      if (entry.isDirectory()) walk(full)
-      else if (entry.name.endsWith(".wasm")) wasmFiles.push(full)
-    }
-  }
-  walk(DIST)
+  const wasmFiles = walkFiles(DIST, (full) => full.endsWith(".wasm"))
   const waSqliteFiles = wasmFiles.filter((p) => p.includes("wa-sqlite"))
   if (waSqliteFiles.length === 0) {
     console.warn("[fix-web-build] no wa-sqlite wasm found under dist/")
@@ -96,76 +133,8 @@ function fixWasm() {
       console.log(`[fix-web-build] wasm clean copy already exists: ${relative(ROOT, cleanDst)}`)
     }
   }
-  const jsRoot = join(DIST, "_expo", "static", "js", "web")
-  let jsFiles = []
-  if (existsSync(jsRoot)) {
-    jsFiles = readdirSync(jsRoot)
-      .filter((n) => n.endsWith(".js"))
-      .map((n) => join(jsRoot, n))
-  } else {
-    const walkJs = (dir) => {
-      for (const entry of readdirSync(dir, { withFileTypes: true })) {
-        const full = join(dir, entry.name)
-        if (entry.isDirectory()) walkJs(full)
-        else if (full.endsWith(".js")) jsFiles.push(full)
-      }
-    }
-    walkJs(DIST)
-  }
   const wasmUrlPattern = /\/assets\/node_modules\/\.pnpm\/[^"']*?wa-sqlite\.[^"']*?\.wasm/g
-  let patchedCount = 0
-  for (const jsPath of jsFiles) {
-    let text = readFileSync(jsPath, "utf8")
-    if (!wasmUrlPattern.test(text)) continue
-    wasmUrlPattern.lastIndex = 0
-    const original = text
-    text = text.replace(wasmUrlPattern, (matched) => {
-      const base = basename(matched)
-      const clean = `/assets/${base}`
-      console.log(`[fix-web-build] patch ${basename(jsPath)}: ${matched} -> ${clean}`)
-      return clean
-    })
-    if (text !== original) {
-      writeFileSync(jsPath, text, "utf8")
-      patchedCount++
-    }
-  }
-  if (patchedCount === 0) console.log("[fix-web-build] no JS files needed wasm path patching")
-  else console.log(`[fix-web-build] patched ${patchedCount} JS bundle(s)`)
-}
-
-function ensureFonts() {
-  if (!existsSync(DIST)) {
-    console.warn("[fix-web-build] dist/ missing, skip font fix")
-    return
-  }
-  const expectedPath = join(DIST, "assets", "fonts", "DepartureMono-Regular.otf")
-  if (existsSync(expectedPath)) {
-    console.log(`[fix-web-build] font ok: ${relative(ROOT, expectedPath)}`)
-    return
-  }
-  // Find the hashed font Metro emitted (assets/assets/fonts/DepartureMono-Regular.<hash>.otf)
-  const candidates = []
-  const walk = (dir) => {
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      const full = join(dir, entry.name)
-      if (entry.isDirectory()) walk(full)
-      else if (entry.name.startsWith("DepartureMono-Regular") && entry.name.endsWith(".otf")) {
-        candidates.push(full)
-      }
-    }
-  }
-  walk(DIST)
-  if (candidates.length === 0) {
-    console.warn("[fix-web-build] no DepartureMono font found under dist/")
-    return
-  }
-  // Prefer the hashed one under assets/assets/fonts
-  candidates.sort((a, b) => b.length - a.length)
-  const src = candidates[0]
-  mkdirSync(join(DIST, "assets", "fonts"), { recursive: true })
-  cpSync(src, expectedPath)
-  console.log(`[fix-web-build] font copy ${relative(ROOT, src)} -> ${relative(ROOT, expectedPath)}`)
+  patchJsAssetUrls(wasmUrlPattern, "wasm path")
 }
 
 function fixVectorIcons() {
@@ -178,15 +147,7 @@ function fixVectorIcons() {
     console.warn("[fix-web-build] dist/assets missing, skip vector-icons fix")
     return
   }
-  const ttfFiles = []
-  const walk = (dir) => {
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      const full = join(dir, entry.name)
-      if (entry.isDirectory()) walk(full)
-      else if (full.includes(".pnpm") && entry.name.endsWith(".ttf")) ttfFiles.push(full)
-    }
-  }
-  walk(DIST)
+  const ttfFiles = walkFiles(DIST, (full) => full.includes(".pnpm") && full.endsWith(".ttf"))
   if (ttfFiles.length === 0) {
     console.log("[fix-web-build] no .pnpm ttf files found, skip vector-icons fix")
     return
@@ -201,75 +162,20 @@ function fixVectorIcons() {
       )
     }
   }
-  const jsRoot = join(DIST, "_expo", "static", "js", "web")
-  let jsFiles = []
-  if (existsSync(jsRoot)) {
-    jsFiles = readdirSync(jsRoot)
-      .filter((n) => n.endsWith(".js"))
-      .map((n) => join(jsRoot, n))
-  } else {
-    const walkJs = (dir) => {
-      for (const entry of readdirSync(dir, { withFileTypes: true })) {
-        const full = join(dir, entry.name)
-        if (entry.isDirectory()) walkJs(full)
-        else if (full.endsWith(".js")) jsFiles.push(full)
-      }
-    }
-    walkJs(DIST)
-  }
   const ttfUrlPattern = /\/assets\/node_modules\/\.pnpm\/[^"']*?\.ttf/g
-  let patchedCount = 0
-  for (const jsPath of jsFiles) {
-    let text = readFileSync(jsPath, "utf8")
-    if (!ttfUrlPattern.test(text)) continue
-    ttfUrlPattern.lastIndex = 0
-    const original = text
-    text = text.replace(ttfUrlPattern, (matched) => {
-      const base = basename(matched)
-      const clean = `/assets/${base}`
-      console.log(`[fix-web-build] patch ${basename(jsPath)}: ${matched} -> ${clean}`)
-      return clean
-    })
-    if (text !== original) {
-      writeFileSync(jsPath, text, "utf8")
-      patchedCount++
-    }
-  }
-  if (patchedCount === 0) console.log("[fix-web-build] no JS files needed vector-icons patching")
-  else console.log(`[fix-web-build] patched ${patchedCount} JS bundle(s) for vector-icons`)
+  patchJsAssetUrls(ttfUrlPattern, "vector-icons")
 }
 
-function syncServiceWorker() {
+function syncPublicFile(name) {
   try {
-    const publicSw = join(ROOT, "public", "sw.js")
-    const distSw = join(DIST, "sw.js")
-    if (existsSync(publicSw) && existsSync(distSw)) {
-      const pub = readFileSync(publicSw, "utf8")
-      const cur = readFileSync(distSw, "utf8")
-      if (pub !== cur) {
-        cpSync(publicSw, distSw)
-        console.log("[fix-web-build] synced dist/sw.js from public/sw.js")
-      }
-    }
+    const publicPath = join(ROOT, "public", name)
+    const distPath = join(DIST, name)
+    if (!existsSync(publicPath) || !existsSync(distPath)) return
+    if (readFileSync(publicPath, "utf8") === readFileSync(distPath, "utf8")) return
+    cpSync(publicPath, distPath)
+    console.log(`[fix-web-build] synced dist/${name} from public/${name}`)
   } catch (err) {
-    console.warn("[fix-web-build] sw.js sync failed:", err.message)
-  }
-}
-
-function syncHeaders() {
-  try {
-    const publicHeaders = join(ROOT, "public", "_headers")
-    const distHeaders = join(DIST, "_headers")
-    if (existsSync(publicHeaders) && existsSync(distHeaders)) {
-      const pub = readFileSync(publicHeaders, "utf8")
-      const cur = readFileSync(distHeaders, "utf8")
-      if (pub !== cur) {
-        cpSync(publicHeaders, distHeaders)
-        console.log("[fix-web-build] synced dist/_headers from public/_headers")
-      }
-    }
-  } catch (err) {
-    console.warn("[fix-web-build] _headers sync failed:", err.message)
+    console.warn(`[fix-web-build] ${name} sync failed:`, err.message)
   }
 }
 
@@ -317,20 +223,7 @@ function routeFromHtmlFile(rel) {
 
 function fixHeadTags() {
   if (!existsSync(DIST)) return
-  const htmlFiles = []
-  const walk = (dir) => {
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      const full = join(dir, entry.name)
-      if (entry.isDirectory()) {
-        if (entry.name.startsWith(".") || entry.name === "_expo" || entry.name === "assets")
-          continue
-        walk(full)
-      } else if (entry.name.endsWith(".html")) {
-        htmlFiles.push(full)
-      }
-    }
-  }
-  walk(DIST)
+  const htmlFiles = collectHtmlFiles()
   for (const file of htmlFiles) {
     let text = readFileSync(file, "utf8")
     const original = text
@@ -377,26 +270,16 @@ function buildSitemap() {
   if (!existsSync(DIST)) return
   const routes = new Map()
   routes.set("/", { changefreq: "weekly", priority: "1.0" })
-  const walk = (dir) => {
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      const full = join(dir, entry.name)
-      if (entry.isDirectory()) {
-        if (entry.name.startsWith(".") || entry.name === "_expo" || entry.name === "assets")
-          continue
-        walk(full)
-      } else if (entry.name.endsWith(".html")) {
-        const rel = relative(DIST, full).replaceAll("\\", "/")
-        const route = routeFromHtmlFile(rel)
-        if (route && !routes.has(route)) {
-          routes.set(route, {
-            changefreq: route === "/login" || route === "/privacy" ? "monthly" : "weekly",
-            priority: route === "/" ? "1.0" : route === "/login" ? "0.5" : "0.7",
-          })
-        }
-      }
+  for (const file of collectHtmlFiles()) {
+    const rel = relative(DIST, file).replaceAll("\\", "/")
+    const route = routeFromHtmlFile(rel)
+    if (route && !routes.has(route)) {
+      routes.set(route, {
+        changefreq: route === "/login" || route === "/privacy" ? "monthly" : "weekly",
+        priority: route === "/" ? "1.0" : route === "/login" ? "0.5" : "0.7",
+      })
     }
   }
-  walk(DIST)
   const urls = [...routes.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
     .map(
@@ -424,10 +307,9 @@ function ensureNotFoundPage() {
 
 ensureIcons()
 fixWasm()
-ensureFonts()
 fixVectorIcons()
-syncServiceWorker()
-syncHeaders()
+syncPublicFile("sw.js")
+syncPublicFile("_headers")
 syncManifest()
 syncWellKnown()
 fixHeadTags()

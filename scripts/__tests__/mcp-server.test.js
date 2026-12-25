@@ -318,6 +318,17 @@ describe("MCP server: snapshot bridge", () => {
     }).result
     expect(saved.isError).toBeFalsy()
 
+    const logged = send(store, "tools/call", {
+      name: "log_meal",
+      arguments: { meal_id: "meal-1", date: "2026-08-09", meal_type: "breakfast" },
+    }).result
+    expect(logged.isError).toBeFalsy()
+    expect(JSON.parse(logged.content[0].text)).toMatchObject({
+      success: true,
+      meal_id: "meal-1",
+      meal_type: "breakfast",
+    })
+
     const deleted = send(store, "tools/call", {
       name: "delete_meal",
       arguments: { meal_id: "meal-1" },

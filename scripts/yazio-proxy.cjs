@@ -1,0 +1,57 @@
+"use strict"
+
+const YAZIO_API_BASE = "https://yzapi.yazio.com/v15"
+const YAZIO_PROXY_PREFIX = "/api/yazio"
+
+function readRequestBody(req) {
+  return new Promise((resolve, reject) => {
+    const chunks = []
+    req.on("data", (chunk) => chunks.push(chunk))
+    req.on("end", () => resolve(Buffer.concat(chunks)))
+    req.on("error", reject)
+  })
+}
+
+async function proxyYazioRequest(req, res) {
+  const requestUrl = new URL(req.url ?? "/", "http://localhost")
+  const targetPath = requestUrl.pathname.replace(YAZIO_PROXY_PREFIX, "") + requestUrl.search
+  const targetUrl = `${YAZIO_API_BASE}${targetPath}`
+
+  const headers = { ...req.headers }
+  delete headers.host
+  delete headers.connection
+
+  const hasBody = req.method !== "GET" && req.method !== "HEAD"
+  const body = hasBody ? await readRequestBody(req) : undefined
+
+  // A hung upstream must fail fast as a 502, not leave the browser spinning.
+  // The app wraps YAZIO calls in withRetry and will retry a 502.
+  const upstream = await fetch(targetUrl, {
+    method: req.method,
+    headers,
+    body: body?.length ? body : undefined,
+    signal: AbortSignal.timeout(15_000),
+  })
+
+  res.statusCode = upstream.status
+  const payload = Buffer.from(await upstream.arrayBuffer())
+  upstream.headers.forEach((value, key) => {
+    const lower = key.toLowerCase()
+    if (
+      lower === "transfer-encoding" ||
+      lower === "content-encoding" ||
+      lower === "content-length"
+    ) {
+      return
+    }
+    res.setHeader(key, value)
+  })
+  res.setHeader("Content-Length", String(payload.length))
+  res.end(payload)
+}
+
+module.exports = {
+  YAZIO_API_BASE,
+  YAZIO_PROXY_PREFIX,
+  proxyYazioRequest,
+}

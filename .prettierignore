@@ -9,3 +9,6 @@ test-results/
 package-lock.json
 pnpm-lock.yaml
 public/sw.js
+public/worker.js
+public/*.wasm
+lighthouse-reports/
