@@ -300,11 +300,29 @@ describe("provider extras", () => {
     jest.clearAllMocks()
   })
 
-  it("adds app identity headers for OpenRouter and OpenCode", () => {
-    const payload = buildChatPayload({ ...settings, provider: "opencode" }, [], [])
-    expect(payload).toBeDefined()
-    // Header assertions happen on the fetch call in stream tests; here we just
-    // verify the opencode reasoning quirk is applied to tool-call messages.
+  it("adds app identity headers for OpenRouter and OpenCode", async () => {
+    for (const provider of ["openrouter", "opencode"] as const) {
+      mockFetch.mockResolvedValueOnce(
+        sseResponse(['{"choices":[{"delta":{"content":"ok"}}]}', "[DONE]"]),
+      )
+      const chunks = []
+      for await (const chunk of streamChatCompletion({ ...settings, provider }, [], [])) {
+        chunks.push(chunk)
+      }
+      expect(chunks).toEqual([{ delta: "ok" }])
+      expect(mockFetch).toHaveBeenLastCalledWith(
+        "https://api.openai.com/v1/chat/completions",
+        expect.objectContaining({
+          headers: expect.objectContaining({
+            "HTTP-Referer": "https://github.com/kadato/Dietinator",
+            "X-Title": "Dietinator Calorie Tracker",
+          }),
+        }),
+      )
+    }
+  })
+
+  it("adds an empty reasoning_content for OpenCode tool-call messages", () => {
     const wire = buildChatPayload(
       { ...settings, provider: "opencode" },
       [

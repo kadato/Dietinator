@@ -1,5 +1,6 @@
 import type { AiChatMessage, AiToolCallInfo } from "@/types"
 import { getDatabase } from "./database"
+import { parseJson } from "@/utils/json"
 
 const MAX_PERSISTED_MESSAGES = 200
 
@@ -16,14 +17,7 @@ type AiChatRow = {
 }
 
 function rowToMessage(row: AiChatRow): AiChatMessage {
-  let toolCalls: AiToolCallInfo[] | undefined
-  if (row.tool_calls_json) {
-    try {
-      toolCalls = JSON.parse(row.tool_calls_json) as AiToolCallInfo[]
-    } catch {
-      toolCalls = undefined
-    }
-  }
+  const toolCalls = parseJson<AiToolCallInfo[]>(row.tool_calls_json) ?? undefined
   return {
     id: Number(row.id),
     role: row.role as AiChatMessage["role"],
@@ -82,7 +76,7 @@ export async function updateChatMessage(
   }
   if (partial.tool_calls !== undefined) {
     clauses.push("tool_calls_json = ?")
-    values.push(partial.tool_calls ? JSON.stringify(partial.tool_calls) : null)
+    values.push(JSON.stringify(partial.tool_calls))
   }
   if (partial.is_error !== undefined) {
     clauses.push("is_error = ?")

@@ -11,7 +11,6 @@ import * as SplashScreen from "expo-splash-screen"
 import { LoadingSpinner } from "@/components/LoadingSpinner"
 import { AppErrorBoundary } from "@/components/AppErrorBoundary"
 import { AppProvider, useApp } from "@/context/AppContext"
-import { AiChatModalProvider } from "@/context/AiChatContext"
 import { NetworkProvider } from "@/context/NetworkContext"
 import { ToastProvider } from "@/context/ToastContext"
 import { UpdateProvider } from "@/context/UpdateContext"
@@ -27,8 +26,6 @@ import { GluestackUIProvider } from "@ui/gluestack-ui-provider"
 import { applyFontPatch } from "@/utils/font-patch"
 import "../global.css"
 
-import { AiChatModal } from "@/components/AiChatModal"
-
 applyFontPatch()
 
 void SplashScreen.preventAutoHideAsync().catch(() => undefined)
@@ -38,6 +35,14 @@ function hideSplashOnce() {
   if (splashHidden) return
   splashHidden = true
   void SplashScreen.hideAsync().catch(() => undefined)
+}
+
+// The web shell overlay sits above the app until RootNavigator paints. Hide it
+// when an early render crash reaches the boundary so the recovery screen shows.
+class WebShellErrorBoundary extends AppErrorBoundary {
+  componentDidCatch() {
+    hideWebShell()
+  }
 }
 
 // Module-level silencing: must run before first render so the initial
@@ -58,13 +63,12 @@ if (Platform.OS === "web" && typeof window !== "undefined") {
     const text = args.map((a) => String(a)).join(" ")
     return (
       text.includes("props.pointerEvents is deprecated") ||
-      text.includes("accessibilityRole") ||
+      text.includes("React does not recognize the `accessibilityRole`") ||
       text.includes("is not a valid icon name") ||
       text.includes("Reduced motion setting is enabled") ||
       text.includes("wasm streaming compile failed") ||
       text.includes("falling back to ArrayBuffer") ||
-      text.includes("Incorrect response MIME type") ||
-      text.includes("application/wasm")
+      text.includes("Incorrect response MIME type")
     )
   }
 
@@ -137,12 +141,13 @@ function RootNavigator() {
   useEffect(() => {
     if (!ready) return
     const inAuth = segments[0] === "login"
+    const inPrivacy = segments[0] === "privacy"
 
-    if (!authenticated && !inAuth) {
+    if (!authenticated && !inAuth && !inPrivacy) {
       const demoSuffix =
         typeof window !== "undefined" &&
         typeof window.location !== "undefined" &&
-        window.location?.search &&
+        window.location.search &&
         new URLSearchParams(window.location.search).get("demo") === "1"
           ? "?demo=1"
           : ""
@@ -254,15 +259,13 @@ export default function RootLayout() {
   }, [])
 
   return (
-    <>
-      <AppErrorBoundary>
-        <AppProvider>
-          <ThemeProvider>
-            <ThemedApp />
-          </ThemeProvider>
-        </AppProvider>
-      </AppErrorBoundary>
-    </>
+    <WebShellErrorBoundary>
+      <AppProvider>
+        <ThemeProvider>
+          <ThemedApp />
+        </ThemeProvider>
+      </AppProvider>
+    </WebShellErrorBoundary>
   )
 }
 
@@ -281,10 +284,7 @@ function ThemedApp() {
           <NetworkProvider>
             <ToastProvider>
               <UpdateProvider>
-                <AiChatModalProvider>
-                  <RootNavigator />
-                  <AiChatModal />
-                </AiChatModalProvider>
+                <RootNavigator />
               </UpdateProvider>
             </ToastProvider>
           </NetworkProvider>

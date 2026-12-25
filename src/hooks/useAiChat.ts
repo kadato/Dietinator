@@ -13,10 +13,10 @@ import type { AiChatMessage } from "@/types"
  */
 export function useAiChat() {
   const assistantRef = useRef<AiAssistant | null>(null)
+  const busyRef = useRef(false)
   const [messages, setMessages] = useState<AiChatMessage[]>([])
   const [busy, setBusy] = useState(false)
   const [pending, setPending] = useState<PendingConfirmation[]>([])
-  const [loaded, setLoaded] = useState(false)
 
   const getAssistant = useCallback(() => {
     if (!assistantRef.current) assistantRef.current = new AiAssistant()
@@ -29,20 +29,10 @@ export function useAiChat() {
   }, [getAssistant])
 
   useEffect(() => {
-    let cancelled = false
-    void refresh()
-      .then(() => {
-        if (!cancelled) setLoaded(true)
-      })
-      // History is best-effort; a transient DB error must not surface as an
-      // unhandled rejection (for examplethe SQLite worker re-initializing on web
-      // after a page reload).
-      .catch(() => {
-        if (!cancelled) setLoaded(true)
-      })
-    return () => {
-      cancelled = true
-    }
+    // History is best-effort; a transient DB error must not surface as an
+    // unhandled rejection (for example the SQLite worker re-initializing on
+    // web after a page reload).
+    void refresh().catch(() => undefined)
   }, [refresh])
 
   const syncFromMemory = useCallback(() => {
@@ -53,27 +43,53 @@ export function useAiChat() {
     () => ({
       onMessages: syncFromMemory,
       onConfirmation: (next) => setPending(next),
-      onTurnEnd: () => setBusy(false),
+      onTurnEnd: () => {
+        busyRef.current = false
+        setBusy(false)
+      },
     }),
     [syncFromMemory],
   )
 
   const send = useCallback(
     async (text: string) => {
+      if (!text.trim()) return
+      const assistant = getAssistant()
+      if (busyRef.current || assistant.isBusy()) return
+      busyRef.current = true
       setBusy(true)
-      await getAssistant().sendMessage(text, callbacks)
+      try {
+        await assistant.sendMessage(text, callbacks)
+      } finally {
+        // sendMessage returns early for a disabled provider or invalid prompt
+        // without firing onTurnEnd.
+        busyRef.current = false
+        setBusy(false)
+        setPending(assistant.getPendingConfirmation())
+      }
     },
     [callbacks, getAssistant],
   )
 
   const stop = useCallback(() => {
     getAssistant().cancel()
+    busyRef.current = false
     setBusy(false)
   }, [getAssistant])
 
   const confirm = useCallback(
     async (approved: boolean) => {
-      await getAssistant().resolveConfirmation(approved, callbacks)
+      const assistant = getAssistant()
+      if (busyRef.current || !assistant.hasPendingConfirmation()) return
+      busyRef.current = true
+      setBusy(true)
+      try {
+        await assistant.resolveConfirmation(approved, callbacks)
+      } finally {
+        busyRef.current = false
+        setBusy(false)
+        setPending(assistant.getPendingConfirmation())
+      }
     },
     [callbacks, getAssistant],
   )
@@ -81,12 +97,12 @@ export function useAiChat() {
   const clear = useCallback(async () => {
     await getAssistant().clearHistory()
     setPending([])
+    busyRef.current = false
     setBusy(false)
     await refresh()
   }, [getAssistant, refresh])
 
   return {
-    loaded,
     messages,
     busy,
     pending,

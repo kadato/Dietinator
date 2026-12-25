@@ -10,12 +10,19 @@ import {
   toggleFavorite,
 } from "@/db/food-cache"
 import { searchFoodsRemote } from "@/services/yazio/foods"
-import { updateDiaryEntry as updateDiaryEntryService } from "@/services/diary"
-import { listMeals, logMealToDiary, mealTotals } from "@/services/meals"
-import type { DiaryEntry, MealItem, MealType, SearchFoodResult } from "@/types"
+import { normalizeMealItems } from "@/services/agent-bridge"
+import {
+  deleteFoodEntry as deleteFoodEntryService,
+  logManualEntry,
+  updateDiaryEntry as updateDiaryEntryService,
+} from "@/services/diary"
+import { listMeals, logMealToDiary, mealTotals, saveMeal } from "@/services/meals"
+import type { DiaryEntry, FoodNutrients, MealType, SearchFoodResult } from "@/types"
+import { computeBmi } from "@/utils/bmi"
 import { generateId } from "@/utils/id"
 import { shiftDateKey, toDateKey } from "@/utils/date"
-import { MEAL_LABELS } from "@/utils/meals"
+import { MEAL_LABELS, MEAL_TYPES } from "@/utils/meals"
+import { normalizedSearchAmount, nutrientsForAmount, sumNutrients } from "@/utils/nutrients"
 import { numberSchema, stringSchema, type AiToolDefinition } from "./tools"
 
 /**
@@ -37,6 +44,20 @@ type DiaryRow = {
   note: string | null
 }
 
+function roundMacros(nutrients: FoodNutrients): {
+  kcal: number
+  protein: number
+  carbs: number
+  fat: number
+} {
+  return {
+    kcal: Math.round(nutrients.kcal),
+    protein: Math.round(nutrients.protein * 10) / 10,
+    carbs: Math.round(nutrients.carbs * 10) / 10,
+    fat: Math.round(nutrients.fat * 10) / 10,
+  }
+}
+
 function rowToDiaryRow(entry: DiaryEntry): DiaryRow {
   return {
     id: entry.id,
@@ -44,39 +65,22 @@ function rowToDiaryRow(entry: DiaryEntry): DiaryRow {
     food_name: entry.food_name,
     amount: entry.amount,
     unit: entry.unit,
-    kcal: Math.round(entry.kcal),
-    protein: Math.round(entry.protein * 10) / 10,
-    carbs: Math.round(entry.carbs * 10) / 10,
-    fat: Math.round(entry.fat * 10) / 10,
+    ...roundMacros(entry),
     note: entry.note,
   }
 }
 
 function isMealType(value: unknown): value is MealType {
-  return value === "breakfast" || value === "lunch" || value === "dinner" || value === "snack"
+  return typeof value === "string" && MEAL_TYPES.includes(value as MealType)
 }
 
 export function summarizeEntries(entries: DiaryEntry[]): {
   entries: DiaryRow[]
   totals: { kcal: number; protein: number; carbs: number; fat: number }
 } {
-  const totals = entries.reduce(
-    (acc, e) => ({
-      kcal: acc.kcal + e.kcal,
-      protein: acc.protein + e.protein,
-      carbs: acc.carbs + e.carbs,
-      fat: acc.fat + e.fat,
-    }),
-    { kcal: 0, protein: 0, carbs: 0, fat: 0 },
-  )
   return {
     entries: entries.map(rowToDiaryRow),
-    totals: {
-      kcal: Math.round(totals.kcal),
-      protein: Math.round(totals.protein * 10) / 10,
-      carbs: Math.round(totals.carbs * 10) / 10,
-      fat: Math.round(totals.fat * 10) / 10,
-    },
+    totals: roundMacros(sumNutrients(entries)),
   }
 }
 
@@ -120,24 +124,16 @@ async function logFoodTool(args: Record<string, unknown>): Promise<unknown> {
   }
   const note = typeof args.note === "string" ? args.note.trim() : ""
 
-  const entry: DiaryEntry = {
-    id: generateId(),
+  const entry = await logManualEntry({
     date,
-    meal_type: mealType,
-    food_id: null,
-    food_name: name,
-    amount: 1,
-    unit: "serving",
+    mealType,
+    name,
     kcal,
     protein: toPositiveNumber(args.protein, 0),
     carbs: toPositiveNumber(args.carbs, 0),
     fat: toPositiveNumber(args.fat, 0),
-    note: note || null,
-    created_at: new Date().toISOString(),
-    yazio_synced: 0,
-    yazio_item_id: null,
-  }
-  await diaryDb.addDiaryEntry(entry)
+    note: note || undefined,
+  })
   return { success: true, entry: rowToDiaryRow(entry), meal: MEAL_LABELS[mealType] }
 }
 
@@ -177,35 +173,28 @@ async function deleteFoodEntryTool(args: Record<string, unknown>): Promise<unkno
   if (!existing) {
     return { success: false, error: `No diary entry with id '${id}'.` }
   }
-  await diaryDb.removeDiaryEntry(id)
+  await deleteFoodEntryService(id)
   return { success: true, deleted: { id, food_name: existing.food_name } }
 }
 
 async function getDiaryStatsTool(args: Record<string, unknown>): Promise<unknown> {
   const days = Math.min(Math.max(Number(args.days) || 7, 1), 30)
   const today = toDateKey()
+  const fromDate = shiftDateKey(today, -(days - 1))
+  const entries = await diaryDb.getDiaryEntriesInRange(fromDate, today)
+  const byDate = new Map<string, DiaryEntry[]>()
+  for (const entry of entries) {
+    const dayEntries = byDate.get(entry.date)
+    if (dayEntries) dayEntries.push(entry)
+    else byDate.set(entry.date, [entry])
+  }
   const rows: { date: string; kcal: number; protein: number; carbs: number; fat: number }[] = []
   let daysLogged = 0
   for (let index = days - 1; index >= 0; index--) {
     const date = shiftDateKey(today, -index)
-    const entries = await diaryDb.getDiaryEntriesForDate(date)
-    if (entries.length > 0) daysLogged += 1
-    const totals = entries.reduce(
-      (acc, e) => ({
-        kcal: acc.kcal + e.kcal,
-        protein: acc.protein + e.protein,
-        carbs: acc.carbs + e.carbs,
-        fat: acc.fat + e.fat,
-      }),
-      { kcal: 0, protein: 0, carbs: 0, fat: 0 },
-    )
-    rows.push({
-      date,
-      kcal: Math.round(totals.kcal),
-      protein: Math.round(totals.protein * 10) / 10,
-      carbs: Math.round(totals.carbs * 10) / 10,
-      fat: Math.round(totals.fat * 10) / 10,
-    })
+    const dayEntries = byDate.get(date) ?? []
+    if (dayEntries.length > 0) daysLogged += 1
+    rows.push({ date, ...roundMacros(sumNutrients(dayEntries)) })
   }
   return { success: true, days_count: days, days_logged: daysLogged, days: rows }
 }
@@ -282,11 +271,7 @@ async function getWeightTool(args: Record<string, unknown>): Promise<unknown> {
   const latest = entries[0] ?? null
   const heightCm = settings.height_cm || 0
   const targetWeightKg = settings.target_weight_kg || 0
-  let bmi: number | null = null
-  if (latest && heightCm > 0) {
-    const heightM = heightCm / 100
-    bmi = Math.round((latest.weight_kg / (heightM * heightM)) * 10) / 10
-  }
+  const bmi = latest ? computeBmi(latest.weight_kg, heightCm) : null
   let deltaFromPrevious: number | null = null
   if (entries.length >= 2) {
     deltaFromPrevious = Math.round((entries[0].weight_kg - entries[1].weight_kg) * 100) / 100
@@ -324,11 +309,7 @@ async function logWeightTool(args: Record<string, unknown>): Promise<unknown> {
   const note = typeof args.note === "string" ? args.note.trim() : undefined
   await weightDb.saveWeightEntry({ date, weightKg: Math.round(weightKg * 100) / 100, note })
   const settings = await getSettings()
-  let bmi: number | null = null
-  if (settings.height_cm > 0) {
-    const heightM = settings.height_cm / 100
-    bmi = Math.round((weightKg / (heightM * heightM)) * 10) / 10
-  }
+  const bmi = computeBmi(weightKg, settings.height_cm)
   return {
     success: true,
     date,
@@ -354,14 +335,14 @@ async function getMealsTool(): Promise<unknown> {
   return {
     success: true,
     meals: meals.map((meal) => {
-      const totals = mealTotals(meal)
+      const totals = roundMacros(mealTotals(meal))
       return {
         id: meal.id,
         name: meal.name,
-        kcal: Math.round(totals.kcal),
-        protein: Math.round(totals.protein * 10) / 10,
-        carbs: Math.round(totals.carbs * 10) / 10,
-        fat: Math.round(totals.fat * 10) / 10,
+        kcal: totals.kcal,
+        protein: totals.protein,
+        carbs: totals.carbs,
+        fat: totals.fat,
         items_count: meal.items.length,
         last_used_at: meal.last_used_at ?? undefined,
         items: meal.items.map((item) => ({
@@ -370,10 +351,7 @@ async function getMealsTool(): Promise<unknown> {
           producer: item.producer || undefined,
           amount: item.amount,
           base_unit: item.base_unit,
-          kcal: Math.round(item.nutrients.kcal),
-          protein: Math.round(item.nutrients.protein * 10) / 10,
-          carbs: Math.round(item.nutrients.carbs * 10) / 10,
-          fat: Math.round(item.nutrients.fat * 10) / 10,
+          ...roundMacros(item.nutrients),
         })),
       }
     }),
@@ -413,62 +391,20 @@ async function saveMealTool(args: Record<string, unknown>): Promise<unknown> {
   if (rawItems.length === 0) {
     return { success: false, error: "Provide at least one food item for the meal." }
   }
-  const items: MealItem[] = []
-  for (const raw of rawItems) {
-    if (!raw || typeof raw !== "object") continue
-    const itemObj = raw as Record<string, unknown>
-    const itemName = typeof itemObj.name === "string" ? itemObj.name.trim() : ""
-    if (!itemName) continue
-    const amount = toPositiveNumber(itemObj.amount, 100)
-    const baseUnit = typeof itemObj.base_unit === "string" ? itemObj.base_unit : "g"
-    const kcal = toPositiveNumber(itemObj.kcal, 0)
-    const protein = toPositiveNumber(itemObj.protein, 0)
-    const carbs = toPositiveNumber(itemObj.carbs, 0)
-    const fat = toPositiveNumber(itemObj.fat, 0)
-    items.push({
-      product_id:
-        typeof itemObj.product_id === "string" && itemObj.product_id
-          ? itemObj.product_id
-          : generateId(),
-      name: itemName,
-      producer: typeof itemObj.producer === "string" ? itemObj.producer : "",
-      amount,
-      base_unit: baseUnit,
-      nutrients: { kcal, protein, carbs, fat },
-      serving: { serving: `${amount} ${baseUnit}`, amount, serving_quantity: amount },
-    })
-  }
+  const items = normalizeMealItems(rawItems)
   if (items.length === 0) {
     return { success: false, error: "None of the provided meal items were valid." }
   }
   const id = typeof args.meal_id === "string" && args.meal_id ? args.meal_id : generateId()
-  const now = new Date().toISOString()
-  await mealsDb.saveMeal({
-    id,
-    name,
-    created_at: now,
-    updated_at: now,
-    items,
-  })
-  const totals = items.reduce(
-    (acc, it) => ({
-      kcal: acc.kcal + it.nutrients.kcal,
-      protein: acc.protein + it.nutrients.protein,
-      carbs: acc.carbs + it.nutrients.carbs,
-      fat: acc.fat + it.nutrients.fat,
-    }),
-    { kcal: 0, protein: 0, carbs: 0, fat: 0 },
-  )
+  await saveMeal({ id, name, items })
+  const totals = roundMacros(sumNutrients(items.map((item) => item.nutrients)))
   return {
     success: true,
     meal: {
       id,
       name,
       items_count: items.length,
-      kcal: Math.round(totals.kcal),
-      protein: Math.round(totals.protein * 10) / 10,
-      carbs: Math.round(totals.carbs * 10) / 10,
-      fat: Math.round(totals.fat * 10) / 10,
+      ...totals,
     },
   }
 }
@@ -553,13 +489,19 @@ async function toggleFavoriteFoodTool(args: Record<string, unknown>): Promise<un
     const protein = toPositiveNumber(args.protein, 0)
     const carbs = toPositiveNumber(args.carbs, 0)
     const fat = toPositiveNumber(args.fat, 0)
+    const baseUnit = typeof args.base_unit === "string" && args.base_unit ? args.base_unit : "g"
+    const referenceAmount = normalizedSearchAmount(baseUnit)
     foodObj = {
       product_id: productId,
       name: args.name.trim(),
       producer: typeof args.producer === "string" ? args.producer : "",
       nutrients: { kcal, protein, carbs, fat },
-      serving: { serving: "100 g", amount: 100, serving_quantity: 100 },
-      base_unit: typeof args.base_unit === "string" ? args.base_unit : "g",
+      serving: {
+        serving: `${referenceAmount} ${baseUnit}`,
+        amount: referenceAmount,
+        serving_quantity: referenceAmount,
+      },
+      base_unit: baseUnit,
       is_verified: true,
     }
   }
@@ -576,18 +518,23 @@ async function getRecentFoodsTool(args: Record<string, unknown>): Promise<unknow
   const usages = await getRecentFoodUsages(limit)
   return {
     success: true,
-    recent_foods: usages.map((u) => ({
-      product_id: u.food.product_id,
-      name: u.food.name,
-      producer: u.food.producer || undefined,
-      amount: u.amount,
-      base_unit: u.food.base_unit || "g",
-      kcal: Math.round(u.food.nutrients.kcal),
-      protein: Math.round(u.food.nutrients.protein * 10) / 10,
-      carbs: Math.round(u.food.nutrients.carbs * 10) / 10,
-      fat: Math.round(u.food.nutrients.fat * 10) / 10,
-      last_logged_at: u.lastLoggedAt,
-    })),
+    recent_foods: usages.map((u) => {
+      const scaled = nutrientsForAmount(
+        u.food.nutrients,
+        u.food.serving,
+        u.amount,
+        u.food.base_unit,
+      )
+      return {
+        product_id: u.food.product_id,
+        name: u.food.name,
+        producer: u.food.producer || undefined,
+        amount: u.amount,
+        base_unit: u.food.base_unit || "g",
+        ...roundMacros(scaled),
+        last_logged_at: u.lastLoggedAt,
+      }
+    }),
   }
 }
 
@@ -716,10 +663,23 @@ async function getHealthSummaryTool(args: Record<string, unknown>): Promise<unkn
   const today = toDateKey()
   const fromDate = shiftDateKey(today, -(days - 1))
 
-  const [settings, weightEntries] = await Promise.all([
+  const [settings, weightEntries, entries, waterEntries] = await Promise.all([
     getSettings(),
     weightDb.getWeightEntries(fromDate),
+    diaryDb.getDiaryEntriesInRange(fromDate, today),
+    waterDb.getWaterEntriesInRange(fromDate, today),
   ])
+
+  const diaryByDate = new Map<string, DiaryEntry[]>()
+  for (const entry of entries) {
+    const dayEntries = diaryByDate.get(entry.date)
+    if (dayEntries) dayEntries.push(entry)
+    else diaryByDate.set(entry.date, [entry])
+  }
+  const waterByDate = new Map<string, number>()
+  for (const entry of waterEntries) {
+    waterByDate.set(entry.date, (waterByDate.get(entry.date) ?? 0) + (Number(entry.amount_ml) || 0))
+  }
 
   const rows: {
     date: string
@@ -739,20 +699,10 @@ async function getHealthSummaryTool(args: Record<string, unknown>): Promise<unkn
 
   for (let i = days - 1; i >= 0; i--) {
     const date = shiftDateKey(today, -i)
-    const [entries, waterTotal] = await Promise.all([
-      diaryDb.getDiaryEntriesForDate(date),
-      waterDb.getWaterTotalForDate(date),
-    ])
-    const dayTotals = entries.reduce(
-      (acc, e) => ({
-        kcal: acc.kcal + e.kcal,
-        protein: acc.protein + e.protein,
-        carbs: acc.carbs + e.carbs,
-        fat: acc.fat + e.fat,
-      }),
-      { kcal: 0, protein: 0, carbs: 0, fat: 0 },
-    )
-    if (entries.length > 0) daysWithNutrition++
+    const dayEntries = diaryByDate.get(date) ?? []
+    const waterTotal = waterByDate.get(date) ?? 0
+    const dayTotals = sumNutrients(dayEntries)
+    if (dayEntries.length > 0) daysWithNutrition++
     if (waterTotal > 0) daysWithWater++
 
     totalKcal += dayTotals.kcal
@@ -763,10 +713,7 @@ async function getHealthSummaryTool(args: Record<string, unknown>): Promise<unkn
 
     rows.push({
       date,
-      kcal: Math.round(dayTotals.kcal),
-      protein: Math.round(dayTotals.protein * 10) / 10,
-      carbs: Math.round(dayTotals.carbs * 10) / 10,
-      fat: Math.round(dayTotals.fat * 10) / 10,
+      ...roundMacros(dayTotals),
       water_ml: Math.round(waterTotal),
     })
   }
@@ -1091,10 +1038,12 @@ export function createDiaryTools(): AiToolDefinition[] {
         properties: {
           product_id: stringSchema("Product ID of the food."),
           name: stringSchema("Optional name of the food if saving from search."),
-          kcal: numberSchema("Optional kcal per 100g."),
-          protein: numberSchema("Optional protein per 100g."),
-          carbs: numberSchema("Optional carbs per 100g."),
-          fat: numberSchema("Optional fat per 100g."),
+          producer: stringSchema("Optional brand or producer name."),
+          kcal: numberSchema("Optional kcal per reference amount."),
+          protein: numberSchema("Optional protein per reference amount."),
+          carbs: numberSchema("Optional carbs per reference amount."),
+          fat: numberSchema("Optional fat per reference amount."),
+          base_unit: stringSchema("Base unit ('g', 'ml', or a countable unit, default 'g')."),
         },
         required: ["product_id"],
       },

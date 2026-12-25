@@ -102,11 +102,47 @@ describe("ai-chat history", () => {
     expect(messages[0].content).toBe("hi")
   })
 
-  it("deleteChatMessage and clearChatMessages run the right statements", async () => {
+  it("deleteChatMessage removes one message and clearChatMessages empties history", async () => {
+    const rows = [
+      {
+        id: 5,
+        role: "user",
+        content: "one",
+        reasoning: "",
+        tool_calls_json: null,
+        tool_call_id: null,
+        tool_name: null,
+        is_error: 0,
+        created_at: "2026-08-08T12:00:00.000Z",
+      },
+      {
+        id: 6,
+        role: "assistant",
+        content: "two",
+        reasoning: "",
+        tool_calls_json: null,
+        tool_call_id: null,
+        tool_name: null,
+        is_error: 0,
+        created_at: "2026-08-08T12:01:00.000Z",
+      },
+    ]
     const db = createMockDb()
+    db.runAsync.mockImplementation(async (sql: string, ...args: unknown[]) => {
+      if (sql === "DELETE FROM ai_chat_messages WHERE id = ?") {
+        const index = rows.findIndex((row) => row.id === args[0])
+        if (index >= 0) rows.splice(index, 1)
+      } else if (sql === "DELETE FROM ai_chat_messages") {
+        rows.length = 0
+      }
+      return { lastInsertRowId: 42 }
+    })
+    db.getAllAsync.mockImplementation(async () => [...rows])
+
     await deleteChatMessage(5)
-    expect(db.runAsync).toHaveBeenCalledWith("DELETE FROM ai_chat_messages WHERE id = ?", 5)
+    expect((await getChatMessages()).map((message) => message.id)).toEqual([6])
+
     await clearChatMessages()
-    expect(db.runAsync).toHaveBeenCalledWith("DELETE FROM ai_chat_messages")
+    expect(await getChatMessages()).toEqual([])
   })
 })

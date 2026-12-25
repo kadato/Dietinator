@@ -52,8 +52,7 @@ export function isAiProviderId(value: unknown): value is AiProviderId {
  */
 export function normalizeBaseUrl(raw: string, provider: AiProviderId = "custom"): string {
   const trimmed = raw.trim()
-  const fallback = AI_PROVIDER_PRESETS[provider]?.base_url ?? AI_PROVIDER_PRESETS.custom.base_url
-  if (!trimmed) return fallback
+  if (!trimmed) return presetFor(provider).base_url
   return trimmed.replace(/\/+$/, "")
 }
 

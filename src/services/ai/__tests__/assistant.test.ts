@@ -97,14 +97,12 @@ async function* chunksOf(chunks: StreamingChunk[]): AsyncGenerator<StreamingChun
 
 function makeCallbacks() {
   const callbacks: TurnCallbacks & {
-    messagesCount: number
     confirmations: unknown[]
     turnEnds: number
   } = {
-    messagesCount: 0,
     confirmations: [],
     turnEnds: 0,
-    onMessages: () => callbacks.messagesCount++,
+    onMessages: () => undefined,
     onConfirmation: (pending) => callbacks.confirmations.push(pending),
     onTurnEnd: () => callbacks.turnEnds++,
   }
@@ -319,8 +317,39 @@ describe("AiAssistant", () => {
   it("ignores empty prompts and turns while busy", async () => {
     const assistant = new AiAssistant()
     const callbacks = makeCallbacks()
+
     await assistant.sendMessage("   ", callbacks)
     expect(mockAddMessage).not.toHaveBeenCalled()
+
+    let markStarted!: () => void
+    let releaseStream!: () => void
+    const streamStarted = new Promise<void>((resolve) => {
+      markStarted = resolve
+    })
+    const streamGate = new Promise<void>((resolve) => {
+      releaseStream = resolve
+    })
+    mockStream.mockImplementationOnce(async function* () {
+      markStarted()
+      await streamGate
+      yield* chunksOf([{ delta: "Done" }])
+    })
+
+    const firstTurn = assistant.sendMessage("first", callbacks)
+    await streamStarted
+    expect(assistant.isBusy()).toBe(true)
+
+    await assistant.sendMessage("second", callbacks)
+    releaseStream()
+    await firstTurn
+
+    expect(mockAddMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ role: "user", content: "first" }),
+    )
+    expect(mockAddMessage).not.toHaveBeenCalledWith(
+      expect.objectContaining({ role: "user", content: "second" }),
+    )
+    expect(callbacks.turnEnds).toBe(1)
   })
 
   it("does nothing when the assistant is disabled in settings", async () => {

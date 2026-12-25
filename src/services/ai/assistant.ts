@@ -51,7 +51,7 @@ async function buildSystemPrompt(): Promise<string> {
   const mm = String(now.getMinutes()).padStart(2, "0")
   return [
     "You are Dietinator AI, an assistant inside Dietinator, a local-first calorie, macro, water, and weight tracker.",
-    `Current date: ${now.toISOString()} (local time ${hh}:${mm})`,
+    `Current date: ${toDateKey(now)} (local time ${hh}:${mm})`,
     `Daily goals: ${settings.calorie_goal} kcal, ${settings.protein_goal} g protein, ${settings.carbs_goal} g carbs, ${settings.fat_goal} g fat, ${settings.water_goal_ml || 2500} ml water.`,
     settings.target_weight_kg > 0 ? `Target weight: ${settings.target_weight_kg} kg.` : "",
     settings.height_cm > 0 ? `Height: ${settings.height_cm} cm.` : "",
@@ -179,26 +179,26 @@ export class AiAssistant {
    * destructive tool calls.
    */
   async resolveConfirmation(approved: boolean, callbacks: TurnCallbacks): Promise<void> {
-    if (!this.paused || this.pending.length === 0) return
+    if (this.busy || !this.paused || this.pending.length === 0) return
 
+    this.busy = true
     this.paused = false
+    this.aborter = new AbortController()
     const pending = this.pending
     this.pending = []
     callbacks.onConfirmation([])
 
-    for (const item of pending) {
-      const result = await this.executeTool(item.call.name, item.call.arguments_json, approved)
-      await this.appendToolResult(item.call.id, item.call.name, result)
-    }
-    callbacks.onMessages()
-
     try {
+      for (const item of pending) {
+        const result = await this.executeTool(item.call.name, item.call.arguments_json, approved)
+        await this.appendToolResult(item.call.id, item.call.name, result)
+      }
+      callbacks.onMessages()
       await this.runLoop(callbacks)
     } finally {
-      if (this.busy) {
-        this.busy = false
-        callbacks.onTurnEnd()
-      }
+      this.aborter = null
+      this.busy = false
+      callbacks.onTurnEnd()
     }
   }
 
@@ -228,6 +228,18 @@ export class AiAssistant {
     if (changed) this.messages = next
   }
 
+  private async recordMessageError(
+    messageId: number,
+    error: string,
+    callbacks: TurnCallbacks,
+  ): Promise<void> {
+    const message = this.messages.find((m) => m.id === messageId)
+    const finalContent = message?.content ? `${message.content}\n\n${error}` : error
+    this.updateMessageInMemory(messageId, { content: finalContent, is_error: 1 })
+    await aiChatDb.updateChatMessage(messageId, { is_error: 1, content: finalContent })
+    callbacks.onMessages()
+  }
+
   private async runLoop(callbacks: TurnCallbacks): Promise<void> {
     for (let loop = 0; loop < MAX_TOOL_LOOPS; loop++) {
       const assistantId = await this.appendThinkingMessage()
@@ -235,11 +247,7 @@ export class AiAssistant {
 
       const { toolCalls, error } = await this.streamResponse(assistantId, callbacks)
       if (error) {
-        const message = this.messages.find((m) => m.id === assistantId)
-        const finalContent = message?.content ? `${message.content}\n\n${error}` : error
-        this.updateMessageInMemory(assistantId, { content: finalContent, is_error: 1 })
-        await aiChatDb.updateChatMessage(assistantId, { is_error: 1, content: finalContent })
-        callbacks.onMessages()
+        await this.recordMessageError(assistantId, error, callbacks)
         return
       }
       if (this.aborter?.signal.aborted) {
@@ -290,24 +298,32 @@ export class AiAssistant {
       callbacks.onMessages()
     }
 
-    // Loop budget exhausted. Report it and give the model one final turn.
-    const finalId = await this.appendThinkingMessage()
-    callbacks.onMessages()
+    // Loop budget exhausted. Append one valid assistant tool call + result pair
+    // so the model can report the limit in a final turn.
+    const budgetCall: AiToolCallInfo = {
+      id: "loop-budget",
+      name: "internal",
+      arguments_json: "{}",
+    }
+    await this.append({
+      role: "assistant",
+      content: "",
+      tool_calls: [budgetCall],
+      created_at: new Date().toISOString(),
+    })
     await this.appendToolResult(
-      "loop-budget",
-      "internal",
+      budgetCall.id,
+      budgetCall.name,
       JSON.stringify({
         success: false,
         error: "Reached the maximum number of tool steps.",
       }),
     )
+    const finalId = await this.appendThinkingMessage()
+    callbacks.onMessages()
     const { error: finalError } = await this.streamResponse(finalId, callbacks)
     if (finalError) {
-      const message = this.messages.find((m) => m.id === finalId)
-      const finalContent = message?.content ? `${message.content}\n\n${finalError}` : finalError
-      this.updateMessageInMemory(finalId, { content: finalContent, is_error: 1 })
-      await aiChatDb.updateChatMessage(finalId, { is_error: 1, content: finalContent })
-      callbacks.onMessages()
+      await this.recordMessageError(finalId, finalError, callbacks)
     }
   }
 
@@ -454,5 +470,3 @@ function parseToolArgs(json: string): Record<string, unknown> {
     return {}
   }
 }
-
-export { toDateKey }

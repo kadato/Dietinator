@@ -12,7 +12,6 @@ import type { NativeScrollEvent, NativeSyntheticEvent } from "react-native"
 import { useRouter } from "expo-router"
 import { Feather } from "@expo/vector-icons"
 import { Markdown } from "@/components/Markdown"
-import { useOptionalAiChatModal } from "@/context/AiChatContext"
 import { useTheme } from "@/hooks/useTheme"
 import { withAlpha } from "@/utils/color"
 import { formatTimeHM } from "@/utils/format"
@@ -29,7 +28,7 @@ import { Text } from "@ui/text"
 
 const TOOL_LABELS: Record<string, string> = {
   get_today_summary: "Checked today",
-  get_diary: "Read diary",
+  get_diary_summary: "Read diary",
   get_diary_stats: "Read diary stats",
   get_water: "Read water",
   get_weight: "Read weight",
@@ -46,10 +45,10 @@ const TOOL_LABELS: Record<string, string> = {
   save_meal: "Saved meal",
   update_food_entry: "Updated entry",
   delete_food_entry: "Deleted entry",
-  delete_water: "Deleted water",
-  delete_weight: "Deleted weight",
+  delete_water_entry: "Deleted water",
+  delete_weight_entry: "Deleted weight",
   delete_meal: "Deleted meal",
-  toggle_favorite: "Updated favorite",
+  toggle_favorite_food: "Updated favorite",
   set_goals: "Updated goals",
   set_units: "Updated units",
   set_profile: "Updated profile",
@@ -94,15 +93,11 @@ export function ChatToolChips({ toolCalls }: { toolCalls: AiChatMessage["tool_ca
 
 function ChatMessageInner({ item, compact }: { item: AiChatMessage; compact: boolean }) {
   const router = useRouter()
-  const modal = useOptionalAiChatModal()
   const { colors } = useTheme()
   const accent = colors.weight ?? colors.primary
 
   const handleLinkPress = (url: string) => {
     if (url.startsWith("/")) {
-      if (modal?.open) {
-        modal.closeAiChat()
-      }
       router.push(url as never)
       return true
     }
@@ -214,9 +209,6 @@ function ChatMessageInner({ item, compact }: { item: AiChatMessage; compact: boo
             {isSettingsError ? (
               <Pressable
                 onPress={() => {
-                  if (modal?.open) {
-                    modal.closeAiChat()
-                  }
                   router.push({ pathname: "/(tabs)/settings", params: { section: "account" } })
                 }}
                 accessibilityRole="button"

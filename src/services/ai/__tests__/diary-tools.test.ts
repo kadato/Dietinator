@@ -5,13 +5,19 @@ import * as weightDb from "@/db/weight"
 import * as mealsDb from "@/db/meals"
 import * as foodCacheDb from "@/db/food-cache"
 import { searchFoodsRemote } from "@/services/yazio/foods"
-import { updateDiaryEntry as updateDiaryEntryService } from "@/services/diary"
-import { listMeals, logMealToDiary, mealTotals } from "@/services/meals"
+import {
+  deleteFoodEntry as deleteFoodEntryService,
+  logManualEntry,
+  updateDiaryEntry as updateDiaryEntryService,
+} from "@/services/diary"
+import { listMeals, logMealToDiary, mealTotals, saveMeal } from "@/services/meals"
+import { shiftDateKey, toDateKey } from "@/utils/date"
 import { createDiaryTools, summarizeEntries } from "../diary-tools"
 import type { DiaryEntry, Meal, SearchFoodResult, WaterEntry, WeightEntry } from "@/types"
 
 jest.mock("@/db/diary", () => ({
   getDiaryEntriesForDate: jest.fn(),
+  getDiaryEntriesInRange: jest.fn().mockResolvedValue([]),
   getDiaryEntryCount: jest.fn(),
   getDiaryEntryById: jest.fn(),
   addDiaryEntry: jest.fn(),
@@ -25,10 +31,9 @@ jest.mock("@/db/settings", () => ({
 
 jest.mock("@/db/water", () => ({
   getWaterEntriesForDate: jest.fn().mockResolvedValue([]),
+  getWaterEntriesInRange: jest.fn().mockResolvedValue([]),
   getWaterTotalForDate: jest.fn().mockResolvedValue(0),
-  getWaterEntryById: jest
-    .fn()
-    .mockResolvedValue({ id: "w1", date: "2026-08-08", amount_ml: 500, source: "local" }),
+  getWaterEntryById: jest.fn(),
   addWaterEntry: jest.fn(),
   deleteWaterEntry: jest.fn().mockResolvedValue(undefined),
 }))
@@ -61,12 +66,15 @@ jest.mock("@/services/yazio/foods", () => ({
 
 jest.mock("@/services/diary", () => ({
   updateDiaryEntry: jest.fn(),
+  logManualEntry: jest.fn(),
+  deleteFoodEntry: jest.fn().mockResolvedValue(undefined),
 }))
 
 jest.mock("@/services/meals", () => ({
   listMeals: jest.fn(),
   mealTotals: jest.fn(),
   logMealToDiary: jest.fn(),
+  saveMeal: jest.fn().mockResolvedValue(undefined),
 }))
 
 const mockGetEntries = diaryDb.getDiaryEntriesForDate as jest.MockedFunction<
@@ -77,10 +85,6 @@ const mockGetCount = diaryDb.getDiaryEntryCount as jest.MockedFunction<
 >
 const mockGetEntry = diaryDb.getDiaryEntryById as jest.MockedFunction<
   typeof diaryDb.getDiaryEntryById
->
-const mockAddEntry = diaryDb.addDiaryEntry as jest.MockedFunction<typeof diaryDb.addDiaryEntry>
-const mockRemoveEntry = diaryDb.removeDiaryEntry as jest.MockedFunction<
-  typeof diaryDb.removeDiaryEntry
 >
 const mockGetSettings = settingsDb.getSettings as jest.MockedFunction<typeof settingsDb.getSettings>
 const mockUpdateSettings = settingsDb.updateSettings as jest.MockedFunction<
@@ -93,8 +97,19 @@ const mockSearchRemote = searchFoodsRemote as jest.MockedFunction<typeof searchF
 const mockUpdateEntry = updateDiaryEntryService as jest.MockedFunction<
   typeof updateDiaryEntryService
 >
+const mockLogManualEntry = logManualEntry as jest.MockedFunction<typeof logManualEntry>
+const mockDeleteFoodEntry = deleteFoodEntryService as jest.MockedFunction<
+  typeof deleteFoodEntryService
+>
+const mockSaveMeal = saveMeal as jest.MockedFunction<typeof saveMeal>
 const mockListMeals = listMeals as jest.MockedFunction<typeof listMeals>
 const mockLogMeal = logMealToDiary as jest.MockedFunction<typeof logMealToDiary>
+const mockGetEntriesInRange = diaryDb.getDiaryEntriesInRange as jest.MockedFunction<
+  typeof diaryDb.getDiaryEntriesInRange
+>
+const mockGetWaterInRange = waterDb.getWaterEntriesInRange as jest.MockedFunction<
+  typeof waterDb.getWaterEntriesInRange
+>
 
 const defaultSettings = () => ({
   calorie_goal: 2000,
@@ -235,6 +250,9 @@ describe("log_food", () => {
   beforeEach(() => jest.clearAllMocks())
 
   it("logs a manual entry with defaults", async () => {
+    mockLogManualEntry.mockResolvedValue(
+      entry({ food_name: "Oatmeal", kcal: 300, protein: 10, carbs: 0, meal_type: "snack" }),
+    )
     const result = (await byName("log_food").execute({
       name: "Oatmeal",
       kcal: 300,
@@ -242,18 +260,19 @@ describe("log_food", () => {
     })) as Record<string, unknown>
 
     expect(result.success).toBe(true)
-    expect(mockAddEntry).toHaveBeenCalledWith(
+    expect(mockLogManualEntry).toHaveBeenCalledWith(
       expect.objectContaining({
-        food_name: "Oatmeal",
+        name: "Oatmeal",
         kcal: 300,
         protein: 10,
         carbs: 0,
-        meal_type: "snack",
+        mealType: "snack",
       }),
     )
   })
 
   it("logs a manual entry with a trimmed note", async () => {
+    mockLogManualEntry.mockResolvedValue(entry({ food_name: "Oatmeal", note: "Breakfast" }))
     const result = (await byName("log_food").execute({
       name: "Oatmeal",
       kcal: 300,
@@ -261,9 +280,9 @@ describe("log_food", () => {
     })) as Record<string, unknown>
 
     expect(result.success).toBe(true)
-    expect(mockAddEntry).toHaveBeenCalledWith(
+    expect(mockLogManualEntry).toHaveBeenCalledWith(
       expect.objectContaining({
-        food_name: "Oatmeal",
+        name: "Oatmeal",
         note: "Breakfast",
       }),
     )
@@ -276,7 +295,7 @@ describe("log_food", () => {
     }
     expect(noName.success).toBe(false)
     expect(noKcal.success).toBe(false)
-    expect(mockAddEntry).not.toHaveBeenCalled()
+    expect(mockLogManualEntry).not.toHaveBeenCalled()
   })
 })
 
@@ -290,7 +309,7 @@ describe("delete_food_entry", () => {
       unknown
     >
     expect(result.success).toBe(true)
-    expect(mockRemoveEntry).toHaveBeenCalledWith("e1")
+    expect(mockDeleteFoodEntry).toHaveBeenCalledWith("e1")
   })
 
   it("fails for unknown ids", async () => {
@@ -300,12 +319,20 @@ describe("delete_food_entry", () => {
       unknown
     >
     expect(result.success).toBe(false)
-    expect(mockRemoveEntry).not.toHaveBeenCalled()
+    expect(mockDeleteFoodEntry).not.toHaveBeenCalled()
   })
 })
 
 describe("water tools", () => {
-  beforeEach(() => jest.clearAllMocks())
+  beforeEach(() => {
+    jest.clearAllMocks()
+    ;(waterDb.getWaterEntryById as jest.Mock).mockResolvedValue({
+      id: "w1",
+      date: "2026-08-08",
+      amount_ml: 500,
+      source: "local",
+    })
+  })
 
   it("get_water returns logs, totals, and goal progress", async () => {
     const mockWater: WaterEntry[] = [
@@ -440,17 +467,20 @@ describe("weight tools", () => {
 describe("search_foods and favorites / recents", () => {
   beforeEach(() => jest.clearAllMocks())
 
-  it("merges remote + cached results", async () => {
-    mockSearchLocal.mockResolvedValue([food({ product_id: "p2", name: "Cached chicken" })])
+  it("merges remote + cached results and deduplicates by product id", async () => {
+    mockSearchLocal.mockResolvedValue([
+      food({ product_id: "p2", name: "Cached chicken" }),
+      food({ product_id: "p3", name: "Cached tofu" }),
+    ])
     mockSearchRemote.mockResolvedValue([food(), food({ product_id: "p2" })])
 
-    const result = (await byName("search_foods").execute({ query: "chicken", limit: 2 })) as Record<
+    const result = (await byName("search_foods").execute({ query: "chicken", limit: 3 })) as Record<
       string,
       unknown
     >
     expect(result.success).toBe(true)
     const foods = result.foods as { product_id: string }[]
-    expect(foods).toHaveLength(2)
+    expect(foods.map((item) => item.product_id)).toEqual(["p1", "p2", "p3"])
   })
 
   it("get_favorite_foods returns favorites", async () => {
@@ -501,6 +531,13 @@ describe("get_settings / set_units / set_profile", () => {
   })
 
   it("set_units validates and saves", async () => {
+    const invalid = (await byName("set_units").execute({ units: "stone" })) as Record<
+      string,
+      unknown
+    >
+    expect(invalid.success).toBe(false)
+    expect(mockUpdateSettings).not.toHaveBeenCalled()
+
     const ok = (await byName("set_units").execute({ units: "imperial" })) as Record<string, unknown>
     expect(ok.success).toBe(true)
     expect(mockUpdateSettings).toHaveBeenCalledWith({ units: "imperial" })
@@ -542,7 +579,7 @@ describe("saved meals: get, save, delete, log", () => {
       items: [{ name: "Oats", amount: 50, kcal: 190, protein: 6, carbs: 34, fat: 3 }],
     })) as Record<string, unknown>
     expect(result.success).toBe(true)
-    expect(mealsDb.saveMeal).toHaveBeenCalledWith(expect.objectContaining({ name: "Oat Bowl" }))
+    expect(mockSaveMeal).toHaveBeenCalledWith(expect.objectContaining({ name: "Oat Bowl" }))
   })
 
   it("delete_meal removes a saved meal", async () => {
@@ -601,9 +638,20 @@ describe("get_health_summary", () => {
   beforeEach(() => jest.clearAllMocks())
 
   it("calculates averages and trends across nutrition, water, and weight", async () => {
+    const today = toDateKey()
     mockGetSettings.mockResolvedValue(defaultSettings())
-    mockGetEntries.mockResolvedValue([entry({ kcal: 2000, protein: 150, carbs: 200, fat: 65 })])
-    ;(waterDb.getWaterTotalForDate as jest.Mock).mockResolvedValue(2500)
+    mockGetEntriesInRange.mockResolvedValue([
+      entry({ date: today, kcal: 2000, protein: 150, carbs: 200, fat: 65 }),
+    ])
+    mockGetWaterInRange.mockResolvedValue([
+      {
+        id: "w1",
+        date: shiftDateKey(today, -1),
+        amount_ml: 2500,
+        source: "local",
+        created_at: "",
+      },
+    ])
     ;(weightDb.getWeightEntries as jest.Mock).mockResolvedValue([
       { id: "wt1", date: "2026-08-01", weight_kg: 76, note: null, created_at: "" },
       { id: "wt2", date: "2026-08-07", weight_kg: 75, note: null, created_at: "" },

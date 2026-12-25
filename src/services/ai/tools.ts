@@ -33,10 +33,6 @@ export class AiToolRegistry {
   get(name: string): AiToolDefinition | undefined {
     return this.toolsByName.get(name.toLowerCase())
   }
-
-  isDestructive(name: string): boolean {
-    return this.toolsByName.get(name.toLowerCase())?.destructive === true
-  }
 }
 
 export function stringSchema(description: string): Record<string, unknown> {

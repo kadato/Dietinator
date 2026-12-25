@@ -14,7 +14,7 @@ import type { AiToolDefinition } from "./tools"
  * because provider gateways block browser CORS.
  */
 
-export type ChatTool = {
+type ChatTool = {
   type: "function"
   function: {
     name: string
@@ -25,8 +25,8 @@ export type ChatTool = {
 
 export const AI_PROXY_PREFIX = "/api/ai/proxy"
 
-export function isLocalUrl(url: string): boolean {
-  return /^(https?:\/\/)?(localhost|127\.0\.0\.1|0\.0\.0\.0|10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01]))/i.test(
+function isLocalUrl(url: string): boolean {
+  return /^(https?:\/\/)?(localhost|127\.0\.0\.1|0\.0\.0\.0|10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.)/i.test(
     url,
   )
 }
@@ -38,7 +38,7 @@ export function isApiKeyMissing(settings: AiProviderSettings): boolean {
   return true
 }
 
-export function missingApiKeyErrorMessage(provider: AiProviderSettings["provider"]): string {
+function missingApiKeyErrorMessage(provider: AiProviderSettings["provider"]): string {
   const label = AI_PROVIDER_PRESETS[provider]?.label ?? "the selected provider"
   return `No API key configured for ${label}. Please add your API key in [Settings > AI and Account](/settings?section=account) to start chatting.`
 }
@@ -82,10 +82,11 @@ async function aiFetch(url: string, init: RequestInit): Promise<FetchResponseLik
     const value = headers.get(name)
     if (value) proxyHeaders[name] = value
   }
+  const method = init.method?.toUpperCase() === "GET" ? "GET" : "POST"
   const response = await fetch(AI_PROXY_PREFIX, {
-    method: "POST",
+    method,
     headers: proxyHeaders,
-    body: typeof init.body === "string" ? init.body : undefined,
+    body: method === "GET" ? undefined : typeof init.body === "string" ? init.body : undefined,
     signal: init.signal,
   })
   return response as unknown as FetchResponseLike
@@ -164,7 +165,7 @@ export async function fetchAvailableModels(
   settings: AiProviderSettings,
   signal?: AbortSignal,
 ): Promise<string[]> {
-  if (!settings.api_key) return []
+  if (isApiKeyMissing(settings)) return []
   try {
     const response = await aiFetch(modelsUrl(settings.base_url), {
       method: "GET",
@@ -408,6 +409,11 @@ export async function* streamChatCompletion(
   const decoder = new TextDecoder()
   const toolAccumulator = new Map<number, { id: string; name: string; args: string }>()
   let buffer = ""
+  const parseLine = (line: string): StreamingChunk | null => {
+    const trimmed = line.trim()
+    if (!trimmed.startsWith("data:")) return null
+    return parseSseChunk(trimmed.slice(5).trim(), toolAccumulator)
+  }
 
   try {
     for (;;) {
@@ -419,12 +425,14 @@ export async function* streamChatCompletion(
       buffer = lines.pop() ?? ""
 
       for (const line of lines) {
-        const trimmed = line.trim()
-        if (!trimmed.startsWith("data:")) continue
-        const data = trimmed.slice(5).trim()
-        const chunk = parseSseChunk(data, toolAccumulator)
+        const chunk = parseLine(line)
         if (chunk) yield chunk
       }
+    }
+    buffer += decoder.decode()
+    if (buffer.trim()) {
+      const chunk = parseLine(buffer)
+      if (chunk) yield chunk
     }
   } catch (error) {
     const aborted = error instanceof Error && error.name === "AbortError"

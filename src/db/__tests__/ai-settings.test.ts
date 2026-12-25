@@ -1,10 +1,12 @@
 import { getDatabase } from "@/db/database"
 import * as secureStorage from "@/utils/secure-storage"
 import {
+  AI_PROVIDER_IDS,
   AI_PROVIDER_PRESETS,
   getAiProviderSettings,
   isAiProviderId,
   normalizeBaseUrl,
+  presetFor,
   saveAiApiKey,
 } from "../ai-settings"
 
@@ -33,14 +35,17 @@ describe("ai-settings", () => {
     jest.clearAllMocks()
   })
 
-  it("defines presets for every provider with base URLs and models", () => {
-    expect(AI_PROVIDER_PRESETS.openai.base_url).toBe("https://api.openai.com/v1")
-    expect(AI_PROVIDER_PRESETS.openai.model).toBe("gpt-4o-mini")
-    expect(AI_PROVIDER_PRESETS.openrouter.base_url).toBe("https://openrouter.ai/api/v1")
-    expect(AI_PROVIDER_PRESETS.opencode.base_url).toBe("https://opencode.ai/zen/go/v1")
-    expect(AI_PROVIDER_PRESETS.opencode.model).toBe("ox-alpha-free")
-    expect(AI_PROVIDER_PRESETS.ollama.base_url).toBe("http://localhost:11434/v1")
-    expect(AI_PROVIDER_PRESETS.ollama.model).toBe("llama3.2")
+  it("defines complete presets for every provider id", () => {
+    expect(AI_PROVIDER_IDS).toEqual(Object.keys(AI_PROVIDER_PRESETS))
+    for (const id of AI_PROVIDER_IDS) {
+      const preset = AI_PROVIDER_PRESETS[id]
+      expect(isAiProviderId(id)).toBe(true)
+      expect(preset.label.trim()).not.toBe("")
+      expect(preset.base_url).toMatch(/^https?:\/\//)
+      expect(preset.model.trim()).not.toBe("")
+    }
+    expect(presetFor("openrouter")).toBe(AI_PROVIDER_PRESETS.openrouter)
+    expect(presetFor("custom")).toBe(AI_PROVIDER_PRESETS.custom)
   })
 
   it("validates provider ids", () => {
