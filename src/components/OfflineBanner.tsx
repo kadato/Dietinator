@@ -1,10 +1,7 @@
-import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { useNetwork } from "@/context/NetworkContext"
 import { useTheme } from "@/hooks/useTheme"
-import { fonts, radii } from "@/theme"
+import { BannerShell, BannerText } from "@/components/BannerShell"
 import { IconWell } from "@/components/IconWell"
-import { Box } from "@ui/box"
-import { Text } from "@ui/text"
 
 type Props = {
   visible: boolean
@@ -14,44 +11,15 @@ type Props = {
 export function OfflineBanner({ visible, message = "YAZIO offline - cached" }: Props) {
   const { isOnline } = useNetwork()
   const { colors } = useTheme()
-  const insets = useSafeAreaInsets()
 
   if (!visible) return null
 
   const text = isOnline ? message : "Offline - sync later"
 
   return (
-    <Box
-      className="flex-row items-start justify-center gap-2 border-b bg-background-warning px-4 py-2.5"
-      accessibilityRole="alert"
-      accessibilityLiveRegion="polite"
-      style={{
-        borderWidth: 0,
-        borderBottomWidth: 1.5,
-        borderColor: colors.border,
-        borderRadius: radii.none,
-        boxShadow: "none",
-        elevation: 0,
-        paddingTop: 10,
-        paddingLeft: insets.left + 16,
-        paddingRight: insets.right + 16,
-      }}
-    >
+    <BannerShell className="flex-row items-start justify-center bg-background-warning">
       <IconWell icon="wifi-off" accent={colors.warning} size={28} tone="tint" />
-      <Text
-        size="sm"
-        className="flex-shrink"
-        style={{
-          color: colors.text,
-          fontFamily: fonts.mono,
-          fontVariant: ["tabular-nums"],
-          fontSize: 13,
-          lineHeight: 18,
-          fontWeight: "700",
-        }}
-      >
-        {text}
-      </Text>
-    </Box>
+      <BannerText className="flex-shrink">{text}</BannerText>
+    </BannerShell>
   )
 }

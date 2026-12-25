@@ -16,14 +16,22 @@ import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { useTheme } from "@/hooks/useTheme"
 import { useLayout } from "@/hooks/useLayout"
 import { useThemedStyles } from "@/hooks/useThemedStyles"
-import { formatDisplayDate, parseDateKey, shiftDateKey, toDateKey } from "@/utils/date"
-import { getCalorieHistory } from "@/db/stats"
+import { formatDisplayDate, toDateKey } from "@/utils/date"
+import { getDiaryEntriesInRange } from "@/db/diary"
 import { getDiaryEntriesForDate } from "@/services/diary"
 import type { DiaryEntry, MealType } from "@/types"
 import { MEAL_LABELS, MEAL_TYPES } from "@/utils/meals"
 import { spacing, fonts, type ColorPalette, borders, radii, voltOf, onVoltOf } from "@/theme"
 import { ModalHeader } from "@/components/ModalHeader"
 import { Plate } from "@/components/Plate"
+import { createModalShellStyles } from "@/components/modal-shell"
+import {
+  WEEKDAYS,
+  monthGrid,
+  monthLabel,
+  shiftMonthView,
+  viewForDateKey,
+} from "@/components/calendar-grid"
 import { useEscapeToClose } from "@/hooks/useEscapeToClose"
 import { usePressedState } from "@/hooks/usePressedState"
 
@@ -35,18 +43,6 @@ type Props = {
   onClose: () => void
 }
 
-const WEEKDAYS = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"] as const
-
-function monthGrid(year: number, month: number): (number | null)[] {
-  const firstDay = new Date(year, month, 1)
-  const daysInMonth = new Date(year, month + 1, 0).getDate()
-  const lead = (firstDay.getDay() + 6) % 7
-  const cells: (number | null)[] = Array.from({ length: lead }, () => null)
-  for (let day = 1; day <= daysInMonth; day += 1) cells.push(day)
-  while (cells.length % 7 !== 0) cells.push(null)
-  return cells
-}
-
 export function CopyFromDateModal({
   visible,
   targetDateKey,
@@ -56,6 +52,7 @@ export function CopyFromDateModal({
 }: Props) {
   useEscapeToClose(visible, onClose)
   const { colors } = useTheme()
+  const shell = createModalShellStyles(colors)
   const { isMedium } = useLayout()
   const { height: windowHeight } = useWindowDimensions()
   const insets = useSafeAreaInsets()
@@ -76,57 +73,67 @@ export function CopyFromDateModal({
   const cancelPress = usePressedState()
   const copyPress = usePressedState()
 
-  const [view, setView] = useState(() => {
-    const d = parseDateKey(initialDateKey)
-    return { year: d.getFullYear(), month: d.getMonth() }
-  })
+  const [view, setView] = useState(() => viewForDateKey(initialDateKey))
   const [selected, setSelected] = useState(initialDateKey)
   const [calorieMap, setCalorieMap] = useState<Map<string, number>>(new Map())
   const [entries, setEntries] = useState<DiaryEntry[]>([])
   const [previewLoading, setPreviewLoading] = useState(false)
+  const [previewError, setPreviewError] = useState<string | null>(null)
+  const [calendarError, setCalendarError] = useState<string | null>(null)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
 
   const todayKey = toDateKey()
 
   useEffect(() => {
     if (!visible) return
-    const d = parseDateKey(initialDateKey)
     // eslint-disable-next-line react-hooks/set-state-in-effect -- reset picker to initial date when opening
     setSelected(initialDateKey)
-    setView({ year: d.getFullYear(), month: d.getMonth() })
+    setView(viewForDateKey(initialDateKey))
   }, [visible, initialDateKey])
 
   useEffect(() => {
     if (!visible) return
     let cancelled = false
-    getCalorieHistory(shiftDateKey(todayKey, -365))
+    const from = toDateKey(new Date(view.year, view.month, 1))
+    const to = toDateKey(new Date(view.year, view.month + 1, 0))
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- clear prior month's calendar error before loading
+    setCalendarError(null)
+    getDiaryEntriesInRange(from, to)
       .then((rows) => {
         if (cancelled) return
         const map = new Map<string, number>()
-        for (const r of rows) map.set(r.date, r.kcal)
+        for (const row of rows) map.set(row.date, (map.get(row.date) ?? 0) + row.kcal)
         setCalorieMap(map)
+        setCalendarError(null)
       })
-      .catch(() => undefined)
+      .catch(() => {
+        if (cancelled) return
+        setCalorieMap(new Map())
+        setCalendarError("Could not load diary dates.")
+      })
     return () => {
       cancelled = true
     }
-  }, [visible, todayKey])
+  }, [visible, view.year, view.month])
 
   useEffect(() => {
     if (!visible) return
     let cancelled = false
     // eslint-disable-next-line react-hooks/set-state-in-effect -- show spinner while loading preview
     setPreviewLoading(true)
+    setPreviewError(null)
     getDiaryEntriesForDate(selected, { remote: false })
       .then((rows) => {
         if (cancelled) return
         setEntries(rows)
         setSelectedIds(new Set(rows.map((r) => r.id)))
+        setPreviewError(null)
       })
       .catch(() => {
         if (cancelled) return
         setEntries([])
         setSelectedIds(new Set())
+        setPreviewError("Could not load meals.")
       })
       .finally(() => {
         if (!cancelled) setPreviewLoading(false)
@@ -136,29 +143,10 @@ export function CopyFromDateModal({
     }
   }, [selected, visible])
 
-  const cells = useMemo(() => monthGrid(view.year, view.month), [view])
+  const cells = useMemo(() => monthGrid(view.year, view.month), [view.year, view.month])
 
-  const MONTHS_LONG = [
-    "January",
-    "February",
-    "March",
-    "April",
-    "May",
-    "June",
-    "July",
-    "August",
-    "September",
-    "October",
-    "November",
-    "December",
-  ] as const
-  const monthLabel = `${MONTHS_LONG[view.month]} ${view.year}`
-
-  const shiftMonth = (delta: number) => {
-    setView(({ year, month }) => {
-      const d = new Date(year, month + delta, 1)
-      return { year: d.getFullYear(), month: d.getMonth() }
-    })
+  const changeMonth = (delta: number) => {
+    setView((current) => shiftMonthView(current, delta))
   }
 
   const count = entries.length
@@ -217,7 +205,7 @@ export function CopyFromDateModal({
         ? { statusBarTranslucent: true, hardwareAccelerated: true }
         : {})}
     >
-      <View style={styles.modalRoot}>
+      <View style={shell.backdrop}>
         <Pressable
           style={StyleSheet.absoluteFill}
           onPress={onClose}
@@ -227,377 +215,401 @@ export function CopyFromDateModal({
         <View
           accessibilityViewIsModal={true}
           style={[
-            styles.centerWrap,
+            shell.dialogWrap,
             {
               justifyContent: isMedium ? "center" : "flex-end",
               paddingBottom: isMedium ? 24 : safeBottom + 16,
             },
           ]}
         >
-          <Plate style={{ width: "100%", maxWidth: 420, height: sheetHeight }}>
-            <View style={[styles.sheet, { height: sheetHeight }]}>
-              <View onLayout={onHeaderLayout}>
-                <ModalHeader
-                  icon="copy"
-                  accent={colors.primary}
-                  title="Copy from date"
-                  subtitle={`to ${formatDisplayDate(targetDateKey)}`}
-                />
+          <View
+            style={[
+              shell.dialogBox,
+              {
+                width: "100%",
+                maxWidth: 420,
+                height: sheetHeight,
+                borderRadius: radii.none,
+                elevation: 0,
+              },
+            ]}
+          >
+            <View onLayout={onHeaderLayout}>
+              <ModalHeader
+                icon="copy"
+                accent={colors.primary}
+                title="Copy from date"
+                subtitle={`to ${formatDisplayDate(targetDateKey)}`}
+              />
+            </View>
+            <View style={{ padding: spacing.md, height: bodyHeight, minHeight: 0 }}>
+              <View style={styles.monthRow}>
+                <Plate style={{ flexShrink: 0 }}>
+                  <Pressable
+                    onPress={() => changeMonth(-1)}
+                    hitSlop={10}
+                    onPressIn={prevPress.onPressIn}
+                    onPressOut={prevPress.onPressOut}
+                    style={[styles.navBtn, prevPress.pressed && styles.navBtnPressed]}
+                    accessibilityRole="button"
+                    accessibilityLabel="Previous month"
+                  >
+                    <Feather name="chevron-left" size={20} color={colors.text} />
+                  </Pressable>
+                </Plate>
+                <Text style={styles.monthLabel}>{monthLabel(view)}</Text>
+                <Plate style={{ flexShrink: 0 }}>
+                  <Pressable
+                    onPress={() => changeMonth(1)}
+                    hitSlop={10}
+                    onPressIn={nextPress.onPressIn}
+                    onPressOut={nextPress.onPressOut}
+                    style={[styles.navBtn, nextPress.pressed && styles.navBtnPressed]}
+                    accessibilityRole="button"
+                    accessibilityLabel="Next month"
+                  >
+                    <Feather name="chevron-right" size={20} color={colors.text} />
+                  </Pressable>
+                </Plate>
               </View>
-              <View style={{ padding: spacing.md, height: bodyHeight, minHeight: 0 }}>
-                <View style={styles.monthRow}>
-                  <Plate style={{ flexShrink: 0 }}>
-                    <Pressable
-                      onPress={() => shiftMonth(-1)}
-                      hitSlop={10}
-                      onPressIn={prevPress.onPressIn}
-                      onPressOut={prevPress.onPressOut}
-                      style={[styles.navBtn, prevPress.pressed && styles.navBtnPressed]}
-                      accessibilityRole="button"
-                      accessibilityLabel="Previous month"
-                    >
-                      <Feather name="chevron-left" size={20} color={colors.text} />
-                    </Pressable>
-                  </Plate>
-                  <Text style={styles.monthLabel}>{monthLabel}</Text>
-                  <Plate style={{ flexShrink: 0 }}>
-                    <Pressable
-                      onPress={() => shiftMonth(1)}
-                      hitSlop={10}
-                      onPressIn={nextPress.onPressIn}
-                      onPressOut={nextPress.onPressOut}
-                      style={[styles.navBtn, nextPress.pressed && styles.navBtnPressed]}
-                      accessibilityRole="button"
-                      accessibilityLabel="Next month"
-                    >
-                      <Feather name="chevron-right" size={20} color={colors.text} />
-                    </Pressable>
-                  </Plate>
-                </View>
 
-                <View style={styles.weekRow}>
-                  {WEEKDAYS.map((label) => (
-                    <Text key={label} style={styles.weekday}>
-                      {label}
-                    </Text>
-                  ))}
-                </View>
+              <View style={styles.weekRow}>
+                {WEEKDAYS.map((label) => (
+                  <Text key={label} style={styles.weekday}>
+                    {label}
+                  </Text>
+                ))}
+              </View>
 
-                <View style={styles.grid}>
-                  {cells.map((day, index) => {
-                    if (day === null) return <View key={`blank-${index}`} style={styles.cell} />
-                    const key = toDateKey(new Date(view.year, view.month, day))
-                    const isSelected = key === selected
-                    const isToday = key === todayKey
-                    const isTarget = key === targetDateKey
-                    const hasEntries = (calorieMap.get(key) ?? 0) > 0
-                    const cellStyle = isSelected
-                      ? { backgroundColor: colors.primary, borderColor: colors.primary }
-                      : isTarget
+              <View style={styles.grid}>
+                {cells.map((day, index) => {
+                  if (day === null) return <View key={`blank-${index}`} style={styles.cell} />
+                  const key = toDateKey(new Date(view.year, view.month, day))
+                  const isSelected = key === selected
+                  const isToday = key === todayKey
+                  const isTarget = key === targetDateKey
+                  const hasEntries = (calorieMap.get(key) ?? 0) > 0
+                  const cellStyle = isSelected
+                    ? { backgroundColor: colors.primary, borderColor: colors.primary }
+                    : isTarget
+                      ? {
+                          borderWidth: borders.width,
+                          borderColor: colors.warning,
+                          backgroundColor: `${colors.warning}14`,
+                        }
+                      : isToday
                         ? {
                             borderWidth: borders.width,
-                            borderColor: colors.warning,
-                            backgroundColor: `${colors.warning}14`,
+                            borderColor: colors.primary,
+                            backgroundColor: "transparent",
                           }
-                        : isToday
-                          ? {
-                              borderWidth: borders.width,
-                              borderColor: colors.primary,
-                              backgroundColor: "transparent",
-                            }
-                          : null
-                    const dayTextStyle = isSelected
-                      ? { color: colors.onPrimary, fontWeight: "700" as const }
-                      : isTarget
-                        ? { color: colors.warning, fontWeight: "700" as const }
-                        : isToday
-                          ? { color: colors.primary, fontWeight: "700" as const }
-                          : null
-                    return (
-                      <Pressable
-                        key={key}
-                        hitSlop={4}
-                        style={cellStyle ? { ...styles.cell, ...cellStyle } : styles.cell}
-                        onPress={() => setSelected(key)}
-                        accessibilityRole="button"
-                        accessibilityLabel={formatDisplayDate(key)}
-                        accessibilityState={{ selected: isSelected }}
+                        : null
+                  const dayTextStyle = isSelected
+                    ? { color: colors.onPrimary, fontWeight: "700" as const }
+                    : isTarget
+                      ? { color: colors.warning, fontWeight: "700" as const }
+                      : isToday
+                        ? { color: colors.primary, fontWeight: "700" as const }
+                        : null
+                  return (
+                    <Pressable
+                      key={key}
+                      hitSlop={4}
+                      style={cellStyle ? { ...styles.cell, ...cellStyle } : styles.cell}
+                      onPress={() => setSelected(key)}
+                      accessibilityRole="button"
+                      accessibilityLabel={formatDisplayDate(key)}
+                      accessibilityState={{ selected: isSelected }}
+                    >
+                      <Text
+                        style={
+                          dayTextStyle ? { ...styles.dayText, ...dayTextStyle } : styles.dayText
+                        }
                       >
-                        <Text
-                          style={
-                            dayTextStyle ? { ...styles.dayText, ...dayTextStyle } : styles.dayText
-                          }
-                        >
-                          {day}
-                        </Text>
-                        {hasEntries ? (
-                          <View
-                            style={[
-                              styles.dot,
-                              {
-                                backgroundColor: isSelected ? colors.onPrimary : colors.primary,
-                              },
-                            ]}
-                          />
-                        ) : null}
-                      </Pressable>
-                    )
-                  })}
-                </View>
-
-                <View style={styles.previewWrap}>
-                  <View style={styles.previewHeader}>
-                    <Text style={styles.previewTitle}>{formatDisplayDate(selected)}</Text>
-                    <View style={styles.previewHeaderRight}>
-                      {previewLoading ? (
-                        <ActivityIndicator size="small" color={colors.primary} />
-                      ) : isSameDay ? (
-                        <Text style={[styles.previewMeta, { color: colors.warning }]}>
-                          Same as target
-                        </Text>
-                      ) : count === 0 ? (
-                        <Text style={styles.previewMeta}>Nothing logged</Text>
-                      ) : (
-                        <View
-                          style={{
-                            flexDirection: "row",
-                            flexWrap: "wrap",
-                            justifyContent: "flex-end",
-                            columnGap: 10,
-                            rowGap: 2,
-                          }}
-                        >
-                          <Text style={styles.previewMeta}>
-                            {selectedCount} of {count}
-                          </Text>
-                          <Text style={[styles.previewMeta, { color: colors.text }]}>
-                            {Math.round(selectedKcal)} kcal
-                          </Text>
-                        </View>
-                      )}
-                    </View>
-                  </View>
-
-                  {count > 0 ? (
-                    <View style={styles.selectAllRow}>
-                      <Pressable
-                        onPress={toggleAll}
-                        hitSlop={8}
-                        className="flex-row items-center gap-1.5 active:bg-background-100"
-                        accessibilityRole="button"
-                        accessibilityLabel={selectedCount === count ? "Deselect all" : "Select all"}
-                      >
+                        {day}
+                      </Text>
+                      {hasEntries ? (
                         <View
                           style={[
-                            styles.checkbox,
+                            styles.dot,
                             {
-                              backgroundColor:
-                                selectedCount === count ? colors.primary : "transparent",
-                              borderColor: selectedCount === count ? colors.primary : colors.border,
+                              backgroundColor: isSelected ? colors.onPrimary : colors.primary,
                             },
                           ]}
-                        >
-                          {selectedCount === count ? (
-                            <Feather name="check" size={12} color={colors.onPrimary} />
-                          ) : null}
-                        </View>
-                        <Text style={styles.selectAllText}>
-                          {selectedCount === count ? "Deselect all" : "Select all"}
-                        </Text>
-                      </Pressable>
-                    </View>
-                  ) : null}
+                        />
+                      ) : null}
+                    </Pressable>
+                  )
+                })}
+              </View>
 
-                  <View style={styles.previewContent}>
-                    {count === 0 ? (
-                      <View style={styles.emptyPreview}>
-                        <View style={styles.emptyIconBox}>
-                          <Feather name="inbox" size={20} color={colors.textMuted} />
-                        </View>
-                        <Text style={styles.emptyText}>No meals - pick a dotted day.</Text>
-                      </View>
+              {calendarError ? (
+                <Text style={[styles.previewMeta, styles.calendarError]}>{calendarError}</Text>
+              ) : null}
+
+              <View style={styles.previewWrap}>
+                <View style={styles.previewHeader}>
+                  <Text style={styles.previewTitle}>{formatDisplayDate(selected)}</Text>
+                  <View style={styles.previewHeaderRight}>
+                    {previewLoading ? (
+                      <ActivityIndicator size="small" color={colors.primary} />
+                    ) : previewError ? (
+                      <Text style={[styles.previewMeta, { color: colors.danger }]}>
+                        Could not load
+                      </Text>
+                    ) : isSameDay ? (
+                      <Text style={[styles.previewMeta, { color: colors.warning }]}>
+                        Same as target
+                      </Text>
+                    ) : count === 0 ? (
+                      <Text style={styles.previewMeta}>Nothing logged</Text>
                     ) : (
-                      <ScrollView
-                        style={styles.previewList}
-                        contentContainerStyle={{ gap: 6, paddingBottom: 4 }}
-                        showsVerticalScrollIndicator={false}
+                      <View
+                        style={{
+                          flexDirection: "row",
+                          flexWrap: "wrap",
+                          justifyContent: "flex-end",
+                          columnGap: 10,
+                          rowGap: 2,
+                        }}
                       >
-                        {MEAL_TYPES.map((meal) => {
-                          const list = grouped[meal]
-                          if (!list || list.length === 0) return null
-                          const mealIds = list.map((e) => e.id)
-                          const allMealSelected = mealIds.every((id) => selectedIds.has(id))
-                          const mealSelectedKcal = list
-                            .filter((e) => selectedIds.has(e.id))
-                            .reduce((s, e) => s + e.kcal, 0)
-                          return (
-                            <View key={meal} style={styles.mealBlock}>
-                              <Pressable
-                                onPress={() => toggleMeal(meal as MealType)}
-                                hitSlop={8}
-                                className="flex-row items-center justify-between active:bg-background-100"
-                                accessibilityRole="button"
-                                accessibilityLabel={`Toggle ${MEAL_LABELS[meal]}`}
-                              >
-                                <View className="flex-row items-center gap-1.5">
+                        <Text style={styles.previewMeta}>
+                          {selectedCount} of {count}
+                        </Text>
+                        <Text style={[styles.previewMeta, { color: colors.text }]}>
+                          {Math.round(selectedKcal)} kcal
+                        </Text>
+                      </View>
+                    )}
+                  </View>
+                </View>
+
+                {count > 0 ? (
+                  <View style={styles.selectAllRow}>
+                    <Pressable
+                      onPress={toggleAll}
+                      hitSlop={8}
+                      className="flex-row items-center gap-1.5 active:bg-background-100"
+                      accessibilityRole="button"
+                      accessibilityLabel={selectedCount === count ? "Deselect all" : "Select all"}
+                    >
+                      <View
+                        style={[
+                          styles.checkbox,
+                          {
+                            backgroundColor:
+                              selectedCount === count ? colors.primary : "transparent",
+                            borderColor: selectedCount === count ? colors.primary : colors.border,
+                          },
+                        ]}
+                      >
+                        {selectedCount === count ? (
+                          <Feather name="check" size={12} color={colors.onPrimary} />
+                        ) : null}
+                      </View>
+                      <Text style={styles.selectAllText}>
+                        {selectedCount === count ? "Deselect all" : "Select all"}
+                      </Text>
+                    </Pressable>
+                  </View>
+                ) : null}
+
+                <View style={styles.previewContent}>
+                  {previewError ? (
+                    <View style={styles.emptyPreview}>
+                      <View style={styles.emptyIconBox}>
+                        <Feather name="alert-circle" size={20} color={colors.danger} />
+                      </View>
+                      <Text style={[styles.emptyText, { color: colors.danger }]}>
+                        {previewError}
+                      </Text>
+                    </View>
+                  ) : count === 0 ? (
+                    <View style={styles.emptyPreview}>
+                      <View style={styles.emptyIconBox}>
+                        <Feather name="inbox" size={20} color={colors.textMuted} />
+                      </View>
+                      <Text style={styles.emptyText}>No meals - pick a dotted day.</Text>
+                    </View>
+                  ) : (
+                    <ScrollView
+                      style={styles.previewList}
+                      contentContainerStyle={{ gap: 6, paddingBottom: 4 }}
+                      showsVerticalScrollIndicator={false}
+                    >
+                      {MEAL_TYPES.map((meal) => {
+                        const list = grouped[meal]
+                        if (!list || list.length === 0) return null
+                        const mealIds = list.map((e) => e.id)
+                        const allMealSelected = mealIds.every((id) => selectedIds.has(id))
+                        const mealSelectedKcal = list
+                          .filter((e) => selectedIds.has(e.id))
+                          .reduce((s, e) => s + e.kcal, 0)
+                        return (
+                          <View key={meal} style={styles.mealBlock}>
+                            <Pressable
+                              onPress={() => toggleMeal(meal as MealType)}
+                              hitSlop={8}
+                              className="flex-row items-center justify-between active:bg-background-100"
+                              accessibilityRole="button"
+                              accessibilityLabel={`Toggle ${MEAL_LABELS[meal]}`}
+                            >
+                              <View className="flex-row items-center gap-1.5">
+                                <View
+                                  style={[
+                                    styles.checkboxSm,
+                                    {
+                                      backgroundColor: allMealSelected
+                                        ? colors[meal]
+                                        : "transparent",
+                                      borderColor: allMealSelected ? colors[meal] : colors.border,
+                                    },
+                                  ]}
+                                >
+                                  {allMealSelected ? (
+                                    <Feather name="check" size={10} color={colors.surface} />
+                                  ) : null}
+                                </View>
+                                <Text style={[styles.mealLabel, { color: colors[meal] }]}>
+                                  {MEAL_LABELS[meal].toUpperCase()}
+                                </Text>
+                              </View>
+                              <Text style={styles.mealKcalSmall}>
+                                {mealSelectedKcal > 0 ? `${Math.round(mealSelectedKcal)} kcal` : ""}
+                              </Text>
+                            </Pressable>
+                            {list.map((e) => {
+                              const checked = selectedIds.has(e.id)
+                              return (
+                                <Pressable
+                                  key={e.id}
+                                  onPress={() => toggleId(e.id)}
+                                  className="flex-row items-center gap-2 active:bg-background-100"
+                                  style={styles.entryRow}
+                                  accessibilityRole="button"
+                                  accessibilityLabel={`${checked ? "Selected" : "Not selected"} ${e.food_name}`}
+                                  accessibilityState={{ selected: checked }}
+                                >
                                   <View
                                     style={[
-                                      styles.checkboxSm,
+                                      styles.checkbox,
                                       {
-                                        backgroundColor: allMealSelected
-                                          ? colors[meal]
-                                          : "transparent",
-                                        borderColor: allMealSelected ? colors[meal] : colors.border,
+                                        backgroundColor: checked ? colors.primary : "transparent",
+                                        borderColor: checked ? colors.primary : colors.border,
                                       },
                                     ]}
                                   >
-                                    {allMealSelected ? (
-                                      <Feather name="check" size={10} color={colors.surface} />
+                                    {checked ? (
+                                      <Feather name="check" size={12} color={colors.onPrimary} />
                                     ) : null}
                                   </View>
-                                  <Text style={[styles.mealLabel, { color: colors[meal] }]}>
-                                    {MEAL_LABELS[meal].toUpperCase()}
-                                  </Text>
-                                </View>
-                                <Text style={styles.mealKcalSmall}>
-                                  {mealSelectedKcal > 0
-                                    ? `${Math.round(mealSelectedKcal)} kcal`
-                                    : ""}
-                                </Text>
-                              </Pressable>
-                              {list.map((e) => {
-                                const checked = selectedIds.has(e.id)
-                                return (
-                                  <Pressable
-                                    key={e.id}
-                                    onPress={() => toggleId(e.id)}
-                                    className="flex-row items-center gap-2 active:bg-background-100"
-                                    style={styles.entryRow}
-                                    accessibilityRole="button"
-                                    accessibilityLabel={`${checked ? "Selected" : "Not selected"} ${e.food_name}`}
-                                    accessibilityState={{ selected: checked }}
+                                  <Text
+                                    style={[styles.entryName, !checked && { opacity: 0.5 }]}
+                                    numberOfLines={1}
                                   >
-                                    <View
-                                      style={[
-                                        styles.checkbox,
-                                        {
-                                          backgroundColor: checked ? colors.primary : "transparent",
-                                          borderColor: checked ? colors.primary : colors.border,
-                                        },
-                                      ]}
-                                    >
-                                      {checked ? (
-                                        <Feather name="check" size={12} color={colors.onPrimary} />
-                                      ) : null}
-                                    </View>
-                                    <Text
-                                      style={[styles.entryName, !checked && { opacity: 0.5 }]}
-                                      numberOfLines={1}
-                                    >
-                                      {e.food_name}
-                                    </Text>
-                                    <Text style={[styles.entryKcal, !checked && { opacity: 0.5 }]}>
-                                      {Math.round(e.kcal)} kcal
-                                    </Text>
-                                  </Pressable>
-                                )
-                              })}
-                            </View>
-                          )
-                        })}
-                      </ScrollView>
-                    )}
-                    {previewLoading ? (
-                      <View style={styles.loadingOverlay} pointerEvents="none">
-                        <ActivityIndicator size="small" color={colors.primary} />
-                      </View>
-                    ) : null}
-                  </View>
-                </View>
-
-                <View style={styles.actions}>
-                  <Plate style={{ flex: 1 }}>
-                    <Pressable
-                      onPress={onClose}
-                      onPressIn={cancelPress.onPressIn}
-                      onPressOut={cancelPress.onPressOut}
-                      className="items-center justify-center"
-                      style={[
-                        {
-                          width: "100%",
-                          height: 52,
-                          borderWidth: borders.width,
-                          borderColor: colors.border,
-                          backgroundColor: colors.surface,
-                          borderRadius: radii.none,
-                        },
-                        cancelPress.pressed && {
-                          transform: [{ translateX: 3 }, { translateY: 3 }],
-                        },
-                      ]}
-                      accessibilityRole="button"
-                      accessibilityLabel="Cancel copy"
-                    >
-                      <Text
-                        style={{
-                          fontFamily: fonts.mono,
-                          fontWeight: "700",
-                          fontSize: 13,
-                          letterSpacing: 0.06,
-                          textTransform: "uppercase",
-                          color: colors.text,
-                        }}
-                      >
-                        Cancel
-                      </Text>
-                    </Pressable>
-                  </Plate>
-                  <Plate style={{ flex: 1 }} offset={canCopy ? 3 : 0}>
-                    <Pressable
-                      onPress={() => {
-                        if (!canCopy) return
-                        onCopy(selected, selectedIds)
-                        onClose()
-                      }}
-                      onPressIn={copyPress.onPressIn}
-                      onPressOut={copyPress.onPressOut}
-                      disabled={!canCopy}
-                      className="items-center justify-center"
-                      style={[
-                        {
-                          width: "100%",
-                          height: 52,
-                          borderWidth: borders.width,
-                          borderColor: colors.border,
-                          backgroundColor: canCopy ? voltOf(colors) : colors.surfaceAlt,
-                          borderRadius: radii.none,
-                          opacity: canCopy ? 1 : 0.5,
-                        },
-                        copyPress.pressed && {
-                          transform: [{ translateX: 3 }, { translateY: 3 }],
-                        },
-                      ]}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Copy ${selectedCount} items to ${formatDisplayDate(targetDateKey)}`}
-                    >
-                      <Text
-                        style={{
-                          fontFamily: fonts.mono,
-                          fontWeight: "700",
-                          fontSize: 13,
-                          letterSpacing: 0.06,
-                          textTransform: "uppercase",
-                          color: canCopy ? onVoltOf(colors) : colors.textMuted,
-                        }}
-                      >
-                        {selectedCount > 0 ? `Copy ${selectedCount}` : "Copy"}
-                      </Text>
-                    </Pressable>
-                  </Plate>
+                                    {e.food_name}
+                                  </Text>
+                                  <Text style={[styles.entryKcal, !checked && { opacity: 0.5 }]}>
+                                    {Math.round(e.kcal)} kcal
+                                  </Text>
+                                </Pressable>
+                              )
+                            })}
+                          </View>
+                        )
+                      })}
+                    </ScrollView>
+                  )}
+                  {previewLoading ? (
+                    <View style={styles.loadingOverlay} pointerEvents="none">
+                      <ActivityIndicator size="small" color={colors.primary} />
+                    </View>
+                  ) : null}
                 </View>
               </View>
+
+              <View style={styles.actions}>
+                <Plate style={{ flex: 1 }}>
+                  <Pressable
+                    onPress={onClose}
+                    onPressIn={cancelPress.onPressIn}
+                    onPressOut={cancelPress.onPressOut}
+                    className="items-center justify-center"
+                    style={[
+                      {
+                        width: "100%",
+                        height: 52,
+                        borderWidth: borders.width,
+                        borderColor: colors.border,
+                        backgroundColor: colors.surface,
+                        borderRadius: radii.none,
+                      },
+                      cancelPress.pressed && {
+                        transform: [{ translateX: 3 }, { translateY: 3 }],
+                      },
+                    ]}
+                    accessibilityRole="button"
+                    accessibilityLabel="Cancel copy"
+                  >
+                    <Text
+                      style={{
+                        fontFamily: fonts.mono,
+                        fontWeight: "700",
+                        fontSize: 13,
+                        letterSpacing: 0.6,
+                        textTransform: "uppercase",
+                        color: colors.text,
+                      }}
+                    >
+                      Cancel
+                    </Text>
+                  </Pressable>
+                </Plate>
+                <Plate style={{ flex: 1 }} offset={canCopy ? 3 : 0}>
+                  <Pressable
+                    onPress={() => {
+                      if (!canCopy) return
+                      onCopy(selected, selectedIds)
+                      onClose()
+                    }}
+                    onPressIn={copyPress.onPressIn}
+                    onPressOut={copyPress.onPressOut}
+                    disabled={!canCopy}
+                    className="items-center justify-center"
+                    style={[
+                      {
+                        width: "100%",
+                        height: 52,
+                        borderWidth: borders.width,
+                        borderColor: colors.border,
+                        backgroundColor: canCopy ? voltOf(colors) : colors.surfaceAlt,
+                        borderRadius: radii.none,
+                        opacity: canCopy ? 1 : 0.5,
+                      },
+                      copyPress.pressed && {
+                        transform: [{ translateX: 3 }, { translateY: 3 }],
+                      },
+                    ]}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Copy ${selectedCount} items to ${formatDisplayDate(targetDateKey)}`}
+                  >
+                    <Text
+                      style={{
+                        fontFamily: fonts.mono,
+                        fontWeight: "700",
+                        fontSize: 13,
+                        letterSpacing: 0.6,
+                        textTransform: "uppercase",
+                        color: canCopy ? onVoltOf(colors) : colors.textMuted,
+                      }}
+                    >
+                      {selectedCount > 0 ? `Copy ${selectedCount}` : "Copy"}
+                    </Text>
+                  </Pressable>
+                </Plate>
+              </View>
             </View>
-          </Plate>
+          </View>
         </View>
       </View>
     </Modal>
@@ -606,49 +618,6 @@ export function CopyFromDateModal({
 
 const createStyles = (colors: ColorPalette) =>
   StyleSheet.create({
-    modalRoot: {
-      flex: 1,
-      backgroundColor: "rgba(0,0,0,0.45)",
-    },
-    centerWrap: {
-      flex: 1,
-      justifyContent: "center",
-      alignItems: "center",
-      // Same 20px sheet gutter as the FabCluster inset and other sheets.
-      padding: 20,
-      pointerEvents: "box-none",
-    },
-    sheet: {
-      backgroundColor: colors.surface,
-      borderRadius: radii.none,
-      borderWidth: borders.width,
-      borderColor: colors.border,
-      width: "100%",
-      maxWidth: 420,
-      overflow: "hidden",
-      alignSelf: "center",
-      elevation: 0,
-    },
-    headerRow: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 8,
-      marginBottom: spacing.sm,
-    },
-    headerTitle: {
-      fontSize: 14,
-      fontWeight: "700",
-      color: colors.text,
-      fontFamily: fonts.mono,
-      textTransform: "uppercase",
-      letterSpacing: 0.4,
-    },
-    headerSubtitle: {
-      fontSize: 13,
-      color: colors.textMuted,
-      fontFamily: fonts.mono,
-      marginLeft: 2,
-    },
     monthRow: {
       flexDirection: "row",
       alignItems: "center",
@@ -756,7 +725,7 @@ const createStyles = (colors: ColorPalette) =>
       color: colors.text,
       fontFamily: fonts.mono,
       textTransform: "uppercase",
-      letterSpacing: 0.04,
+      letterSpacing: 0.4,
       flexShrink: 1,
     },
     previewMeta: {
@@ -765,6 +734,10 @@ const createStyles = (colors: ColorPalette) =>
       color: colors.textMuted,
       fontFamily: fonts.mono,
       fontVariant: ["tabular-nums"],
+    },
+    calendarError: {
+      color: colors.danger,
+      marginTop: spacing.xs,
     },
     selectAllRow: {
       flexDirection: "row",
@@ -798,7 +771,7 @@ const createStyles = (colors: ColorPalette) =>
       color: colors.text,
       fontFamily: fonts.mono,
       textTransform: "uppercase",
-      letterSpacing: 0.04,
+      letterSpacing: 0.4,
     },
     previewContent: {
       flex: 1,
@@ -847,7 +820,7 @@ const createStyles = (colors: ColorPalette) =>
       fontSize: 11,
       fontWeight: "700",
       fontFamily: fonts.mono,
-      letterSpacing: 0.06,
+      letterSpacing: 0.6,
       textTransform: "uppercase",
     },
     mealKcalSmall: {

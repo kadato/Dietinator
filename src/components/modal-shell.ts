@@ -3,9 +3,6 @@ import type { ColorPalette } from "@/theme"
 import { borders, spacing, overlays } from "@/theme/tokens"
 import { plateShadow } from "@/theme/helpers"
 
-/** Dim level every overlay dialog (water, weight, AI chat) uses. */
-export const MODAL_BACKDROP = overlays.backdrop
-
 /**
  * Vertical space a bottom-anchored dialog reserves for its docked FAB row.
  * 58px FAB + 16px bottom offset + 10px gap.
@@ -20,21 +17,21 @@ export const MODAL_FAB_SPACE = 84
  */
 export function topInset(insets: { top: number }): number {
   if (insets.top > 0) return insets.top
-  if (Platform.OS === "android") return StatusBar.currentHeight ?? 0
+  if (Platform.OS === "android") return StatusBar.currentHeight ?? 24
   return 0
 }
 
 /**
  * Shared shell styles for RN `Modal`-based dialogs. Before this existed the
  * backdrop, sheet, dialog wrapper, shadow and FAB layers were copy-pasted in
- * LogWaterModal, LogWeightModal and AiChatModal with small numeric drift
+ * LogWaterModal and LogWeightModal with small numeric drift
  * (backdrop 0.4 vs 0.45, radius 20 vs 24, shadow 6px vs 8px).
  */
 export function createModalShellStyles(colors: ColorPalette) {
   return StyleSheet.create({
     backdrop: {
       flex: 1,
-      backgroundColor: MODAL_BACKDROP,
+      backgroundColor: overlays.backdrop,
     },
     sheet: {
       flex: 1,

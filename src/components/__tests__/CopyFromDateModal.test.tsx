@@ -82,14 +82,9 @@ describe("CopyFromDateModal", () => {
       />,
     )
 
-    // The Cancel button should be present
     const cancelBtn = screen.getByLabelText("Cancel copy")
-    expect(cancelBtn).toBeTruthy()
-
-    // The duplicate "Close copy picker" FAB should NOT be present
     expect(screen.queryByLabelText("Close copy picker")).toBeNull()
 
-    // Tapping Cancel fires onClose
     await act(async () => {
       fireEvent.press(cancelBtn)
     })

@@ -4,12 +4,13 @@ import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { Fab } from "@/components/Fab"
 import { FabCluster } from "@/components/FabCluster"
 import { ModalHeader } from "@/components/ModalHeader"
+import { createModalShellStyles, MODAL_FAB_SPACE } from "@/components/modal-shell"
 import { useEscapeToClose } from "@/hooks/useEscapeToClose"
 import { useLayout } from "@/hooks/useLayout"
 import { useTheme } from "@/hooks/useTheme"
 import { formatServingOption, servingOptionKey } from "@/utils/food-display"
 import type { FoodServing } from "@/types"
-import { fonts, borders, radii, plateShadow } from "@/theme"
+import { fonts, borders, radii, chipTint } from "@/theme"
 import { Box } from "@ui/box"
 import { Text } from "@ui/text"
 
@@ -43,6 +44,7 @@ export function ServingPickerModal({
 }: Props) {
   useEscapeToClose(visible, onClose)
   const { colors } = useTheme()
+  const shell = createModalShellStyles(colors)
   const { isMedium } = useLayout()
   const insets = useSafeAreaInsets()
   const safeBottom = insets.bottom
@@ -52,10 +54,11 @@ export function ServingPickerModal({
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <View
         style={[
+          shell.backdrop,
           styles.backdrop,
           {
             justifyContent: isMedium ? "center" : "flex-end",
-            paddingBottom: isMedium ? 24 : safeBottom + 84,
+            paddingBottom: isMedium ? 24 : safeBottom + MODAL_FAB_SPACE,
           },
         ]}
       >
@@ -68,14 +71,7 @@ export function ServingPickerModal({
         <Box
           accessibilityViewIsModal={true}
           className="w-full max-w-[420px] self-center overflow-hidden rounded-none"
-          style={{
-            ...plateShadow(colors),
-            borderWidth: borders.width,
-            borderColor: colors.border,
-            borderRadius: radii.none,
-            backgroundColor: colors.surface,
-            maxHeight: "78%",
-          }}
+          style={[shell.dialogBox, { maxHeight: "78%" }]}
         >
           <ModalHeader icon="pie-chart" accent={colors.primary} title={title} subtitle="Serving" />
           <ScrollView
@@ -97,7 +93,7 @@ export function ServingPickerModal({
                       borderWidth: borders.width,
                       borderColor: isSelected ? colors.primary : colors.border,
                       borderRadius: radii.none,
-                      backgroundColor: isSelected ? `${colors.primary}14` : colors.surface,
+                      backgroundColor: isSelected ? chipTint(colors.primary) : colors.surface,
                     },
                   ]}
                   accessibilityRole="button"
@@ -150,8 +146,6 @@ export function ServingPickerModal({
 
 const styles = StyleSheet.create({
   backdrop: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.45)",
     alignItems: "center",
     paddingHorizontal: 20,
   },

@@ -5,13 +5,19 @@ import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { useTheme } from "@/hooks/useTheme"
 import { useLayout } from "@/hooks/useLayout"
 import { useThemedStyles } from "@/hooks/useThemedStyles"
-import { formatDisplayDate, parseDateKey, toDateKey } from "@/utils/date"
-import { spacing, fonts, type ColorPalette, borders, radii } from "@/theme"
+import { formatDisplayDate, toDateKey } from "@/utils/date"
+import { spacing, fonts, type ColorPalette, borders, radii, voltOf, onVoltOf } from "@/theme"
 import { useEscapeToClose } from "@/hooks/useEscapeToClose"
 import { Fab } from "@/components/Fab"
 import { FabCluster } from "@/components/FabCluster"
 import { Plate } from "@/components/Plate"
-import { voltOf, onVoltOf } from "@/theme"
+import {
+  WEEKDAYS,
+  monthGrid,
+  monthLabel,
+  shiftMonthView,
+  viewForDateKey,
+} from "@/components/calendar-grid"
 import { usePressedState } from "@/hooks/usePressedState"
 
 type Props = {
@@ -19,18 +25,6 @@ type Props = {
   dateKey: string
   onSelect: (dateKey: string) => void
   onClose: () => void
-}
-
-const WEEKDAYS = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"] as const
-
-function monthGrid(year: number, month: number): (number | null)[] {
-  const firstDay = new Date(year, month, 1)
-  const daysInMonth = new Date(year, month + 1, 0).getDate()
-  const lead = (firstDay.getDay() + 6) % 7
-  const cells: (number | null)[] = Array.from({ length: lead }, () => null)
-  for (let day = 1; day <= daysInMonth; day += 1) cells.push(day)
-  while (cells.length % 7 !== 0) cells.push(null)
-  return cells
 }
 
 export function DatePickerModal({ visible, dateKey, onSelect, onClose }: Props) {
@@ -43,42 +37,21 @@ export function DatePickerModal({ visible, dateKey, onSelect, onClose }: Props) 
   const prevPress = usePressedState()
   const nextPress = usePressedState()
   const todayPress = usePressedState()
-  const selected = parseDateKey(dateKey)
-  const [view, setView] = useState({ year: selected.getFullYear(), month: selected.getMonth() })
+  const [view, setView] = useState(() => viewForDateKey(dateKey))
   const [wasVisible, setWasVisible] = useState(visible)
   // The picker stays mounted between opens. Jump back to the selected month
   // on every open instead of leaving the user on the month they browsed last.
   if (visible !== wasVisible) {
     setWasVisible(visible)
-    if (visible) {
-      const next = parseDateKey(dateKey)
-      setView({ year: next.getFullYear(), month: next.getMonth() })
-    }
+    if (visible) setView(viewForDateKey(dateKey))
   }
   const todayKey = toDateKey()
 
   const cells = useMemo(() => monthGrid(view.year, view.month), [view])
-  const MONTHS_LONG = [
-    "January",
-    "February",
-    "March",
-    "April",
-    "May",
-    "June",
-    "July",
-    "August",
-    "September",
-    "October",
-    "November",
-    "December",
-  ] as const
-  const monthLabel = `${MONTHS_LONG[view.month]} ${view.year}`
+  const label = monthLabel(view)
 
   const shiftMonth = (delta: number) => {
-    setView(({ year, month }) => {
-      const d = new Date(year, month + delta, 1)
-      return { year: d.getFullYear(), month: d.getMonth() }
-    })
+    setView((current) => shiftMonthView(current, delta))
   }
 
   const pick = (day: number) => {
@@ -139,7 +112,7 @@ export function DatePickerModal({ visible, dateKey, onSelect, onClose }: Props) 
                     <Feather name="chevron-left" size={20} color={colors.text} />
                   </Pressable>
                 </Plate>
-                <Text style={styles.monthLabel}>{monthLabel}</Text>
+                <Text style={styles.monthLabel}>{label}</Text>
                 <Plate style={{ flexShrink: 0 }}>
                   <Pressable
                     onPress={() => shiftMonth(1)}
@@ -173,7 +146,6 @@ export function DatePickerModal({ visible, dateKey, onSelect, onClose }: Props) 
                     ? { backgroundColor: colors.primary, borderColor: colors.primary }
                     : isToday
                       ? {
-                          borderWidth: borders.width,
                           borderColor: colors.primary,
                           backgroundColor: "transparent",
                         }
@@ -242,7 +214,6 @@ const createStyles = (colors: ColorPalette) =>
     },
     centerWrap: {
       flex: 1,
-      justifyContent: "center",
       alignItems: "center",
       // Same 20px sheet gutter as the FabCluster inset and other sheets.
       padding: 20,
@@ -254,11 +225,6 @@ const createStyles = (colors: ColorPalette) =>
       borderWidth: borders.width,
       borderColor: colors.border,
       padding: spacing.md,
-      width: "100%",
-      // maxWidth stays 420 like other sheets.
-      // Stacked sheets then share one width.
-      maxWidth: 420,
-      alignSelf: "center",
       elevation: 0,
     },
     monthRow: {

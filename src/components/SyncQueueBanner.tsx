@@ -1,9 +1,8 @@
 import { ActivityIndicator, Pressable } from "react-native"
-import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { useTheme } from "@/hooks/useTheme"
-import { fonts, borders, radii } from "@/theme"
+import { fonts, borders, radii, chipTint } from "@/theme"
+import { BannerShell, BannerText } from "@/components/BannerShell"
 import { IconWell } from "@/components/IconWell"
-import { Box } from "@ui/box"
 import { Text } from "@ui/text"
 
 type Props = {
@@ -19,53 +18,25 @@ type Props = {
  */
 export function SyncQueueBanner({ pendingCount, syncing = false, onSync }: Props) {
   const { colors } = useTheme()
-  const insets = useSafeAreaInsets()
 
   if (pendingCount <= 0) return null
 
   return (
-    <Box
-      className="flex-row items-center gap-2 border-b px-4 py-2.5"
-      accessibilityRole="alert"
-      accessibilityLiveRegion="polite"
-      style={{
-        borderWidth: 0,
-        borderBottomWidth: borders.width,
-        borderColor: colors.border,
-        borderRadius: radii.none,
-        backgroundColor: `${colors.primary}14`,
-        boxShadow: "none",
-        elevation: 0,
-        paddingTop: 10,
-        paddingLeft: insets.left + 16,
-        paddingRight: insets.right + 16,
-      }}
-    >
+    <BannerShell className="flex-row items-center" backgroundColor={chipTint(colors.primary)}>
       <IconWell icon="upload-cloud" accent={colors.primary} size={28} tone="tint" />
-      <Text
-        size="sm"
-        className="flex-1"
-        style={{
-          color: colors.text,
-          fontFamily: fonts.mono,
-          fontVariant: ["tabular-nums"],
-          fontSize: 13,
-          lineHeight: 18,
-          fontWeight: "700",
-        }}
-      >
+      <BannerText className="flex-1">
         {pendingCount === 1 ? "1 entry waiting to sync" : `${pendingCount} entries waiting to sync`}
-      </Text>
+      </BannerText>
       <Pressable
         onPress={onSync}
         disabled={syncing}
         hitSlop={8}
-        className="flex-row items-center gap-1.5 border px-2.5 py-1"
+        className="flex-row items-center gap-1.5 px-2.5 py-1"
         style={{
           borderWidth: borders.width,
           borderColor: colors.primary,
           borderRadius: radii.none,
-          backgroundColor: syncing ? `${colors.primary}14` : colors.primary,
+          backgroundColor: syncing ? chipTint(colors.primary) : colors.primary,
           opacity: syncing ? 0.7 : 1,
         }}
         accessibilityRole="button"
@@ -86,6 +57,6 @@ export function SyncQueueBanner({ pendingCount, syncing = false, onSync }: Props
           {syncing ? "Syncing" : "Sync"}
         </Text>
       </Pressable>
-    </Box>
+    </BannerShell>
   )
 }

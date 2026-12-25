@@ -1,11 +1,12 @@
-import { Modal, Pressable, View } from "react-native"
+import { Modal, Pressable, StyleSheet, View } from "react-native"
 import { Feather } from "@expo/vector-icons"
 import { useRouter } from "expo-router"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { useTheme } from "@/hooks/useTheme"
 import { useLayout } from "@/hooks/useLayout"
 import { ModalHeader } from "@/components/ModalHeader"
-import { Plate } from "@/components/Plate"
+import { IconWell } from "@/components/IconWell"
+import { createModalShellStyles, MODAL_FAB_SPACE } from "@/components/modal-shell"
 import { useEscapeToClose } from "@/hooks/useEscapeToClose"
 import { Fab } from "@/components/Fab"
 import { FabCluster } from "@/components/FabCluster"
@@ -13,10 +14,12 @@ import type { ColorPalette } from "@/theme"
 import type { MealType } from "@/types"
 import { Box } from "@ui/box"
 import { Text } from "@ui/text"
-import { fonts, borders, radii, overlays } from "@/theme"
+import { fonts, borders, radii } from "@/theme"
+
+type CreateOptionId = "quick-add" | "manual-food" | "meal"
 
 type CreateOption = {
-  id: string
+  id: CreateOptionId
   title: string
   description: string
   icon: keyof typeof Feather.glyphMap
@@ -43,16 +46,14 @@ const OPTIONS: CreateOption[] = [
   },
 ]
 
-function optionColor(id: CreateOption["id"], colors: ColorPalette): string {
-  switch (id) {
-    case "quick-add":
-      return colors.warning
-    case "manual-food":
-      return colors.lunch
-    case "meal":
-      return colors.primary
-  }
-  return colors.primary
+const OPTION_COLOR_KEYS: Record<CreateOptionId, "warning" | "lunch" | "primary"> = {
+  "quick-add": "warning",
+  "manual-food": "lunch",
+  meal: "primary",
+}
+
+function optionColor(id: CreateOptionId, colors: ColorPalette): string {
+  return colors[OPTION_COLOR_KEYS[id]]
 }
 
 type Props = {
@@ -66,6 +67,7 @@ export function CreateOptionsModal({ visible, mealType, date, onClose }: Props) 
   useEscapeToClose(visible, onClose)
   const router = useRouter()
   const { colors } = useTheme()
+  const shell = createModalShellStyles(colors)
   const { isMedium } = useLayout()
   const insets = useSafeAreaInsets()
 
@@ -87,33 +89,26 @@ export function CreateOptionsModal({ visible, mealType, date, onClose }: Props) 
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <View
-        style={{
-          flex: 1,
-          backgroundColor: overlays.backdrop,
-          justifyContent: isMedium ? "center" : "flex-end",
-          alignItems: "center",
-          paddingHorizontal: 20,
-          paddingBottom: isMedium ? 20 : insets.bottom + 84,
-        }}
-      >
+      <View style={shell.backdrop}>
         <Pressable
-          style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}
+          style={StyleSheet.absoluteFill}
           onPress={onClose}
           accessibilityRole="button"
           accessibilityLabel="Dismiss options"
         />
-        <Plate style={{ width: "100%", maxWidth: 420 }}>
+        <View
+          style={[
+            shell.dialogWrap,
+            {
+              justifyContent: isMedium ? "center" : "flex-end",
+              paddingBottom: isMedium ? 20 : insets.bottom + MODAL_FAB_SPACE,
+            },
+          ]}
+        >
           <Box
             accessibilityViewIsModal={true}
-            className="w-full overflow-hidden rounded-none border"
-            style={{
-              borderWidth: borders.width,
-              borderColor: colors.border,
-              borderRadius: radii.none,
-              backgroundColor: colors.surface,
-              elevation: 0,
-            }}
+            className="w-full overflow-hidden"
+            style={[shell.dialogBox, { maxWidth: 420, borderRadius: radii.none, elevation: 0 }]}
           >
             <ModalHeader
               icon="plus"
@@ -132,7 +127,6 @@ export function CreateOptionsModal({ visible, mealType, date, onClose }: Props) 
                       accessibilityRole="button"
                       // No aria-label: the visible title + description is the
                       // accessible name, which satisfies 2.5.3 label-in-name.
-                      style={[{ opacity: 1 }]}
                     >
                       <Box
                         className="flex-row items-center gap-3.5 rounded-none border p-3.5"
@@ -145,24 +139,11 @@ export function CreateOptionsModal({ visible, mealType, date, onClose }: Props) 
                           elevation: 0,
                         }}
                       >
-                        <Box
-                          className="h-11 w-11 items-center justify-center rounded-none border"
-                          style={{
-                            backgroundColor: tint,
-                            borderWidth: borders.width,
-                            borderColor: colors.border,
-                            borderRadius: radii.none,
-                            boxShadow: "none",
-                            elevation: 0,
-                          }}
-                        >
-                          <Feather name={option.icon} size={20} color={colors.onPrimary} />
-                        </Box>
+                        <IconWell icon={option.icon} accent={tint} size={44} />
                         <Box className="flex-1">
                           <Text
                             size="md"
                             bold
-                            className=""
                             style={{
                               color: colors.text,
                               fontFamily: fonts.mono,
@@ -192,7 +173,7 @@ export function CreateOptionsModal({ visible, mealType, date, onClose }: Props) 
               </Box>
             </View>
           </Box>
-        </Plate>
+        </View>
 
         <FabCluster
           bottomOffset={insets.bottom + 16}

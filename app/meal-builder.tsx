@@ -5,12 +5,11 @@ import {
   Platform,
   Pressable,
   ScrollView,
-  StyleSheet,
   TextInput,
   View,
 } from "react-native"
 import { Stack, useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from "expo-router"
-import { Feather, MaterialCommunityIcons } from "@expo/vector-icons"
+import { Feather } from "@expo/vector-icons"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { useFoodSearch } from "@/hooks/useFoodSearch"
 import { useKeyboardInset } from "@/hooks/useKeyboardVisible"
@@ -21,27 +20,28 @@ import { useApp } from "@/context/AppContext"
 import { useToast } from "@/context/ToastContext"
 import { deleteMeal, duplicateMeal, getMealById, mealTotals, saveMeal } from "@/services/meals"
 import { consumePendingMealFood } from "@/services/meal-scan-pending"
-import {
-  getCachedFoodById,
-  getFavoriteFoods,
-  getRecentFoods,
-  cachedToSearchResult,
-} from "@/db/food-cache"
+import { getFavoriteFoods, getRecentFoods, getFoodsByIds } from "@/db/food-cache"
 import { getFoodRemote } from "@/services/yazio/foods"
 import { mergeFoodResults } from "@/utils/food-search"
 import type { FoodServing, MealItem, SearchFoodResult } from "@/types"
-import { isBaseUnitServingLabel, nutrientsForAmount } from "@/utils/nutrients"
-import { formatServingOption, resolveServingOption, servingOptionsFor } from "@/utils/food-display"
+import { nutrientsForAmount } from "@/utils/nutrients"
+import {
+  formatServingOption,
+  resolveServingOption,
+  servingOptionsFor,
+  stepperStepForServing,
+} from "@/utils/food-display"
 import { routeParam } from "@/utils/route"
 import { confirmAction } from "@/utils/confirm"
 import { ModalContainer } from "@/components/ModalContainer"
+import { LogDock } from "@/components/LogDock"
 import { ServingPickerModal } from "@/components/ServingPickerModal"
 import { FoodListItem } from "@/components/FoodListItem"
 import { MacroPills } from "@/components/MacroPills"
 import { NutritionFactsCard } from "@/components/NutritionFactsCard"
 import { NumberStepper } from "@/components/NumberStepper"
 
-import { fonts, spacing, borders, radii, type ColorPalette, plateShadow } from "@/theme"
+import { fonts, borders, radii } from "@/theme"
 import { Plate } from "@/components/Plate"
 import { IconWell } from "@/components/IconWell"
 import { Box } from "@ui/box"
@@ -59,18 +59,17 @@ function servingAmountFor(food: SearchFoodResult): number {
  */
 async function withCachedServingOptions(items: MealItem[]): Promise<MealItem[]> {
   if (items.every((item) => item.servings?.length)) return items
-  return Promise.all(
-    items.map(async (item) => {
+  const missing = items.filter((item) => !item.servings?.length)
+  try {
+    const foods = await getFoodsByIds(missing.map((item) => item.product_id))
+    return items.map((item) => {
       if (item.servings?.length) return item
-      try {
-        const row = await getCachedFoodById(item.product_id)
-        const servings = row ? cachedToSearchResult(row)?.servings : undefined
-        return servings?.length ? { ...item, servings } : item
-      } catch {
-        return item
-      }
-    }),
-  )
+      const servings = foods.get(item.product_id)?.servings
+      return servings?.length ? { ...item, servings } : item
+    })
+  } catch {
+    return items
+  }
 }
 
 export default function MealBuilderScreen() {
@@ -84,7 +83,6 @@ export default function MealBuilderScreen() {
   const { colors } = useTheme()
   const { width } = useLayout()
   const insets = useSafeAreaInsets()
-  const bottomStyles = useMemo(() => createBottomStyles(colors), [colors])
   const { settings } = useApp()
   const { showError, showSuccess, showWarning } = useToast()
 
@@ -324,21 +322,13 @@ export default function MealBuilderScreen() {
     [servingItem],
   )
 
-  /**
-   * Stepper step follows the selected serving. A named portion such as
-   * "1 medium (118g)" steps whole portions, so every press adds 118. Plain g
-   * or ml servings step 10.
-   */
-  const stepFor = useCallback((item: MealItem) => {
-    const unit = item.base_unit || "g"
-    if (unit !== "g" && unit !== "ml") return 1
-    const name = item.serving.serving ?? ""
-    if (name && !isBaseUnitServingLabel(name, unit)) return item.serving.amount || 10
-    return 10
-  }, [])
+  const stepFor = useCallback(
+    (item: MealItem) => stepperStepForServing(item.serving, item.base_unit || "g"),
+    [],
+  )
 
   const handleSave = async () => {
-    if (saving) return
+    if (savingRef.current || saving) return
     if (!name.trim()) {
       showWarning("Give your meal a name.", "Missing name")
       return
@@ -362,19 +352,22 @@ export default function MealBuilderScreen() {
   }
 
   const handleDelete = () => {
-    if (!mealId) return
+    if (!mealId || savingRef.current || saving) return
     confirmAction({
       title: "Delete meal?",
       message: `Remove "${name.trim() || "this meal"}" from your meals?`,
       confirmLabel: "Delete",
       onConfirm: async () => {
+        if (savingRef.current) return
         savingRef.current = true
+        setSaving(true)
         try {
           await deleteMeal(mealId)
           showSuccess("Meal deleted.", "Done")
           safeBack()
         } catch (error) {
           savingRef.current = false
+          setSaving(false)
           showError(error, "Could not delete meal.")
         }
       },
@@ -382,7 +375,7 @@ export default function MealBuilderScreen() {
   }
 
   const handleDuplicate = async () => {
-    if (!mealId) return
+    if (!mealId || savingRef.current || saving) return
     const duplicateName = name.trim() || initialName.trim()
     if (!duplicateName) {
       showWarning("Give your meal a name.", "Missing name")
@@ -393,6 +386,7 @@ export default function MealBuilderScreen() {
       return
     }
     savingRef.current = true
+    setSaving(true)
     try {
       // Duplicate what is on screen, including unsaved edits, not the stored
       // row. Typing a new name and pressing copy produced the old name before.
@@ -401,6 +395,7 @@ export default function MealBuilderScreen() {
       safeBack()
     } catch (error) {
       savingRef.current = false
+      setSaving(false)
       showError(error, "Could not duplicate meal.")
     }
   }
@@ -445,6 +440,7 @@ export default function MealBuilderScreen() {
             <Box className="flex-row items-center gap-2">
               <Pressable
                 onPress={handleDuplicate}
+                disabled={saving}
                 hitSlop={12}
                 className="h-10 w-10 items-center justify-center rounded-none border active:bg-background-200"
                 style={{
@@ -455,11 +451,13 @@ export default function MealBuilderScreen() {
                 }}
                 accessibilityRole="button"
                 accessibilityLabel="Duplicate meal"
+                accessibilityState={{ disabled: saving }}
               >
                 <Feather name="copy" size={18} color={colors.text} />
               </Pressable>
               <Pressable
                 onPress={handleDelete}
+                disabled={saving}
                 hitSlop={12}
                 className="h-10 w-10 items-center justify-center rounded-none border active:bg-background-200"
                 style={{
@@ -470,6 +468,7 @@ export default function MealBuilderScreen() {
                 }}
                 accessibilityRole="button"
                 accessibilityLabel="Delete meal"
+                accessibilityState={{ disabled: saving }}
               >
                 <Feather name="trash-2" size={18} color={colors.danger} />
               </Pressable>
@@ -700,7 +699,7 @@ export default function MealBuilderScreen() {
           ))}
 
           <Box className="px-3">
-            {!searching && !isBlank && query.trim().length > 0 && results.length > 30 ? (
+            {!searching && !isBlank && results.length > 30 ? (
               <Text
                 size="xs"
                 className="py-2 text-center font-mono"
@@ -709,7 +708,7 @@ export default function MealBuilderScreen() {
                 First 30. Refine your search.
               </Text>
             ) : null}
-            {!searching && !isBlank && query.trim().length > 0 && results.length === 0 ? (
+            {!searching && !isBlank && results.length === 0 ? (
               <Text
                 size="sm"
                 className="py-3 text-center font-mono"
@@ -752,116 +751,25 @@ export default function MealBuilderScreen() {
           </Box>
         </ScrollView>
 
-        {/* Bottom floating keys, same as food search: back, expanding search,
-            scan, save. Enclosed in ModalContainer so on big screens it is
-            anchored inside the modal column, identical to the meal search page. */}
-        <View
-          style={[bottomStyles.bottomCluster, { bottom: bottomOffset }]}
-          pointerEvents="box-none"
-        >
-          <Plate style={{ flexShrink: 0 }}>
-            <Pressable
-              onPress={safeBack}
-              hitSlop={12}
-              style={bottomStyles.dockIconBtn}
-              accessibilityRole="button"
-              accessibilityLabel="Go back"
-            >
-              <Feather name="arrow-left" size={22} color={colors.text} />
-            </Pressable>
-          </Plate>
-          {searchOpen ? (
-            <View
-              style={[
-                bottomStyles.searchExpanded,
-                { borderColor: colors.primary },
-                plateShadow(colors),
-              ]}
-            >
-              <Pressable
-                onPress={closeSearch}
-                hitSlop={12}
-                style={bottomStyles.searchCollapse}
-                accessibilityRole="button"
-                accessibilityLabel="Close search"
-              >
-                <Feather name="chevron-down" size={22} color={colors.textMuted} />
-              </Pressable>
-              <TextInput
-                ref={searchInputRef}
-                style={bottomStyles.searchInput}
-                className="logmeal-search-input"
-                placeholder="Search foods…"
-                placeholderTextColor={colors.textMuted}
-                value={query}
-                onChangeText={setQuery}
-                autoCorrect={false}
-                autoFocus
-                returnKeyType="search"
-                enterKeyHint="search"
-                onSubmitEditing={() => searchInputRef.current?.blur()}
-                accessibilityLabel="Search foods"
-              />
-              {query.length > 0 ? (
-                <Pressable
-                  style={bottomStyles.searchClear}
-                  onPress={() => {
-                    setQuery("")
-                    searchInputRef.current?.focus()
-                  }}
-                  hitSlop={10}
-                  accessibilityRole="button"
-                  accessibilityLabel="Clear search"
-                >
-                  <Feather name="x-circle" size={20} color={colors.textMuted} />
-                </Pressable>
-              ) : null}
-            </View>
-          ) : (
-            <Plate style={{ flex: 1, minWidth: 0 }}>
-              <Pressable
-                onPress={openSearch}
-                hitSlop={12}
-                style={bottomStyles.searchFab}
-                accessibilityRole="button"
-                accessibilityLabel="Search foods"
-              >
-                <Feather name="search" size={18} color={colors.textMuted} />
-                <Text style={bottomStyles.searchFabText} numberOfLines={1}>
-                  {width < 420 ? "Search…" : "Search foods…"}
-                </Text>
-              </Pressable>
-            </Plate>
-          )}
-          <Plate style={{ flexShrink: 0 }}>
-            <Pressable
-              onPress={() => router.push({ pathname: "/scan", params: { from: "meal-builder" } })}
-              hitSlop={12}
-              style={[bottomStyles.dockIconBtn, bottomStyles.dockScanBtn]}
-              accessibilityRole="button"
-              accessibilityLabel="Scan barcode"
-            >
-              <MaterialCommunityIcons name="barcode-scan" size={24} color={colors.onPrimary} />
-            </Pressable>
-          </Plate>
-          <Plate style={{ flexShrink: 0 }} offset={saving ? 0 : 3}>
-            <Pressable
-              onPress={() => void handleSave()}
-              disabled={saving}
-              hitSlop={12}
-              style={[
-                bottomStyles.dockIconBtn,
-                bottomStyles.dockSaveBtn,
-                saving && bottomStyles.dockSaveBtnDisabled,
-              ]}
-              accessibilityRole="button"
-              accessibilityLabel={saving ? "Saving meal" : "Save meal"}
-              accessibilityState={{ disabled: saving }}
-            >
-              <Feather name="check" size={22} color={colors.onPrimary} />
-            </Pressable>
-          </Plate>
-        </View>
+        <LogDock
+          colors={colors}
+          bottomOffset={bottomOffset}
+          accent={colors.primary}
+          compact
+          searchOpen={searchOpen}
+          query={query}
+          onQueryChange={setQuery}
+          searchInputRef={searchInputRef}
+          searchPlaceholder="Search foods…"
+          searchFabLabel={width < 420 ? "Search…" : "Search foods…"}
+          onBack={safeBack}
+          onOpenSearch={openSearch}
+          onCloseSearch={closeSearch}
+          onScan={() => router.push({ pathname: "/scan", params: { from: "meal-builder" } })}
+          scanIconColor={colors.onPrimary}
+          onSave={() => void handleSave()}
+          saving={saving}
+        />
       </ModalContainer>
 
       <ServingPickerModal
@@ -880,101 +788,3 @@ export default function MealBuilderScreen() {
     </View>
   )
 }
-
-const createBottomStyles = (colors: ColorPalette) =>
-  StyleSheet.create({
-    bottomCluster: {
-      position: "absolute",
-      left: spacing.sm + 4,
-      right: spacing.sm + 4,
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 6,
-      zIndex: 10,
-      elevation: 0,
-    },
-    searchFab: {
-      flex: 1,
-      minWidth: 0,
-      minHeight: 48,
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "center",
-      gap: 6,
-      paddingHorizontal: 10,
-      borderRadius: radii.none,
-      borderWidth: borders.width,
-      borderColor: colors.border,
-      backgroundColor: colors.surfaceAlt,
-    },
-    searchFabText: {
-      flex: 1,
-      minWidth: 0,
-      fontSize: 13,
-      fontWeight: "600",
-      fontFamily: fonts.mono,
-      letterSpacing: 0.3,
-      color: colors.textMuted,
-    },
-    searchExpanded: {
-      flex: 1,
-      minWidth: 0,
-      flexDirection: "row",
-      alignItems: "center",
-      minHeight: 48,
-      backgroundColor: colors.surface,
-      borderRadius: radii.none,
-      borderWidth: borders.width,
-      paddingLeft: 2,
-      paddingRight: 2,
-      gap: 2,
-    },
-    searchCollapse: {
-      width: 44,
-      height: 44,
-      alignItems: "center",
-      justifyContent: "center",
-      flexShrink: 0,
-    },
-    searchInput: {
-      flex: 1,
-      minWidth: 0,
-      backgroundColor: "transparent",
-      borderWidth: 0,
-      paddingVertical: 10,
-      fontSize: 15,
-      fontWeight: "700",
-      fontFamily: fonts.mono,
-      letterSpacing: 0.4,
-      color: colors.text,
-    },
-    searchClear: {
-      width: 44,
-      height: 44,
-      alignItems: "center",
-      justifyContent: "center",
-      flexShrink: 0,
-    },
-    dockIconBtn: {
-      width: 48,
-      height: 48,
-      borderRadius: radii.none,
-      borderWidth: borders.width,
-      borderColor: colors.border,
-      backgroundColor: colors.surfaceAlt,
-      alignItems: "center",
-      justifyContent: "center",
-      flexShrink: 0,
-    },
-    dockScanBtn: {
-      backgroundColor: colors.primary,
-      borderColor: colors.primary,
-    },
-    dockSaveBtn: {
-      backgroundColor: colors.primary,
-      borderColor: colors.primary,
-    },
-    dockSaveBtnDisabled: {
-      opacity: 0.5,
-    },
-  })

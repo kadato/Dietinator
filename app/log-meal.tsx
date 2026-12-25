@@ -56,6 +56,7 @@ import { useThemedStyles } from "@/hooks/useThemedStyles"
 import { useLayout } from "@/hooks/useLayout"
 import { useSafeBack } from "@/hooks/useSafeBack"
 import { ModalContainer } from "@/components/ModalContainer"
+import { LogDock } from "@/components/LogDock"
 import { MealListItem } from "@/components/MealListItem"
 import { MacroPills } from "@/components/MacroPills"
 import {
@@ -72,20 +73,19 @@ import { Plate } from "@/components/Plate"
 
 type FoodCategory = "foods" | "meals"
 type ListMode = "frequent" | "recent" | "favorites"
-export type ActiveTab = "frequent" | "recent" | "favorites" | "meals"
+type ActiveTab = "frequent" | "recent" | "favorites" | "meals"
 
 interface TabOption {
   id: ActiveTab
   label: string
   icon: keyof typeof Feather.glyphMap
-  activeIcon: keyof typeof Feather.glyphMap
 }
 
 const TABS: TabOption[] = [
-  { id: "frequent", label: "Frequent", icon: "zap", activeIcon: "zap" },
-  { id: "recent", label: "Recent", icon: "clock", activeIcon: "clock" },
-  { id: "favorites", label: "Favorites", icon: "star", activeIcon: "star" },
-  { id: "meals", label: "Meals", icon: "shopping-bag", activeIcon: "shopping-bag" },
+  { id: "frequent", label: "Frequent", icon: "zap" },
+  { id: "recent", label: "Recent", icon: "clock" },
+  { id: "favorites", label: "Favorites", icon: "star" },
+  { id: "meals", label: "Meals", icon: "shopping-bag" },
 ]
 
 const ZERO_TOTALS: FoodNutrients = { kcal: 0, protein: 0, carbs: 0, fat: 0 }
@@ -146,8 +146,6 @@ export default function LogMealScreen() {
   // Labels stay visible at every width, like the app tab bar. Below 640px
   // the key stacks icon over label so the four destinations fit a phone
   // without squeezing the words off.
-  const showTabLabels = true
-  // Keep the budget badge and the logged summary readable on 320px phones.
   const narrow = width < 360
 
   const accent = colors[mealType]
@@ -165,7 +163,7 @@ export default function LogMealScreen() {
   const [loggingMealId, setLoggingMealId] = useState<string | null>(null)
   const [optionsOpen, setOptionsOpen] = useState(false)
   const [pressedTab, setPressedTab] = useState<string | null>(null)
-  const [pressedDock, setPressedDock] = useState<string | null>(null)
+  const [pressedDock, setPressedDock] = useState<"back" | "search" | "scan" | null>(null)
   const [morePressed, setMorePressed] = useState(false)
   const [reorderFavorites, setReorderFavorites] = useState(false)
 
@@ -260,19 +258,30 @@ export default function LogMealScreen() {
   // was opened under is stored so changing the query collapses it again.
   const [loggedExpanded, setLoggedExpanded] = useState(false)
   const [loggedOpenQuery, setLoggedOpenQuery] = useState<string | null>(null)
-  // Quick-add in-flight row key, product id or product id plus amount.
-  const [addingKey, setAddingKey] = useState<string | null>(null)
-  const addingKeyRef = useRef<string | null>(null)
+  // Quick-add in-flight row keys, product id or product id plus amount.
+  const [addingKeys, setAddingKeys] = useState<Set<string>>(new Set())
+  const addingKeysRef = useRef<Set<string>>(new Set())
   // Open swipeable logged rows, so a cancelled swipe-delete can snap back.
   const swipeableRefs = useRef(new Map<string, Swipeable | null>())
   const { inset: keyboardInset, onRootLayout } = useKeyboardInset()
+  const [budgetBadgeFlash, setBudgetBadgeFlash] = useState(false)
+  const prevDayKcalRef = useRef(0)
+  const dayTotalsPrimedRef = useRef(false)
 
   const loadLoggedEntries = useCallback(async () => {
     try {
       const entries = await getDiaryEntriesForDate(date, { remote: false })
+      if (!dayTotalsPrimedRef.current) {
+        dayTotalsPrimedRef.current = true
+        prevDayKcalRef.current = sumNutrients(entries).kcal
+      }
       setDayEntries(entries)
       setLoggedEntries(entries.filter((entry) => entry.meal_type === mealType))
     } catch {
+      if (!dayTotalsPrimedRef.current) {
+        dayTotalsPrimedRef.current = true
+        prevDayKcalRef.current = 0
+      }
       setDayEntries([])
       setLoggedEntries([])
     }
@@ -286,9 +295,8 @@ export default function LogMealScreen() {
   // Receipt flash on the day budget badge: when the day total moves (a
   // quick-add or meal log landed), the badge inverts to solid ink for a
   // beat. Emphasis by invert, not motion, so Reduce Motion is unaffected.
-  const [budgetBadgeFlash, setBudgetBadgeFlash] = useState(false)
-  const prevDayKcalRef = useRef(dayTotals.kcal)
   useEffect(() => {
+    if (!dayTotalsPrimedRef.current) return
     if (prevDayKcalRef.current !== dayTotals.kcal) {
       prevDayKcalRef.current = dayTotals.kcal
       setBudgetBadgeFlash(true)
@@ -314,13 +322,16 @@ export default function LogMealScreen() {
   const dayProgressPct = dayGoalKcal > 0 ? Math.min((dayTotals.kcal / dayGoalKcal) * 100, 100) : 0
 
   const [favoriteFoods, setFavoriteFoods] = useState<SearchFoodResult[]>([])
+  const favoriteFoodsRef = useRef<SearchFoodResult[]>([])
   const [recentUsages, setRecentUsages] = useState<RecentFoodUsage[]>([])
 
   const loadFavorites = useCallback(async () => {
     try {
       const items = await getFavoriteFoods()
+      favoriteFoodsRef.current = items
       setFavoriteFoods(items)
     } catch {
+      favoriteFoodsRef.current = []
       setFavoriteFoods([])
     }
   }, [])
@@ -483,9 +494,9 @@ export default function LogMealScreen() {
     async (food: SearchFoodResult, amount?: number) => {
       const targetAmount = amount ?? food.last_amount
       const key = targetAmount != null ? `${food.product_id}:${targetAmount}` : food.product_id
-      if (addingKeyRef.current === key) return
-      addingKeyRef.current = key
-      setAddingKey(key)
+      if (addingKeysRef.current.has(key)) return
+      addingKeysRef.current.add(key)
+      setAddingKeys((prev) => new Set(prev).add(key))
       try {
         const { entry } = await quickLogFood({
           date,
@@ -508,8 +519,12 @@ export default function LogMealScreen() {
       } catch (error) {
         showError(error, "Could not add food.")
       } finally {
-        addingKeyRef.current = null
-        setAddingKey(null)
+        addingKeysRef.current.delete(key)
+        setAddingKeys((prev) => {
+          const next = new Set(prev)
+          next.delete(key)
+          return next
+        })
       }
     },
     [date, loadLoggedEntries, loadRecents, mealType, showError, showUndoFab],
@@ -598,88 +613,76 @@ export default function LogMealScreen() {
 
   const handleReorderFavorites = useCallback(
     async (reordered: SearchFoodResult[]) => {
+      const previous = favoriteFoodsRef.current
       const orderedIds = reordered.map((f) => f.product_id)
+      favoriteFoodsRef.current = reordered
       setFavoriteFoods(reordered)
-      await updateFavoriteOrder(orderedIds)
-      await loadFavorites()
+      try {
+        await updateFavoriteOrder(orderedIds)
+        await loadFavorites()
+      } catch (error) {
+        if (favoriteFoodsRef.current === reordered) {
+          favoriteFoodsRef.current = previous
+          setFavoriteFoods(previous)
+        }
+        showError(error, "Could not reorder favorites.")
+      }
     },
-    [loadFavorites],
+    [loadFavorites, showError],
   )
 
   const moveFavorite = useCallback(
     async (index: number, direction: -1 | 1) => {
+      const previous = favoriteFoodsRef.current
       const targetIndex = index + direction
-      if (targetIndex < 0 || targetIndex >= favoriteFoods.length) return
-      const currentList = [...favoriteFoods]
-      const [item] = currentList.splice(index, 1)
-      currentList.splice(targetIndex, 0, item)
-      setFavoriteFoods(currentList)
-      const orderedIds = currentList.map((f) => f.product_id)
-      await updateFavoriteOrder(orderedIds)
+      if (targetIndex < 0 || targetIndex >= previous.length) return
+      const next = [...previous]
+      const [item] = next.splice(index, 1)
+      next.splice(targetIndex, 0, item)
+      favoriteFoodsRef.current = next
+      setFavoriteFoods(next)
+      try {
+        await updateFavoriteOrder(next.map((f) => f.product_id))
+      } catch (error) {
+        if (favoriteFoodsRef.current === next) {
+          favoriteFoodsRef.current = previous
+          setFavoriteFoods(previous)
+        }
+        showError(error, "Could not reorder favorites.")
+      }
     },
-    [favoriteFoods],
+    [showError],
   )
 
   const renderFood = useCallback(
-    ({ item, index }: { item: FoodRow; index: number }) => {
-      const isFavMode = category === "foods" && listMode === "favorites" && !hasQuery
-      const isReordering = isFavMode && reorderFavorites
-
+    ({ item }: { item: FoodRow }) => {
+      let food: SearchFoodResult
+      let quickAmount: number | undefined
       if (isUsageRow(item)) {
-        return (
-          <FoodListItem
-            food={item.food}
-            amount={item.amount}
-            accentColor={accent}
-            quickAddVariant="pill"
-            onPress={openFood}
-            onQuickAdd={handleQuickAdd}
-            quickAdding={addingKey === `${item.food.product_id}:${item.amount}`}
-            isReordering={isReordering}
-            canMoveUp={isReordering && index > 0}
-            canMoveDown={isReordering && index < activeFoodItems.length - 1}
-            onMoveUp={isReordering ? () => moveFavorite(index, -1) : undefined}
-            onMoveDown={isReordering ? () => moveFavorite(index, 1) : undefined}
-          />
-        )
+        food = item.food
+        quickAmount = item.amount
+      } else {
+        food = item
+        // Search results on Frequent normalize to standard 100g/ml baseline for comparison.
+        // Favorites and Recents retain personal/custom logged amounts.
+        quickAmount =
+          hasQuery && activeTab === "frequent" ? normalizedSearchAmount(item.base_unit) : undefined
       }
-      // Search results on Frequent normalize to standard 100g/ml baseline for comparison.
-      // Favorites and Recents retain personal/custom logged amounts.
-      const quickAmount =
-        hasQuery && activeTab === "frequent" ? normalizedSearchAmount(item.base_unit) : undefined
+      const quickAddingKey =
+        quickAmount != null ? `${food.product_id}:${quickAmount}` : food.product_id
       return (
         <FoodListItem
-          food={item}
+          food={food}
           amount={quickAmount}
           accentColor={accent}
           quickAddVariant="pill"
           onPress={openFood}
           onQuickAdd={handleQuickAdd}
-          quickAdding={
-            addingKey ===
-            (quickAmount != null ? `${item.product_id}:${quickAmount}` : item.product_id)
-          }
-          isReordering={isReordering}
-          canMoveUp={isReordering && index > 0}
-          canMoveDown={isReordering && index < activeFoodItems.length - 1}
-          onMoveUp={isReordering ? () => moveFavorite(index, -1) : undefined}
-          onMoveDown={isReordering ? () => moveFavorite(index, 1) : undefined}
+          quickAdding={addingKeys.has(quickAddingKey)}
         />
       )
     },
-    [
-      accent,
-      activeFoodItems.length,
-      activeTab,
-      addingKey,
-      category,
-      handleQuickAdd,
-      hasQuery,
-      listMode,
-      moveFavorite,
-      openFood,
-      reorderFavorites,
-    ],
+    [accent, activeTab, addingKeys, handleQuickAdd, hasQuery, openFood],
   )
 
   const mealTotalsById = useMemo(() => {
@@ -734,25 +737,44 @@ export default function LogMealScreen() {
     }
   }, [activeTab])
 
+  const renderSearchAllAction = useCallback(
+    (q: string, variant: "empty" | "footer") => {
+      const footer = variant === "footer"
+      return (
+        <Pressable
+          style={
+            footer
+              ? [styles.searchAllFooter, { borderColor: `${accent}40` }]
+              : [styles.emptyActionBtn, { borderColor: accent }]
+          }
+          onPress={() => handleTabPress("frequent")}
+          accessibilityRole="button"
+          accessibilityLabel={`Search all foods for "${q}"`}
+        >
+          <Feather name="search" size={14} color={accent} aria-hidden />
+          <Text
+            style={
+              footer
+                ? [styles.searchAllFooterText, { color: accent }]
+                : [styles.emptyActionText, { color: accent }]
+            }
+          >
+            {`Search all foods for "${q}"`}
+          </Text>
+          {footer ? <Feather name="arrow-right" size={14} color={accent} aria-hidden /> : null}
+        </Pressable>
+      )
+    },
+    [accent, handleTabPress, styles],
+  )
+
   const emptyInfo = useMemo((): { title: string; action?: ReactNode } => {
     const q = trimmedQuery
     if (category === "meals") {
       if (q) {
         return {
           title: `No meals match "${q}".`,
-          action: (
-            <Pressable
-              style={[styles.emptyActionBtn, { borderColor: accent }]}
-              onPress={() => handleTabPress("frequent")}
-              accessibilityRole="button"
-              accessibilityLabel={`Search all foods for "${q}"`}
-            >
-              <Feather name="search" size={14} color={accent} aria-hidden />
-              <Text style={[styles.emptyActionText, { color: accent }]}>
-                {`Search all foods for "${q}"`}
-              </Text>
-            </Pressable>
-          ),
+          action: renderSearchAllAction(q, "empty"),
         }
       }
       return {
@@ -775,19 +797,7 @@ export default function LogMealScreen() {
       if (q) {
         return {
           title: `No favorites match "${q}".`,
-          action: (
-            <Pressable
-              style={[styles.emptyActionBtn, { borderColor: accent }]}
-              onPress={() => handleTabPress("frequent")}
-              accessibilityRole="button"
-              accessibilityLabel={`Search all foods for "${q}"`}
-            >
-              <Feather name="search" size={14} color={accent} aria-hidden />
-              <Text style={[styles.emptyActionText, { color: accent }]}>
-                {`Search all foods for "${q}"`}
-              </Text>
-            </Pressable>
-          ),
+          action: renderSearchAllAction(q, "empty"),
         }
       }
       return { title: "No favorites yet. Star foods to see them here." }
@@ -797,19 +807,7 @@ export default function LogMealScreen() {
       if (q) {
         return {
           title: `No recent foods match "${q}".`,
-          action: (
-            <Pressable
-              style={[styles.emptyActionBtn, { borderColor: accent }]}
-              onPress={() => handleTabPress("frequent")}
-              accessibilityRole="button"
-              accessibilityLabel={`Search all foods for "${q}"`}
-            >
-              <Feather name="search" size={14} color={accent} aria-hidden />
-              <Text style={[styles.emptyActionText, { color: accent }]}>
-                {`Search all foods for "${q}"`}
-              </Text>
-            </Pressable>
-          ),
+          action: renderSearchAllAction(q, "empty"),
         }
       }
       return { title: "No recent foods yet. Log something to see it here." }
@@ -833,7 +831,17 @@ export default function LogMealScreen() {
       }
     }
     return { title: "Search or scan to log food." }
-  }, [accent, category, date, handleTabPress, listMode, mealType, router, styles, trimmedQuery])
+  }, [
+    accent,
+    category,
+    date,
+    listMode,
+    mealType,
+    renderSearchAllAction,
+    router,
+    styles,
+    trimmedQuery,
+  ])
 
   const filterStatusBar = useMemo(() => {
     const q = trimmedQuery
@@ -894,21 +902,8 @@ export default function LogMealScreen() {
     const q = trimmedQuery
     if (!q) return null
     if (activeTab === "frequent") return null
-    return (
-      <Pressable
-        style={[styles.searchAllFooter, { borderColor: `${accent}40` }]}
-        onPress={() => handleTabPress("frequent")}
-        accessibilityRole="button"
-        accessibilityLabel={`Search all foods for "${q}"`}
-      >
-        <Feather name="search" size={14} color={accent} aria-hidden />
-        <Text style={[styles.searchAllFooterText, { color: accent }]}>
-          {`Search all foods for "${q}"`}
-        </Text>
-        <Feather name="arrow-right" size={14} color={accent} aria-hidden />
-      </Pressable>
-    )
-  }, [accent, activeTab, handleTabPress, styles, trimmedQuery])
+    return renderSearchAllAction(q, "footer")
+  }, [activeTab, renderSearchAllAction, trimmedQuery])
 
   const loggedSection =
     loggedEntries.length > 0 ? (
@@ -1073,9 +1068,7 @@ export default function LogMealScreen() {
     !query.trim() &&
     favoriteFoods.length > 1 ? (
       <View style={styles.reorderBar}>
-        <Text style={styles.reorderTitle}>
-          {favoriteFoods.length} {favoriteFoods.length === 1 ? "Favorite" : "Favorites"}
-        </Text>
+        <Text style={styles.reorderTitle}>{favoriteFoods.length} Favorites</Text>
         <Pressable
           style={[
             styles.reorderBtn,
@@ -1154,7 +1147,7 @@ export default function LogMealScreen() {
         {/* Daily budget hero: big consumed-vs-goal number, progress, macros left */}
         {!searchOpen ? (
           <Plate style={{ marginHorizontal: spacing.md, marginBottom: spacing.md }}>
-            <View style={[styles.budgetBar, { marginHorizontal: 0, marginBottom: 0 }]}>
+            <View style={styles.budgetBar}>
               <View style={[styles.budgetTopRow, narrow && styles.budgetTopRowNarrow]}>
                 <View style={[styles.budgetNumbers, narrow && styles.budgetNumbersNarrow]}>
                   <Text style={styles.budgetEyebrow}>Daily budget</Text>
@@ -1244,13 +1237,10 @@ export default function LogMealScreen() {
                     styles.tabItem,
                     width < 640 && { flexDirection: "column", gap: 2, paddingVertical: 6 },
                     isActive
-                      ? [
-                          styles.tabItemActive,
-                          {
-                            backgroundColor: accent,
-                            borderColor: colors.border,
-                          },
-                        ]
+                      ? {
+                          backgroundColor: accent,
+                          borderColor: colors.border,
+                        }
                       : styles.tabItemInactive,
                     pressedTab === tab.id && {
                       transform: [{ translateX: 3 }, { translateY: 3 }],
@@ -1261,26 +1251,24 @@ export default function LogMealScreen() {
                   accessibilityLabel={tab.label}
                 >
                   <Feather
-                    name={isActive ? tab.activeIcon : tab.icon}
-                    size={showTabLabels ? 14.5 : 20}
+                    name={tab.icon}
+                    size={14.5}
                     color={isActive ? colors.onPrimary : colors.textMuted}
                     aria-hidden
                   />
-                  {showTabLabels ? (
-                    <Text
-                      style={[
-                        styles.tabLabel,
-                        { color: isActive ? colors.onPrimary : colors.textMuted },
-                        // FAVORITES at 11px barely fits a 320px key; drop the
-                        // tracking there instead of truncating the word.
-                        width < 360 && { letterSpacing: 0 },
-                        isActive && styles.tabLabelActive,
-                      ]}
-                      numberOfLines={1}
-                    >
-                      {tab.label}
-                    </Text>
-                  ) : null}
+                  <Text
+                    style={[
+                      styles.tabLabel,
+                      { color: isActive ? colors.onPrimary : colors.textMuted },
+                      // FAVORITES at 11px barely fits a 320px key; drop the
+                      // tracking there instead of truncating the word.
+                      width < 360 && { letterSpacing: 0 },
+                      isActive && styles.tabLabelActive,
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {tab.label}
+                  </Text>
                 </Pressable>
               </Plate>
             )
@@ -1304,6 +1292,7 @@ export default function LogMealScreen() {
               style={styles.list}
               data={[]}
               renderItem={() => null}
+              contentContainerStyle={{ paddingBottom: listBottomPadding }}
               ListHeaderComponent={
                 <>
                   {loggedSection ? (
@@ -1425,108 +1414,24 @@ export default function LogMealScreen() {
           />
         )}
 
-        {/* Bottom floating keys: transparent cluster, no dock bar. Search is
-            a FAB that expands into a floating field in the same row as scan,
-            so the two never overlap. */}
-        <View style={[styles.bottomCluster, { bottom: bottomOffset }]} pointerEvents="box-none">
-          <Plate style={{ flexShrink: 0 }}>
-            <Pressable
-              onPress={safeBack}
-              onPressIn={() => setPressedDock("back")}
-              onPressOut={() => setPressedDock(null)}
-              hitSlop={12}
-              style={[
-                styles.dockIconBtn,
-                pressedDock === "back" && { transform: [{ translateX: 3 }, { translateY: 3 }] },
-              ]}
-              accessibilityRole="button"
-              accessibilityLabel="Go back"
-            >
-              <Feather name="arrow-left" size={22} color={colors.text} />
-            </Pressable>
-          </Plate>
-          {searchOpen ? (
-            <View style={[styles.searchExpanded, { borderColor: accent }, plateShadow(colors)]}>
-              <Pressable
-                onPress={closeSearch}
-                hitSlop={8}
-                style={styles.searchCollapse}
-                accessibilityRole="button"
-                accessibilityLabel="Close search"
-              >
-                <Feather name="chevron-down" size={22} color={colors.textMuted} />
-              </Pressable>
-              <TextInput
-                ref={searchInputRef}
-                style={styles.searchInput}
-                // Borderless field inside the bordered container: focus draws
-                // on the container via .logmeal-search-input in global.css.
-                className="logmeal-search-input"
-                placeholder={narrow ? "Search" : searchPlaceholder}
-                placeholderTextColor={colors.textMuted}
-                value={query}
-                onChangeText={setQuery}
-                autoCorrect={false}
-                autoFocus
-                returnKeyType="search"
-                enterKeyHint="search"
-                onSubmitEditing={() => searchInputRef.current?.blur()}
-                accessibilityLabel={searchPlaceholder}
-              />
-              {query.length > 0 ? (
-                <Pressable
-                  style={styles.searchClear}
-                  onPress={() => {
-                    setQuery("")
-                    searchInputRef.current?.focus()
-                  }}
-                  hitSlop={10}
-                  accessibilityRole="button"
-                  accessibilityLabel="Clear search"
-                >
-                  <Feather name="x-circle" size={20} color={colors.textMuted} />
-                </Pressable>
-              ) : null}
-            </View>
-          ) : (
-            <Plate style={{ flex: 1, minWidth: 0 }}>
-              <Pressable
-                onPress={openSearch}
-                onPressIn={() => setPressedDock("search")}
-                onPressOut={() => setPressedDock(null)}
-                hitSlop={12}
-                style={[
-                  styles.searchFab,
-                  pressedDock === "search" && { transform: [{ translateX: 3 }, { translateY: 3 }] },
-                ]}
-                accessibilityRole="button"
-                accessibilityLabel={searchPlaceholder}
-              >
-                <Feather name="search" size={20} color={colors.textMuted} />
-                <Text style={styles.searchFabText} numberOfLines={1}>
-                  {narrow ? "Search" : searchPlaceholder}
-                </Text>
-              </Pressable>
-            </Plate>
-          )}
-          <Plate style={{ flexShrink: 0 }}>
-            <Pressable
-              onPress={() => router.push({ pathname: "/scan", params: { meal: mealType, date } })}
-              onPressIn={() => setPressedDock("scan")}
-              onPressOut={() => setPressedDock(null)}
-              hitSlop={12}
-              style={[
-                styles.dockIconBtn,
-                styles.dockScanBtn,
-                pressedDock === "scan" && { transform: [{ translateX: 3 }, { translateY: 3 }] },
-              ]}
-              accessibilityRole="button"
-              accessibilityLabel="Scan barcode"
-            >
-              <MaterialCommunityIcons name="barcode-scan" size={24} color={onVoltOf(colors)} />
-            </Pressable>
-          </Plate>
-        </View>
+        <LogDock
+          colors={colors}
+          bottomOffset={bottomOffset}
+          accent={accent}
+          searchOpen={searchOpen}
+          query={query}
+          onQueryChange={setQuery}
+          searchInputRef={searchInputRef}
+          searchPlaceholder={narrow ? "Search" : searchPlaceholder}
+          searchFabLabel={narrow ? "Search" : searchPlaceholder}
+          onBack={safeBack}
+          onOpenSearch={openSearch}
+          onCloseSearch={closeSearch}
+          onScan={() => router.push({ pathname: "/scan", params: { meal: mealType, date } })}
+          scanIconColor={onVoltOf(colors)}
+          pressedDock={pressedDock}
+          onPressedDockChange={setPressedDock}
+        />
       </ModalContainer>
 
       <CreateOptionsModal
@@ -1547,8 +1452,6 @@ const createStyles = (colors: ColorPalette) =>
       alignItems: "center",
       justifyContent: "space-between",
       paddingHorizontal: spacing.md,
-      paddingTop: spacing.md,
-      paddingBottom: spacing.xs,
     },
     headerLeft: {
       flexDirection: "row",
@@ -1556,17 +1459,6 @@ const createStyles = (colors: ColorPalette) =>
       gap: 8,
       flex: 1,
       minWidth: 0,
-    },
-    headerCloseBtn: {
-      width: 44,
-      height: 44,
-      borderRadius: radii.none,
-      borderWidth: borders.width,
-      borderColor: colors.border,
-      backgroundColor: colors.surface,
-      alignItems: "center",
-      justifyContent: "center",
-      marginRight: spacing.sm,
     },
     mealIconBox: {
       width: 36,
@@ -1633,7 +1525,6 @@ const createStyles = (colors: ColorPalette) =>
       borderRadius: radii.none,
       borderWidth: borders.width,
     },
-    tabItemActive: {},
     tabItemInactive: {
       backgroundColor: colors.surface,
       borderColor: colors.border,
@@ -1648,99 +1539,12 @@ const createStyles = (colors: ColorPalette) =>
     tabLabelActive: {
       fontWeight: "800",
     },
-    searchInput: {
-      flex: 1,
-      minWidth: 0,
-      backgroundColor: "transparent",
-      borderWidth: 0,
-      paddingVertical: 12,
-      fontSize: 15,
-      fontWeight: "700",
-      fontFamily: fonts.mono,
-      letterSpacing: 0.4,
-      color: colors.text,
-    },
-    searchClear: {
-      width: 44,
-      height: 48,
-      alignItems: "center",
-      justifyContent: "center",
-      flexShrink: 0,
-    },
-    bottomCluster: {
-      position: "absolute",
-      left: spacing.md,
-      right: spacing.md,
-      flexDirection: "row",
-      alignItems: "center",
-      gap: spacing.sm,
-      zIndex: 10,
-      elevation: 0,
-    },
-    searchFab: {
-      flex: 1,
-      minWidth: 0,
-      minHeight: 56,
-      flexDirection: "row",
-      alignItems: "center",
-      gap: spacing.sm,
-      paddingHorizontal: spacing.md,
-      borderRadius: radii.none,
-      borderWidth: borders.width,
-      borderColor: colors.border,
-      backgroundColor: colors.surface,
-    },
-    searchFabText: {
-      flex: 1,
-      minWidth: 0,
-      fontSize: 14,
-      fontWeight: "600",
-      fontFamily: fonts.mono,
-      letterSpacing: 0.4,
-      color: colors.textMuted,
-    },
-    searchExpanded: {
-      flex: 1,
-      minWidth: 0,
-      flexDirection: "row",
-      alignItems: "center",
-      minHeight: 56,
-      backgroundColor: colors.surface,
-      borderRadius: radii.none,
-      borderWidth: borders.width,
-      paddingLeft: 2,
-      paddingRight: 2,
-      gap: 2,
-    },
-    searchCollapse: {
-      width: 44,
-      height: 48,
-      alignItems: "center",
-      justifyContent: "center",
-      flexShrink: 0,
-    },
-    dockIconBtn: {
-      width: 56,
-      height: 56,
-      borderRadius: radii.none,
-      borderWidth: borders.width,
-      borderColor: colors.border,
-      backgroundColor: colors.surface,
-      alignItems: "center",
-      justifyContent: "center",
-      flexShrink: 0,
-    },
     swipeDelete: {
       width: 72,
       alignItems: "center",
       justifyContent: "center",
       backgroundColor: colors.danger,
     },
-    dockScanBtn: {
-      backgroundColor: colors.volt ?? colors.warning,
-      borderColor: colors.border,
-    },
-    loader: { marginVertical: spacing.sm },
     loaderWrap: {
       paddingVertical: spacing.md,
       flexDirection: "row",
@@ -1752,11 +1556,6 @@ const createStyles = (colors: ColorPalette) =>
       fontSize: 12,
       fontWeight: "700",
       fontFamily: fonts.mono,
-    },
-    loaderInline: {
-      paddingVertical: 6,
-      alignItems: "center",
-      justifyContent: "center",
     },
     list: { flex: 1 },
     newMealBtn: {
@@ -1778,12 +1577,6 @@ const createStyles = (colors: ColorPalette) =>
       borderColor: colors.border,
       backgroundColor: colors.surface,
       overflow: "hidden",
-    },
-    loggedWrap: {
-      padding: spacing.md,
-      borderRadius: radii.none,
-      backgroundColor: colors.surface,
-      maxHeight: 260,
     },
     loggedList: {
       maxHeight: 160,
@@ -1883,44 +1676,6 @@ const createStyles = (colors: ColorPalette) =>
       textTransform: "uppercase",
       letterSpacing: 0.4,
     },
-    loggedHeader: {
-      marginBottom: spacing.xs,
-      gap: 6,
-    },
-    loggedHeaderTop: {
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "space-between",
-      gap: spacing.xs,
-    },
-    loggedTitle: { fontSize: 14, fontWeight: "700", color: colors.text },
-    loggedMeta: {
-      fontSize: 12,
-      fontWeight: "600",
-      color: colors.textMuted,
-      fontFamily: fonts.mono,
-      fontVariant: ["tabular-nums"],
-    },
-    loggedHeaderMacros: {
-      flexDirection: "row",
-      alignItems: "center",
-      flexWrap: "wrap",
-    },
-    loggedCollapsedBar: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: spacing.sm,
-      paddingVertical: spacing.xs,
-    },
-    loggedCollapsedText: {
-      flex: 1,
-      minWidth: 0,
-      fontSize: 12,
-      fontWeight: "600",
-      color: colors.textMuted,
-      fontFamily: fonts.mono,
-      fontVariant: ["tabular-nums"],
-    },
     loggedRow: {
       flexDirection: "row",
       alignItems: "center",
@@ -1965,20 +1720,7 @@ const createStyles = (colors: ColorPalette) =>
       marginTop: 2.5,
     },
     loggedSub: { fontSize: 13, color: colors.textMuted },
-    miniChip: {
-      paddingHorizontal: 5,
-      paddingVertical: 1,
-      borderRadius: radii.none,
-    },
-    miniChipText: {
-      fontSize: 11,
-      fontWeight: "700",
-      fontFamily: fonts.mono,
-      fontVariant: ["tabular-nums"],
-    },
     budgetBar: {
-      marginHorizontal: spacing.md,
-      marginBottom: spacing.sm,
       paddingHorizontal: spacing.md,
       paddingVertical: spacing.md,
       backgroundColor: colors.surface,
