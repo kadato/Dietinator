@@ -2,10 +2,11 @@ import type { ComponentProps } from "react"
 import { View, type StyleProp, type ViewStyle } from "react-native"
 import { Feather } from "@expo/vector-icons"
 import { useTheme } from "@/hooks/useTheme"
-import { borders, onVoltOf, radii, type ColorPalette } from "@/theme"
+import { borders, onVoltOf, radii, tints, type ColorPalette } from "@/theme"
+import { mixColors } from "@/utils/color"
 import { Plate } from "@/components/Plate"
 
-export type IconWellTone = "solid" | "tint" | "surface"
+type IconWellTone = "solid" | "tint" | "surface"
 
 type Props = {
   icon: ComponentProps<typeof Feather>["name"]
@@ -24,29 +25,10 @@ type Props = {
 }
 
 /** Icon color that stays readable on a solid accent fill. */
-export function onAccentOf(accent: string, colors: ColorPalette): string {
+function onAccentOf(accent: string, colors: ColorPalette): string {
   if (accent === colors.volt) return onVoltOf(colors)
   if (accent === colors.warning) return colors.onWarning
   return colors.onPrimary
-}
-
-/**
- * Accent tint blended over the surface color, so the fill stays opaque.
- * A translucent tint over a plated well composites against the dark plate
- * sheet behind it and the icon loses contrast.
- */
-function opaqueTint(accent: string, surface: string, alpha: number): string {
-  const parse = (c: string) => {
-    const m = /^#([0-9a-f]{6})$/i.exec(c.trim())
-    return m ? [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16)) : null
-  }
-  const a = parse(accent)
-  const s = parse(surface)
-  if (!a || !s) return surface
-  const mix = (x: number, y: number) => Math.round(x * alpha + y * (1 - alpha))
-  return `#${[mix(a[0], s[0]), mix(a[1], s[1]), mix(a[2], s[2])]
-    .map((n) => n.toString(16).padStart(2, "0"))
-    .join("")}`
 }
 
 /**
@@ -79,7 +61,7 @@ export function IconWell({
             tone === "solid"
               ? accent
               : tone === "tint"
-                ? opaqueTint(accent, colors.surface, 0.14)
+                ? mixColors(colors.surface, accent, tints.chip)
                 : colors.surfaceAlt,
         },
         style,

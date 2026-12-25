@@ -8,8 +8,8 @@ import { ThemeContext, type AppColorScheme } from "@/context/ThemeContext"
  * user's explicit preference (Settings, then Theme); without a provider (for example
  * unit tests) it falls back to the OS scheme.
  *
- * Future themes: if `registerCustomTheme(name, palette)` was called, this hook
- * will return that palette when `theme_preference` equals `name`.
+ * Preset themes resolve through the registry when `theme_preference` equals
+ * their name.
  */
 export function useTheme() {
   const ctx = useContext(ThemeContext)

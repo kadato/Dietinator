@@ -7,8 +7,7 @@ import { useTheme } from "@/hooks/useTheme"
 import { usePressedState } from "@/hooks/usePressedState"
 import { formatNumber } from "@/utils/format"
 import { getFoodIcon } from "@/utils/food-icon"
-import { fonts, borders, radii, type ColorPalette } from "@/theme"
-import { chipTint } from "@/theme.helpers"
+import { fonts, borders, radii, chipTint, type ColorPalette } from "@/theme"
 import { withAlpha } from "@/utils/color"
 import { formatEntryAmount } from "@/utils/food-display"
 
@@ -27,7 +26,7 @@ export const DiaryEntryRow = memo(function DiaryEntryRow({
 }: Props) {
   const styles = useThemedStyles(createStyles)
   const { colors } = useTheme()
-  const amountLabel = `${formatEntryAmount(entry)} `
+  const amountLabel = formatEntryAmount(entry)
   const editPress = usePressedState()
   const deletePress = usePressedState()
 
@@ -39,7 +38,7 @@ export const DiaryEntryRow = memo(function DiaryEntryRow({
         // Accessible name: the exact visible row text (2.5.3 label-in-name),
         // then the macro breakdown as data for assistive tech summaries.
         // Static element: the edit and delete keys below are the actions.
-        accessibilityLabel={`${entry.food_name} ${amountLabel.trim()} ${Math.round(entry.kcal)} kcal, ${formatNumber(entry.protein)}g ${formatNumber(entry.carbs)}g ${formatNumber(entry.fat)}g${entry.note ? `. Note: ${entry.note}` : ""}`}
+        accessibilityLabel={`${entry.food_name} ${amountLabel} ${Math.round(entry.kcal)} kcal, ${formatNumber(entry.protein)}g ${formatNumber(entry.carbs)}g ${formatNumber(entry.fat)}g${entry.note ? `. Note: ${entry.note}` : ""}`}
       >
         <View
           style={[styles.iconWrap, { backgroundColor: accentColor, borderColor: colors.border }]}
@@ -52,7 +51,7 @@ export const DiaryEntryRow = memo(function DiaryEntryRow({
         </View>
         <View style={styles.info}>
           <Text style={styles.name}>{entry.food_name}</Text>
-          <Text style={styles.amountLabel}>{amountLabel.trim()}</Text>
+          <Text style={styles.amountLabel}>{amountLabel}</Text>
           {entry.note ? (
             <Text style={styles.note} numberOfLines={2}>
               {entry.note}
@@ -127,8 +126,6 @@ const createStyles = (colors: ColorPalette) =>
       borderRadius: radii.none,
       paddingVertical: 4,
       paddingHorizontal: 2,
-      borderWidth: borders.width,
-      borderColor: "transparent",
       boxShadow: "none",
       elevation: 0,
       overflow: "hidden",
@@ -176,7 +173,6 @@ const createStyles = (colors: ColorPalette) =>
     kcalValue: {
       fontSize: 17,
       fontWeight: "800",
-      color: colors.text,
       fontFamily: fonts.mono,
       fontVariant: ["tabular-nums"],
       letterSpacing: 0.2,

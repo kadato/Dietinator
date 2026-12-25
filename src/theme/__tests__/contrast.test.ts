@@ -40,11 +40,6 @@ function ratio(fg: string, bg: string): number {
   return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
 }
 
-/** Solid result of laying hue at alpha over base, as chipTint renders it. */
-function tintOver(base: string, hue: string, alpha: number): string {
-  return mixColors(base, hue, alpha)
-}
-
 const TEXT_MIN = 4.5
 const UI_MIN = 3.0
 
@@ -96,7 +91,7 @@ function checkPalette(name: string, colors: ColorPalette) {
       check(
         `${hueKey} text on ${hueKey} tint ${alpha}/surface`,
         hue,
-        tintOver(colors.surface, hue, alpha),
+        mixColors(colors.surface, hue, alpha),
         TEXT_MIN,
       )
     }
@@ -104,14 +99,14 @@ function checkPalette(name: string, colors: ColorPalette) {
     check(
       `${hueKey} icon on own tint 0.24/surface`,
       hue,
-      tintOver(colors.surface, hue, 0.24),
+      mixColors(colors.surface, hue, 0.24),
       UI_MIN,
     )
     // Stat tile body copy sits on a 12% tint in full ink.
     check(
       `text on ${hueKey} tint 0.12/surface`,
       colors.text,
-      tintOver(colors.surface, hue, 0.12),
+      mixColors(colors.surface, hue, 0.12),
       TEXT_MIN,
     )
   }
@@ -122,7 +117,7 @@ function checkPalette(name: string, colors: ColorPalette) {
   check(
     "warning text on warning tint 0.08/surface",
     colors.warning,
-    tintOver(colors.surface, colors.warning, 0.08),
+    mixColors(colors.surface, colors.warning, 0.08),
     TEXT_MIN,
   )
 
@@ -133,7 +128,7 @@ function checkPalette(name: string, colors: ColorPalette) {
   check(
     "primaryStrong text on primary tint 0.15/surface",
     colors.primaryStrong,
-    tintOver(colors.surface, colors.primary, 0.15),
+    mixColors(colors.surface, colors.primary, 0.15),
     TEXT_MIN,
   )
 

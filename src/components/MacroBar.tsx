@@ -3,8 +3,16 @@ import { View, Text, StyleSheet } from "react-native"
 import { Feather } from "@expo/vector-icons"
 import { useTheme } from "@/hooks/useTheme"
 import { useThemedStyles } from "@/hooks/useThemedStyles"
-import { spacing, fonts, borders, radii, type ColorPalette } from "@/theme"
-import { chipTint } from "@/theme.helpers"
+import {
+  spacing,
+  fonts,
+  borders,
+  radii,
+  chipTint,
+  barTrackStyle,
+  barHighlight,
+  type ColorPalette,
+} from "@/theme"
 
 type MacroRowProps = {
   label: string
@@ -35,9 +43,9 @@ function MacroRow({ label, icon, value, goal, color, styles, colors }: MacroRowP
 
         <View style={styles.valueGroup}>
           <Text style={[styles.trackedText, { color }]}>
-            {Math.round(value)}
+            {roundedValue}
             {goal > 0 ? (
-              <Text style={styles.goalText}> / {Math.round(goal)}g</Text>
+              <Text style={styles.goalText}> / {roundedGoal}g</Text>
             ) : (
               <Text style={styles.goalText}>g</Text>
             )}
@@ -54,7 +62,7 @@ function MacroRow({ label, icon, value, goal, color, styles, colors }: MacroRowP
               ]}
             >
               <Text style={[styles.budgetBadgeText, { color: over > 0 ? colors.danger : color }]}>
-                {over > 0 ? `+${Math.round(over)}g over` : `${Math.round(remaining)}g left`}
+                {over > 0 ? `+${over}g over` : `${remaining}g left`}
               </Text>
             </View>
           ) : null}
@@ -65,9 +73,7 @@ function MacroRow({ label, icon, value, goal, color, styles, colors }: MacroRowP
         accessibilityRole="progressbar"
         accessibilityLabel={`${label} progress`}
         accessibilityValue={
-          goal > 0
-            ? { min: 0, max: Math.round(goal), now: Math.round(Math.max(0, value)) }
-            : undefined
+          goal > 0 ? { min: 0, max: roundedGoal, now: Math.max(0, roundedValue) } : undefined
         }
         style={[styles.barBg, { backgroundColor: chipTint(color, 0.18) }]}
       >
@@ -75,7 +81,7 @@ function MacroRow({ label, icon, value, goal, color, styles, colors }: MacroRowP
           style={[
             styles.barFill,
             {
-              width: `${goal > 0 ? progress * 100 : 0}%`,
+              width: `${progress * 100}%`,
               backgroundColor: over > 0 ? colors.danger : color,
             },
           ]}
@@ -212,7 +218,6 @@ const createStyles = (colors: ColorPalette) =>
     trackedText: {
       fontSize: 16,
       fontWeight: "800",
-      color: colors.text,
       fontFamily: fonts.mono,
       fontVariant: ["tabular-nums"],
       textTransform: "uppercase",
@@ -248,20 +253,13 @@ const createStyles = (colors: ColorPalette) =>
     },
     barBg: {
       height: 12,
-      backgroundColor: colors.surfaceAlt,
-      borderRadius: radii.none,
-      overflow: "hidden",
-      borderWidth: borders.width,
-      borderColor: colors.border,
-      boxShadow: "none",
-      elevation: 0,
+      ...barTrackStyle(colors),
     },
     barFill: {
       height: "100%",
       borderRadius: radii.none,
       // Saturated fill with a subtle top highlight for luminance separation
       // beyond hue alone (helps deuteranopia/protanopia).
-      borderTopWidth: borders.width,
-      borderTopColor: "rgba(255,255,255,0.22)",
+      ...barHighlight,
     },
   })

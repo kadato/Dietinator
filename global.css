@@ -54,7 +54,7 @@ textarea::placeholder {
  * Theme tokens - single source is src/theme/themes.ts (lightColors / darkColors)
  * plus src/theme/css.ts (CssVar generation). Update the palette there and this
  * block follows. Do not duplicate hex values elsewhere; add new vars to
- * lightCssVars() / darkCssVars() in src/theme/css.ts instead.
+ * varsForPalette() in src/theme/css.ts instead.
  *
  * Canonical vars use --app-* prefix. Legacy aliases (--bg, --surface etc.)
  * map via var() so only one hex copy exists.

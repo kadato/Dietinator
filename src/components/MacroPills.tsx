@@ -2,20 +2,16 @@ import { memo } from "react"
 import { View, Text, StyleSheet } from "react-native"
 import { Feather } from "@expo/vector-icons"
 import { useTheme } from "@/hooks/useTheme"
-import { fonts, borders, radii } from "@/theme"
-import { chipTint } from "@/theme.helpers"
-import { formatNumber } from "@/utils/format"
+import { fonts, borders, radii, chipTint } from "@/theme"
+import { formatMacro } from "@/utils/format"
+import { computeMacroRatios } from "@/utils/nutrients"
 
 type Props = {
   protein: number
   carbs: number
   fat: number
-  variant?: "compact" | "detailed" | "card"
-  size?: "xs" | "sm" | "md"
-}
-
-function formatMacro(value: number): string {
-  return formatNumber(value, 1)
+  variant?: "compact" | "card"
+  size?: "xs" | "sm"
 }
 
 export const MacroPills = memo(function MacroPills({
@@ -31,14 +27,7 @@ export const MacroPills = memo(function MacroPills({
   const c = Math.max(carbs, 0)
   const f = Math.max(fat, 0)
 
-  const pKcal = p * 4
-  const cKcal = c * 4
-  const fKcal = f * 9
-  const totalKcal = pKcal + cKcal + fKcal
-
-  const pPct = totalKcal > 0 ? Math.round((pKcal / totalKcal) * 100) : 0
-  const cPct = totalKcal > 0 ? Math.round((cKcal / totalKcal) * 100) : 0
-  const fPct = totalKcal > 0 ? Math.round((fKcal / totalKcal) * 100) : 0
+  const { proteinPct: pPct, carbsPct: cPct, fatPct: fPct } = computeMacroRatios(p, c, f)
 
   const maxPct = Math.max(pPct, cPct, fPct)
   const isDominant = (pct: number) => pct === maxPct && maxPct > 35
@@ -111,27 +100,12 @@ export const MacroPills = memo(function MacroPills({
   }
 
   const isXs = size === "xs"
-  const isDetailed = variant === "detailed"
-  const iconSize = isXs ? 11 : size === "md" ? 14 : 13
+  const iconSize = isXs ? 11 : 13
 
   const pills = [
-    {
-      accent: colors.breakfast,
-      icon: "zap" as const,
-      label: "P",
-      name: "Protein",
-      value: p,
-      pct: pPct,
-    },
-    { accent: colors.lunch, icon: "box" as const, label: "C", name: "Carbs", value: c, pct: cPct },
-    {
-      accent: colors.dinner,
-      icon: "droplet" as const,
-      label: "F",
-      name: "Fat",
-      value: f,
-      pct: fPct,
-    },
+    { accent: colors.breakfast, icon: "zap" as const, value: p },
+    { accent: colors.lunch, icon: "box" as const, value: c },
+    { accent: colors.dinner, icon: "droplet" as const, value: f },
   ]
 
   return (
@@ -141,18 +115,16 @@ export const MacroPills = memo(function MacroPills({
       accessibilityLabel={`Protein ${formatMacro(p)}g, Carbs ${formatMacro(c)}g, Fat ${formatMacro(f)}g`}
     >
       {pills.map((pill) => {
-        const dominant = isDominant(pill.pct)
         return (
           <View
             key={pill.icon}
             style={[
               styles.pill,
-              isXs ? styles.pillXs : size === "md" ? styles.pillMd : styles.pillSm,
+              isXs ? styles.pillXs : styles.pillSm,
               {
-                // 0.16 matches the card variant dominant tint. Hue text on a
-                // 0.20 tint fell under 4.5:1 in the dark theme.
-                backgroundColor: chipTint(pill.accent, dominant && isDetailed ? 0.16 : 0.14),
-                borderColor: dominant && isDetailed ? pill.accent : chipTint(pill.accent, 0.4),
+                // 0.14 keeps hue text above 4.5:1 contrast in dark themes.
+                backgroundColor: chipTint(pill.accent, 0.14),
+                borderColor: chipTint(pill.accent, 0.4),
               },
             ]}
           >
@@ -166,13 +138,11 @@ export const MacroPills = memo(function MacroPills({
             <Text
               style={[
                 styles.pillText,
-                isXs ? styles.pillTextXs : size === "md" ? styles.pillTextMd : styles.pillTextSm,
+                isXs ? styles.pillTextXs : styles.pillTextSm,
                 { color: pill.accent },
               ]}
             >
-              {isDetailed
-                ? `${pill.name} ${formatMacro(pill.value)}g (${pill.pct}%)`
-                : `${formatMacro(pill.value)}g`}
+              {formatMacro(pill.value)}g
             </Text>
           </View>
         )
@@ -202,17 +172,10 @@ const styles = StyleSheet.create({
   pillXs: {
     paddingHorizontal: 4,
     paddingVertical: 2,
-    borderRadius: radii.none,
   },
   pillSm: {
     paddingHorizontal: 9,
     paddingVertical: 4.5,
-    borderRadius: radii.none,
-  },
-  pillMd: {
-    paddingHorizontal: 11,
-    paddingVertical: 5.5,
-    borderRadius: radii.none,
   },
   pillIcon: {
     marginRight: 3.5,
@@ -231,10 +194,6 @@ const styles = StyleSheet.create({
   pillTextSm: {
     fontSize: 12,
     lineHeight: 15,
-  },
-  pillTextMd: {
-    fontSize: 14,
-    lineHeight: 17,
   },
   cardContainer: {
     flexDirection: "row",

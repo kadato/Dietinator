@@ -6,22 +6,12 @@
  *   import type { ColorPalette } from "@/theme/palette"
  *   import { lightColors } from "@/theme/themes"
  *
- * For backward compatibility, `src/theme.ts` re-exports this barrel.
+ * `src/theme.ts` re-exports this barrel.
  */
 
-export type { ColorPalette, MealType } from "./palette"
+export type { ColorPalette } from "./palette"
 
-export {
-  spacing,
-  borders,
-  radii,
-  plates,
-  tints,
-  overlays,
-  layout,
-  fonts,
-  typography,
-} from "./tokens"
+export { spacing, borders, radii, plates, tints, overlays, layout, fonts } from "./tokens"
 
 export {
   darkColors,
@@ -29,15 +19,10 @@ export {
   themes,
   getColors,
   getTheme,
-  getThemeOrFallback,
-  registerCustomTheme,
-  getCustomTheme,
   listThemes,
-  listThemeOptions,
   type ThemeName,
   type BuiltinThemeName,
   type VscodeThemeName,
-  type ThemePreference,
   type ThemeDefinition,
 } from "./themes"
 
@@ -46,29 +31,11 @@ export {
   voltOf,
   onVoltOf,
   cardStyle,
-  borderStyle,
-  iconBoxStyle,
-  wellStyle,
-  inputStyle,
-  chipStyle,
-  chipBorder,
-  surfaceWellStyle,
-  pressedStyle,
   barTrackStyle,
   barHighlight,
-  flat,
+  plateShadow,
 } from "./helpers"
 
-export {
-  lightCssVars,
-  darkCssVars,
-  cssVarsForTheme,
-  generateThemeCss,
-  generateAllThemesCss,
-} from "./css"
-
-export { borderBase, cardBase, wellBase, thinBorder } from "./styles"
-
-export { presets as textPresets, monoTabular, monoUppercase } from "./typography"
+export { cssVarsForTheme } from "./css"
 
 export { vscodePresets } from "./presets/vscode"

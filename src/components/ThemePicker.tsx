@@ -59,7 +59,6 @@ export function ThemePicker({ visible, selected, onClose, onSelect }: Props) {
     name: string
     label: string
     group: string
-    isDark: boolean
     colors: ColorPalette
   }
   // The theme registry is static, so rebuild the grouped list only when the
@@ -69,12 +68,11 @@ export function ThemePicker({ visible, selected, onClose, onSelect }: Props) {
       name: "system",
       label: "System",
       group: "System",
-      isDark: false,
       colors,
     }
     const grouped: Record<string, PickerItem[]> = {}
     for (const t of [systemEntry, ...listThemes()]) {
-      const g = t.group ?? "Other"
+      const g = t.group
       if (!grouped[g]) grouped[g] = []
       grouped[g].push(t)
     }
@@ -118,7 +116,6 @@ export function ThemePicker({ visible, selected, onClose, onSelect }: Props) {
                     <Text style={styles.groupLabel}>{group.toUpperCase()}</Text>
                     {items.map((t) => {
                       const isSelected = selected === t.name
-                      const palette: ColorPalette | undefined = t.colors
                       return (
                         <Pressable
                           key={t.name}
@@ -138,18 +135,16 @@ export function ThemePicker({ visible, selected, onClose, onSelect }: Props) {
                           accessibilityLabel={`Select ${t.label} theme`}
                         >
                           <View style={styles.optionLeft}>
-                            {palette ? <Swatch colors={palette} /> : null}
-                            <View style={styles.optionTextWrap}>
-                              <Text
-                                style={[
-                                  styles.optionLabel,
-                                  { color: isSelected ? colors.primary : colors.text },
-                                  isSelected && { fontWeight: "700" },
-                                ]}
-                              >
-                                {t.label}
-                              </Text>
-                            </View>
+                            <Swatch colors={t.colors} />
+                            <Text
+                              style={[
+                                styles.optionLabel,
+                                { color: isSelected ? colors.primary : colors.text },
+                                isSelected && { fontWeight: "700" },
+                              ]}
+                            >
+                              {t.label}
+                            </Text>
                           </View>
                           {isSelected ? (
                             <Feather name="check" size={14} color={colors.primary} />
@@ -261,11 +256,8 @@ const createStyles = (colors: ColorPalette) =>
       gap: 10,
       flex: 1,
     },
-    optionTextWrap: {
-      flex: 1,
-      gap: 2,
-    },
     optionLabel: {
+      flex: 1,
       fontSize: 12,
       fontWeight: "600",
       fontFamily: fonts.mono,

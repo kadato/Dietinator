@@ -13,7 +13,6 @@ export const spacing = {
 export const borders = {
   width: 1.5,
   widthThin: 1,
-  radius: 0,
 } as const
 
 export const radii = {
@@ -27,7 +26,6 @@ export const radii = {
  * stretches the shadow sheet across the whole margin as a thick band.
  */
 export const plates = {
-  sm: 3,
   md: 3,
 } as const
 
@@ -37,14 +35,6 @@ export const plates = {
  */
 export const tints = {
   chip: 0.14,
-  chipStrong: 0.2,
-  overlay: 0.14,
-  /** Modal scrim opacity. */
-  backdrop: 0.45,
-  /** Top highlight for progress fills - luminance separation beyond hue. */
-  highlight: 0.22,
-  /** Paper grid alpha. */
-  grid: 0.035,
 } as const
 
 export const overlays = {
@@ -89,29 +79,4 @@ const DEPARTURE_NATIVE = "Departure Mono"
 
 export const fonts = {
   mono: Platform.OS === "web" ? DEPARTURE_WEB : DEPARTURE_NATIVE,
-  sans: Platform.OS === "web" ? DEPARTURE_WEB : DEPARTURE_NATIVE,
-  display: Platform.OS === "web" ? DEPARTURE_WEB : DEPARTURE_NATIVE,
-} as const
-
-/**
- * Typography presets. Departure Mono is the only face; hierarchy comes from
- * size, tracking and transform, not weight synthesis.
- */
-export const typography = {
-  mono: {
-    fontFamily: DEPARTURE_WEB,
-    fontVariant: ["tabular-nums"] as const,
-  },
-  label: {
-    fontFamily: DEPARTURE_WEB,
-    fontVariant: ["tabular-nums"] as const,
-    textTransform: "uppercase" as const,
-    letterSpacing: 0.4,
-    fontWeight: "700" as const,
-  },
-  title: {
-    fontFamily: DEPARTURE_WEB,
-    letterSpacing: 0.04,
-    fontWeight: "700" as const,
-  },
 } as const

@@ -1,18 +1,16 @@
 import React, { createContext, useEffect, useMemo } from "react"
 import { Platform, useColorScheme } from "react-native"
-import { getColors, getTheme, getCustomTheme, type ColorPalette } from "@/theme"
+import { getColors, getTheme, type ColorPalette } from "@/theme"
 import type { ThemeName } from "@/theme/themes"
 import { useThemePreference } from "./AppContext"
 import { cssVarsForTheme } from "@/theme/css"
 
 export type AppColorScheme = ThemeName
-export type ResolvedTheme = ThemeName
 
 type ThemeContextValue = {
   colors: ColorPalette
-  colorScheme: ResolvedTheme
+  colorScheme: AppColorScheme
   isDark: boolean
-  themeName: ThemeName | "system"
 }
 
 const ThemeContext = createContext<ThemeContextValue | null>(null)
@@ -35,13 +33,11 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const rawScheme: string =
     preference === "system" ? (systemScheme === "light" ? "light" : "dark") : preference
 
-  const builtin = getTheme(rawScheme)
-  const custom = !builtin ? getCustomTheme(rawScheme) : undefined
-  const themeDef = builtin ?? custom
+  const themeDef = getTheme(rawScheme)
 
-  const colorScheme: ResolvedTheme = (
-    themeDef ? (themeDef.name as ResolvedTheme) : rawScheme === "light" ? "light" : "dark"
-  ) as ResolvedTheme
+  const colorScheme: AppColorScheme = (
+    themeDef ? (themeDef.name as AppColorScheme) : rawScheme === "light" ? "light" : "dark"
+  ) as AppColorScheme
   const isDark = themeDef ? themeDef.isDark : colorScheme === "dark"
   const colors = themeDef ? themeDef.colors : getColors(colorScheme)
 
@@ -50,9 +46,8 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       colors,
       colorScheme,
       isDark,
-      themeName: (themeDef?.name ?? colorScheme) as ThemeName,
     }),
-    [colors, colorScheme, isDark, themeDef],
+    [colors, colorScheme, isDark],
   )
 
   // Web: keep the document element in sync so `global.css` vars and the
@@ -83,37 +78,22 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
         el.classList.add("dark")
         el.style.colorScheme = "dark"
       } else {
-        el.classList.remove("dark")
         el.style.colorScheme = "light"
       }
     }
 
-    // For custom themes that are not yet in `global.css`, push vars inline as fallback
+    // For preset themes not yet in `global.css`, push vars inline as fallback
     if (themeDef && !["light", "dark"].includes(themeDef.name)) {
       const vars = cssVarsForTheme(themeDef.name)
       if (vars) {
         Object.entries(vars).forEach(([k, v]) => el.style.setProperty(k, v))
       }
     } else {
-      // Clear any inline overrides when returning to builtin themes
-      const vars = [
-        "--app-background",
-        "--app-surface",
-        "--app-surface-alt",
-        "--app-primary",
-        "--app-border",
-        "--app-text",
-        "--app-text-muted",
-        "--app-danger",
-        "--app-warning",
-        "--meal-b",
-        "--meal-l",
-        "--meal-d",
-        "--meal-s",
-        "--bg-grid",
-        "--paper-grid",
-      ]
-      vars.forEach((k) => el.style.removeProperty(k))
+      // Clear every inline override when returning to builtin themes
+      const vars = cssVarsForTheme("light")
+      if (vars) {
+        Object.keys(vars).forEach((k) => el.style.removeProperty(k))
+      }
     }
   }, [themeDef, isDark, colorScheme, preference])
 

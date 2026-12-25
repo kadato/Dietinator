@@ -9,13 +9,11 @@ export const darkColors: ColorPalette = {
   surfaceAlt: "#2d324a",
   primary: "#7aa2f7",
   primaryStrong: "#7dcfff",
-  primaryMuted: "#bb9af7",
   onPrimary: "#1a1b26",
   // Secondary text on the primary fill (chat timestamps). Must stay dark
   // against the light primary: #2b3350 clears 4.9:1 on #7aa2f7. The old
   // #c0caf5 sat at 1.56:1 and was effectively invisible.
   onPrimaryMuted: "#2b3350",
-  primaryOverlay: "rgba(122,162,247,0.14)",
   text: "#c0caf5",
   textMuted: "#8c9cc4",
   textOnBackground: "#c0caf5",
@@ -51,10 +49,8 @@ export const lightColors: ColorPalette = {
   surfaceAlt: "#e2e4ee",
   primary: "#2a5fc9",
   primaryStrong: "#1e4ba3",
-  primaryMuted: "#5a638c",
   onPrimary: "#ffffff",
   onPrimaryMuted: "#e2e4ee",
-  primaryOverlay: "rgba(42,95,201,0.14)",
   text: "#343b58",
   textMuted: "#444a6b",
   textOnBackground: "#343b58",
@@ -80,7 +76,6 @@ export const lightColors: ColorPalette = {
 export type BuiltinThemeName = "light" | "dark"
 export type VscodeThemeName = (typeof vscodePresets)[number]["id"]
 export type ThemeName = BuiltinThemeName | VscodeThemeName
-export type ThemePreference = ThemeName | "system"
 
 export type ThemeDefinition = {
   name: ThemeName
@@ -141,57 +136,9 @@ export function getColors(scheme: string | null | undefined): ColorPalette {
 }
 
 export function getTheme(name: string): ThemeDefinition | undefined {
-  return (themes as Record<string, ThemeDefinition>)[name] ?? customThemes.get(name)
-}
-
-export function getThemeOrFallback(name: string): ThemeDefinition {
-  return getTheme(name) ?? themes.dark
-}
-
-/**
- * Extensible registry for runtime custom themes beyond the preseeded ones.
- * Call this at startup to add a custom theme without editing themes.ts.
- *
- * Example:
- *   registerCustomTheme("sepia", { ...lightColors, background: "#fdf6e3", surface: "#eee8d5" })
- */
-const customThemes = new Map<string, ThemeDefinition>()
-
-export function registerCustomTheme(
-  name: string,
-  colors: ColorPalette,
-  opts?: { isDark?: boolean; label?: string; group?: string },
-): void {
-  customThemes.set(name, {
-    name: name as ThemeName,
-    label: opts?.label ?? name,
-    colors,
-    isDark: opts?.isDark ?? false,
-    group: opts?.group ?? "Custom",
-  })
-}
-
-export function getCustomTheme(name: string): ThemeDefinition | undefined {
-  return customThemes.get(name)
+  return (themes as Record<string, ThemeDefinition>)[name]
 }
 
 export function listThemes(): ThemeDefinition[] {
-  return [...Object.values(themes), ...customThemes.values()]
-}
-
-export function listThemeOptions(): {
-  value: ThemePreference
-  label: string
-  group: string
-  isDark: boolean
-}[] {
-  return [
-    { value: "system", label: "System", group: "System", isDark: false },
-    ...listThemes().map((t) => ({
-      value: t.name as ThemePreference,
-      label: t.label,
-      group: t.group,
-      isDark: t.isDark,
-    })),
-  ]
+  return Object.values(themes)
 }

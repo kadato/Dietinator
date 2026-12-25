@@ -13,16 +13,15 @@ import type { PropsWithChildren } from "react"
  * that file raw with no bundle script and no placeholder substitution. The
  * raw file leaves the app shell spinning forever.
  *
- * Hard-coded hex here mirrors `src/theme/themes.ts` light and dark. The hex
- * covers the first paint before JS and CSS load. Keep the hex in sync with
- * `src/theme/css.ts` lightCssVars and darkCssVars when the palette changes.
+ * The hard-coded shell colors below mirror `src/theme/themes.ts` lightColors
+ * and darkColors for the first paint before JS and CSS load. Keep them in
+ * sync with the palette when it changes.
  */
 export default function Root({ children }: PropsWithChildren) {
   return (
     <html lang="en">
       <head>
         <meta charSet="utf-8" />
-        <meta httpEquiv="X-UA-Compatible" content="IE=edge" />
         <meta
           name="viewport"
           content="width=device-width, initial-scale=1, shrink-to-fit=no, viewport-fit=cover"
@@ -35,7 +34,7 @@ export default function Root({ children }: PropsWithChildren) {
         <script
           dangerouslySetInnerHTML={{
             __html:
-              "try{var d=document.documentElement;var m=window.matchMedia('(prefers-color-scheme:dark)').matches;var t=null;try{t=localStorage.getItem('calorie_tracker_theme_preference')||localStorage.getItem('theme')}catch(e){}var darkThemes={dark:1,'vscode-dark':1,dracula:1,monokai:1,nord:1,'solarized-dark':1,'one-dark-pro':1,'github-dark':1,'material-palenight':1,'tokyo-night':1,'tokyo-night-storm':1,'tokyo-night-moon':1};var lightThemes={light:1,'vscode-light':1,'solarized-light':1,'github-light':1,'tokyo-night-light':1};if(t&&t!=='system'&&t!=='light'&&t!=='dark'){var isDark=!!darkThemes[t];d.classList.add('theme-'+t);if(isDark)d.classList.add('dark');else d.classList.remove('dark');d.style.colorScheme=isDark?'dark':'light';}else{var dark=t==='dark'||((!t||t==='system')&&m);if(dark){d.classList.add('dark');d.style.colorScheme='dark'}else{d.classList.remove('dark');d.style.colorScheme='light'}};d.classList.forEach(function(c){if(c.indexOf('theme-')===0&&c!=='theme-'+t)d.classList.remove(c)});}catch(e){}",
+              "try{var d=document.documentElement;var m=window.matchMedia('(prefers-color-scheme:dark)').matches;var t=null;try{t=localStorage.getItem('calorie_tracker_theme_preference')}catch(e){}var darkThemes={dark:1,'vscode-dark':1,dracula:1,monokai:1,nord:1,'solarized-dark':1,'one-dark-pro':1,'github-dark':1,'material-palenight':1,'tokyo-night':1,'tokyo-night-storm':1,'tokyo-night-moon':1};if(t&&t!=='system'&&t!=='light'&&t!=='dark'){var isDark=!!darkThemes[t];d.classList.add('theme-'+t);if(isDark)d.classList.add('dark');else d.classList.remove('dark');d.style.colorScheme=isDark?'dark':'light';}else{var dark=t==='dark'||((!t||t==='system')&&m);if(dark){d.classList.add('dark');d.style.colorScheme='dark'}else{d.classList.remove('dark');d.style.colorScheme='light'}}}catch(e){}",
           }}
         />
         {/*
@@ -57,7 +56,7 @@ export default function Root({ children }: PropsWithChildren) {
           file to /assets/assets/fonts/DepartureMono-Regular.<hash>.otf and the
           unhashed preload would 404 to HTML via the SPA fallback.
         */}
-        <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f1f5f9" />
+        <meta name="theme-color" media="(prefers-color-scheme: light)" content="#d5d6db" />
         <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1a1b26" />
         <meta name="color-scheme" content="light dark" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -98,24 +97,22 @@ export default function Root({ children }: PropsWithChildren) {
             display: flex;
             align-items: center;
             justify-content: center;
-            background: #f1f5f9;
+            background: #d5d6db;
           }
-          @media (prefers-color-scheme: dark) {
-            #app-shell {
-              background: #1a1b26;
-            }
+          html.dark #app-shell {
+            background: #1a1b26;
           }
           .app-shell-spinner {
             position: relative;
             width: 32px;
             height: 32px;
             border-radius: 0;
-            border: 2px solid #cbd5e1;
+            border: 2px solid #343b58;
           }
           .app-shell-spinner::after {
             content: "";
             position: absolute;
-            background: #0b57d0;
+            background: #2a5fc9;
             animation: edge-march 0.64s steps(1, end) infinite;
           }
           @keyframes edge-march {
@@ -160,13 +157,11 @@ export default function Root({ children }: PropsWithChildren) {
               width: auto;
             }
           }
-          @media (prefers-color-scheme: dark) {
-            .app-shell-spinner {
-              border-color: #292e42;
-            }
-            .app-shell-spinner::after {
-              background: #7aa2f7;
-            }
+          html.dark .app-shell-spinner {
+            border-color: #7a84b8;
+          }
+          html.dark .app-shell-spinner::after {
+            background: #7aa2f7;
           }
           html[data-shell-hide] #app-shell {
             display: none;

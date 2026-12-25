@@ -20,16 +20,14 @@ import type { ColorPalette } from "../palette"
  * ground text at the same time.
  */
 
-export const vscodeDark: ColorPalette = {
+const vscodeDark: ColorPalette = {
   background: "#1E1E1E",
   surface: "#252526",
   surfaceAlt: "#2D2D30",
   primary: "#1682cc",
   primaryStrong: "#69a0c9",
-  primaryMuted: "#3AA0FF",
   onPrimary: "#101010",
   onPrimaryMuted: "#101010",
-  primaryOverlay: "rgba(22,130,204,0.14)",
   text: "#CCCCCC",
   textMuted: "#979797",
   textOnBackground: "#CCCCCC",
@@ -43,16 +41,14 @@ export const vscodeDark: ColorPalette = {
   snack: "#4EC9B0",
 }
 
-export const vscodeLight: ColorPalette = {
+const vscodeLight: ColorPalette = {
   background: "#FFFFFF",
   surface: "#F3F3F3",
   surfaceAlt: "#E8E8E8",
   primary: "#0076c6",
   primaryStrong: "#005A9E",
-  primaryMuted: "#0E639C",
   onPrimary: "#FFFFFF",
   onPrimaryMuted: "#fcfefe",
-  primaryOverlay: "rgba(0,118,198,0.14)",
   text: "#000000",
   textMuted: "#5a5a5a",
   textOnBackground: "#000000",
@@ -66,16 +62,14 @@ export const vscodeLight: ColorPalette = {
   snack: "#1e6478",
 }
 
-export const dracula: ColorPalette = {
+const dracula: ColorPalette = {
   background: "#282A36",
   surface: "#44475A",
   surfaceAlt: "#343746",
   primary: "#BD93F9",
   primaryStrong: "#ffb8df",
-  primaryMuted: "#8BE9FD",
   onPrimary: "#282A36",
   onPrimaryMuted: "#3b374f",
-  primaryOverlay: "rgba(189,147,249,0.14)",
   text: "#F8F8F2",
   textMuted: "#b0b9d1",
   textOnBackground: "#F8F8F2",
@@ -89,16 +83,14 @@ export const dracula: ColorPalette = {
   snack: "#50FA7B",
 }
 
-export const monokai: ColorPalette = {
+const monokai: ColorPalette = {
   background: "#272822",
   surface: "#3E3D32",
   surfaceAlt: "#49483E",
   primary: "#A6E22E",
   primaryStrong: "#66D9EF",
-  primaryMuted: "#AE81FF",
   onPrimary: "#272822",
   onPrimaryMuted: "#4b5c25",
-  primaryOverlay: "rgba(166,226,46,0.14)",
   text: "#F8F8F2",
   textMuted: "#bab8ab",
   textOnBackground: "#F8F8F2",
@@ -112,16 +104,14 @@ export const monokai: ColorPalette = {
   snack: "#A6E22E",
 }
 
-export const nord: ColorPalette = {
+const nord: ColorPalette = {
   background: "#2E3440",
   surface: "#3B4252",
   surfaceAlt: "#434C5E",
   primary: "#88C0D0",
   primaryStrong: "#bacddb",
-  primaryMuted: "#8FBCBB",
   onPrimary: "#2E3440",
   onPrimaryMuted: "#3b4754",
-  primaryOverlay: "rgba(136,192,208,0.14)",
   text: "#ECEFF4",
   textMuted: "#b8bfd0",
   textOnBackground: "#ECEFF4",
@@ -135,16 +125,14 @@ export const nord: ColorPalette = {
   snack: "#c8d7b9",
 }
 
-export const solarizedDark: ColorPalette = {
+const solarizedDark: ColorPalette = {
   background: "#002B36",
   surface: "#063242",
   surfaceAlt: "#0a4e5e",
   primary: "#3880ce",
   primaryStrong: "#9ebeba",
-  primaryMuted: "#6C71C4",
   onPrimary: "#001010",
   onPrimaryMuted: "#011113",
-  primaryOverlay: "rgba(56,128,206,0.14)",
   text: "#afbaba",
   textMuted: "#b0c4c4",
   textOnBackground: "#adb8b8",
@@ -158,16 +146,14 @@ export const solarizedDark: ColorPalette = {
   snack: "#7bc5bf",
 }
 
-export const solarizedLight: ColorPalette = {
+const solarizedLight: ColorPalette = {
   background: "#FDF6E3",
   surface: "#EEE8D5",
   surfaceAlt: "#d6d0b8",
   primary: "#1a6093",
   primaryStrong: "#12605c",
-  primaryMuted: "#4a4d8a",
   onPrimary: "#FFFFFF",
   onPrimaryMuted: "#cadbe6",
-  primaryOverlay: "rgba(26,96,147,0.14)",
   text: "#3a4a4e",
   textMuted: "#4a595a",
   textOnBackground: "#3a4a4e",
@@ -181,16 +167,14 @@ export const solarizedLight: ColorPalette = {
   snack: "#19605b",
 }
 
-export const oneDarkPro: ColorPalette = {
+const oneDarkPro: ColorPalette = {
   background: "#282C34",
   surface: "#21252B",
   surfaceAlt: "#2C323C",
   primary: "#61AFEF",
   primaryStrong: "#56B6C2",
-  primaryMuted: "#C678DD",
   onPrimary: "#282C34",
   onPrimaryMuted: "#2f3c4c",
-  primaryOverlay: "rgba(97,175,239,0.14)",
   text: "#ABB2BF",
   textMuted: "#9aa0b0",
   textOnBackground: "#ABB2BF",
@@ -204,16 +188,14 @@ export const oneDarkPro: ColorPalette = {
   snack: "#98C379",
 }
 
-export const githubLight: ColorPalette = {
+const githubLight: ColorPalette = {
   background: "#FFFFFF",
   surface: "#F6F8FA",
   surfaceAlt: "#EAEEF2",
   primary: "#0969DA",
   primaryStrong: "#0550AE",
-  primaryMuted: "#8250DF",
   onPrimary: "#FFFFFF",
   onPrimaryMuted: "#eef5fc",
-  primaryOverlay: "rgba(9,105,218,0.14)",
   text: "#24292F",
   textMuted: "#57606a",
   textOnBackground: "#24292F",
@@ -227,16 +209,14 @@ export const githubLight: ColorPalette = {
   snack: "#167030",
 }
 
-export const githubDark: ColorPalette = {
+const githubDark: ColorPalette = {
   background: "#0D1117",
   surface: "#161B22",
   surfaceAlt: "#21262D",
   primary: "#58A6FF",
   primaryStrong: "#649aef",
-  primaryMuted: "#BC8CFF",
   onPrimary: "#0d1010",
   onPrimaryMuted: "#213951",
-  primaryOverlay: "rgba(88,166,255,0.14)",
   text: "#E6EDF3",
   textMuted: "#9198a1",
   textOnBackground: "#E6EDF3",
@@ -250,16 +230,14 @@ export const githubDark: ColorPalette = {
   snack: "#3FB950",
 }
 
-export const materialPalenight: ColorPalette = {
+const materialPalenight: ColorPalette = {
   background: "#292D3E",
   surface: "#34324A",
   surfaceAlt: "#3A3E5C",
   primary: "#C792EA",
   primaryStrong: "#89DDFF",
-  primaryMuted: "#82AAFF",
   onPrimary: "#292D3E",
   onPrimaryMuted: "#393850",
-  primaryOverlay: "rgba(199,146,234,0.14)",
   text: "#b4b8d3",
   textMuted: "#a8acc3",
   textOnBackground: "#A6ACCD",
@@ -273,16 +251,14 @@ export const materialPalenight: ColorPalette = {
   snack: "#C3E88D",
 }
 
-export const tokyoNight: ColorPalette = {
+const tokyoNight: ColorPalette = {
   background: "#1a1b26",
   surface: "#16161e",
   surfaceAlt: "#1e202e",
   primary: "#7aa2f7",
   primaryStrong: "#7dcfff",
-  primaryMuted: "#bb9af7",
   onPrimary: "#1a1b26",
   onPrimaryMuted: "#2e3651",
-  primaryOverlay: "rgba(122,162,247,0.14)",
   text: "#c0caf5",
   textMuted: "#828ab3",
   textOnBackground: "#c0caf5",
@@ -296,16 +272,14 @@ export const tokyoNight: ColorPalette = {
   snack: "#9ece6a",
 }
 
-export const tokyoNightStorm: ColorPalette = {
+const tokyoNightStorm: ColorPalette = {
   background: "#24283b",
   surface: "#1f2335",
   surfaceAlt: "#292e42",
   primary: "#7aa2f7",
   primaryStrong: "#7dcfff",
-  primaryMuted: "#bb9af7",
   onPrimary: "#1a1b26",
   onPrimaryMuted: "#2e3651",
-  primaryOverlay: "rgba(122,162,247,0.14)",
   text: "#c0caf5",
   textMuted: "#959cc0",
   textOnBackground: "#c0caf5",
@@ -319,16 +293,14 @@ export const tokyoNightStorm: ColorPalette = {
   snack: "#9ece6a",
 }
 
-export const tokyoNightMoon: ColorPalette = {
+const tokyoNightMoon: ColorPalette = {
   background: "#222436",
   surface: "#1e2030",
   surfaceAlt: "#2f334d",
   primary: "#82aaff",
   primaryStrong: "#65bcff",
-  primaryMuted: "#c099ff",
   onPrimary: "#1e2030",
   onPrimaryMuted: "#333c5b",
-  primaryOverlay: "rgba(130,170,255,0.14)",
   text: "#c8d3f5",
   textMuted: "#9aa0c8",
   textOnBackground: "#c8d3f5",
@@ -342,16 +314,14 @@ export const tokyoNightMoon: ColorPalette = {
   snack: "#c3e88d",
 }
 
-export const tokyoNightLight: ColorPalette = {
+const tokyoNightLight: ColorPalette = {
   background: "#d5d6db",
   surface: "#cbccd1",
   surfaceAlt: "#b4b5b9",
   primary: "#34548a",
   primaryStrong: "#0f496b",
-  primaryMuted: "#5a638c",
   onPrimary: "#d5d6db",
   onPrimaryMuted: "#c9ccd5",
-  primaryOverlay: "rgba(52,84,138,0.14)",
   text: "#343b58",
   textMuted: "#3a3e54",
   textOnBackground: "#343b58",
@@ -473,5 +443,3 @@ export const vscodePresets = [
     group: "Tokyo Night" as const,
   },
 ] as const
-
-export type VscodePresetId = (typeof vscodePresets)[number]["id"]
