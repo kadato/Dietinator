@@ -39,7 +39,6 @@ const ROUTES = [
 async function axeAudit(page) {
   await page.addScriptTag({ content: AXE_SRC })
   return page.evaluate(async () => {
-    // @ts-ignore
     const res = await window.axe.run(document, {
       runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"],
       // Dev-only Expo error toast, never shipped in production builds.
@@ -91,6 +90,51 @@ async function layoutAudit(page) {
   })
 }
 
+async function recordAudit(page, all, options) {
+  const {
+    key,
+    url,
+    theme,
+    viewport,
+    logName,
+    prepare,
+    settleMs = 0,
+    includeBg = false,
+    errorStyle = "interactive",
+  } = options
+  try {
+    await prepare()
+    if (settleMs > 0) await page.waitForTimeout(settleMs)
+    const resolvedTheme = await page.evaluate((withBg) => {
+      const summary = {
+        darkClass: document.documentElement.classList.contains("dark"),
+        colorScheme: getComputedStyle(document.documentElement).colorScheme,
+      }
+      if (withBg) summary.bg = getComputedStyle(document.body).backgroundColor
+      return summary
+    }, includeBg)
+    const axe = await axeAudit(page)
+    const layout = await layoutAudit(page)
+    all[key] = {
+      url,
+      theme,
+      ...(viewport ? { viewport } : {}),
+      resolvedTheme,
+      axe,
+      layout,
+    }
+    console.log(
+      `[${logName}] resolved=${JSON.stringify(resolvedTheme)} axe=${axe.length} layout=${layout.length}`,
+    )
+    axe.forEach((v) => console.log(`  AXE ${v.id}(${v.impact}) x${v.count}: ${v.help}`))
+    layout.forEach((v) => console.log(`  LAYOUT ${v.rule}: ${v.detail.slice(0, 140)}`))
+  } catch (e) {
+    const message = errorStyle === "route" ? String(e) : String(e).slice(0, 300)
+    console.log(`[${logName}] ERROR ${message}`)
+    all[key] = errorStyle === "route" ? { error: message } : { url, theme, error: message }
+  }
+}
+
 async function main() {
   const server = await ensureServer()
   const browser = await chromium.launch({ headless: true })
@@ -111,27 +155,19 @@ async function main() {
           })
         }
         const page = await ctx.newPage()
-        const key = `${r.name}@${vp.label}@${theme}`
-        try {
-          await page.goto(BASE + r.path, { waitUntil: "networkidle", timeout: 30000 })
-          await page.waitForTimeout(2500)
-          const resolvedTheme = await page.evaluate(() => ({
-            darkClass: document.documentElement.classList.contains("dark"),
-            colorScheme: getComputedStyle(document.documentElement).colorScheme,
-            bg: getComputedStyle(document.body).backgroundColor,
-          }))
-          const axe = await axeAudit(page)
-          const layout = await layoutAudit(page)
-          all[key] = { url: r.path, theme, viewport: vp.label, resolvedTheme, axe, layout }
-          console.log(
-            `[${key}] resolved=${JSON.stringify(resolvedTheme)} axe=${axe.length} layout=${layout.length}`,
-          )
-          axe.forEach((v) => console.log(`  AXE ${v.id}(${v.impact}) x${v.count}: ${v.help}`))
-          layout.forEach((v) => console.log(`  LAYOUT ${v.rule}: ${v.detail.slice(0, 140)}`))
-        } catch (e) {
-          console.log(`[${key}] ERROR ${e}`)
-          all[key] = { error: String(e) }
-        }
+        await recordAudit(page, all, {
+          key: `${r.name}@${vp.label}@${theme}`,
+          url: r.path,
+          theme,
+          viewport: vp.label,
+          logName: `${r.name}@${vp.label}@${theme}`,
+          includeBg: true,
+          errorStyle: "route",
+          prepare: async () => {
+            await page.goto(BASE + r.path, { waitUntil: "networkidle", timeout: 30000 })
+            await page.waitForTimeout(2500)
+          },
+        })
         await ctx.close()
       }
 
@@ -162,37 +198,18 @@ async function main() {
             localStorage.setItem("calorie_tracker_yazio_logged_in", "1")
           })
           const fpage = await fctx.newPage()
-          try {
-            await fpage.goto(BASE + "/", { waitUntil: "networkidle", timeout: 30000 })
-            await fpage.waitForTimeout(2500)
-            await f.open(fpage)
-            await fpage.waitForTimeout(1200)
-            const resolvedTheme = await fpage.evaluate(() => ({
-              darkClass: document.documentElement.classList.contains("dark"),
-              colorScheme: getComputedStyle(document.documentElement).colorScheme,
-            }))
-            const axe = await axeAudit(fpage)
-            const layout = await layoutAudit(fpage)
-            all[`${f.name}@${vp.label}@${theme}`] = {
-              url: "interactive:" + f.name,
-              theme,
-              resolvedTheme,
-              axe,
-              layout,
-            }
-            console.log(
-              `[${f.name}@${theme}] resolved=${JSON.stringify(resolvedTheme)} axe=${axe.length} layout=${layout.length}`,
-            )
-            axe.forEach((v) => console.log(`  AXE ${v.id} x${v.count}: ${v.help}`))
-            layout.forEach((v) => console.log(`  LAYOUT ${v.rule}: ${v.detail.slice(0, 140)}`))
-          } catch (e) {
-            console.log(`[${f.name}@${theme}] ERROR ${String(e).slice(0, 300)}`)
-            all[`${f.name}@${vp.label}@${theme}`] = {
-              url: "interactive:" + f.name,
-              theme,
-              error: String(e).slice(0, 300),
-            }
-          }
+          await recordAudit(fpage, all, {
+            key: `${f.name}@${vp.label}@${theme}`,
+            url: "interactive:" + f.name,
+            theme,
+            logName: `${f.name}@${theme}`,
+            settleMs: 1200,
+            prepare: async () => {
+              await fpage.goto(BASE + "/", { waitUntil: "networkidle", timeout: 30000 })
+              await fpage.waitForTimeout(2500)
+              await f.open(fpage)
+            },
+          })
           await fctx.close()
         }
 
@@ -225,7 +242,7 @@ async function main() {
               open: async (page) => {
                 await page.getByRole("button", { name: "Add food to Snacks" }).click()
                 await page.getByRole("button", { name: "Search foods" }).click()
-                await page.getByPlaceholder("Search foods…").fill("oat")
+                await page.getByPlaceholder("Search foods").fill("oat")
               },
             },
             {
@@ -233,10 +250,10 @@ async function main() {
               open: async (page) => {
                 await page.getByRole("button", { name: "Add food to Snacks" }).click()
                 await page.getByRole("button", { name: "Search foods" }).click()
-                await page.getByPlaceholder("Search foods…").fill("oat")
+                await page.getByPlaceholder("Search foods").fill("oat")
                 await page.getByRole("button", { name: /oat/i }).first().click()
                 await page
-                  .getByRole("button", { name: /Add .* to diary/ })
+                  .getByRole("button", { name: /Log .* to diary/ })
                   .waitFor({ timeout: 15000 })
               },
             },
@@ -278,37 +295,18 @@ async function main() {
           ]
           for (const f of foodFlows) {
             const fpage = await dctx.newPage()
-            try {
-              await fpage.goto(BASE + "/", { waitUntil: "networkidle", timeout: 30000 })
-              await fpage.waitForTimeout(2000)
-              await f.open(fpage)
-              await fpage.waitForTimeout(1200)
-              const resolvedTheme = await fpage.evaluate(() => ({
-                darkClass: document.documentElement.classList.contains("dark"),
-                colorScheme: getComputedStyle(document.documentElement).colorScheme,
-              }))
-              const axe = await axeAudit(fpage)
-              const layout = await layoutAudit(fpage)
-              all[`${f.name}@${vp.label}@${theme}`] = {
-                url: "interactive:" + f.name,
-                theme,
-                resolvedTheme,
-                axe,
-                layout,
-              }
-              console.log(
-                `[${f.name}@${theme}] resolved=${JSON.stringify(resolvedTheme)} axe=${axe.length} layout=${layout.length}`,
-              )
-              axe.forEach((v) => console.log(`  AXE ${v.id} x${v.count}: ${v.help}`))
-              layout.forEach((v) => console.log(`  LAYOUT ${v.rule}: ${v.detail.slice(0, 140)}`))
-            } catch (e) {
-              console.log(`[${f.name}@${theme}] ERROR ${String(e).slice(0, 300)}`)
-              all[`${f.name}@${vp.label}@${theme}`] = {
-                url: "interactive:" + f.name,
-                theme,
-                error: String(e).slice(0, 300),
-              }
-            }
+            await recordAudit(fpage, all, {
+              key: `${f.name}@${vp.label}@${theme}`,
+              url: "interactive:" + f.name,
+              theme,
+              logName: `${f.name}@${theme}`,
+              settleMs: 1200,
+              prepare: async () => {
+                await fpage.goto(BASE + "/", { waitUntil: "networkidle", timeout: 30000 })
+                await fpage.waitForTimeout(2000)
+                await f.open(fpage)
+              },
+            })
             await fpage.close()
           }
         } finally {

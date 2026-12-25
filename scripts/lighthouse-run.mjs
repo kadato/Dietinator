@@ -11,8 +11,9 @@
  * - Auto-detects a Chrome/Chromium binary (CHROME_PATH overrides)
  * - Runs a Lighthouse audit per route in light AND dark color schemes
  *   (dark is driven via CDP Emulation.setEmulatedMedia)
- * - One browser per scheme: warm-up seeds the demo DB once, then every route
- *   is audited in that same profile so OPFS storage stays valid
+ * - One browser per scheme: login is audited before the demo session is
+ *   seeded, then warm-up seeds the demo DB once so every authenticated route
+ *   is audited in that same profile and OPFS storage stays valid
  * - Saves HTML + JSON reports to lighthouse-reports/ and prints the score table
  *
  * Usage:
@@ -225,34 +226,47 @@ async function runScheme(chromePath, scheme, routes) {
       "--window-size=412,823",
     ],
   })
+  const results = []
+  const debugPort = Number(new URL(browser.wsEndpoint()).port)
   try {
-    // Seed demo DB + auth once per profile on a warm-up page, then CLOSE it.
-    // Closing terminates the SQLite worker and releases its OPFS handles
-    // before the audited navigations start ("Invalid VFS state" races
-    // otherwise).
-    const warmupPage = await browser.newPage()
-    await warmupPage.goto(`${BASE_URL}/?demo=1`, { waitUntil: "networkidle2", timeout: 90_000 })
-    await waitForDashboard(warmupPage)
-    await new Promise((r) => setTimeout(r, 1500))
-    await warmupPage.close()
-    await new Promise((r) => setTimeout(r, 2000))
-
-    const results = []
-    const debugPort = Number(new URL(browser.wsEndpoint()).port)
-    for (const route of routes) {
+    // /login redirects away once a demo session is seeded, so audit it while
+    // the profile is still anonymous.
+    for (const route of routes.filter((name) => name === "login")) {
       console.log(`Auditing ${route} (${scheme}, preset=${PRESET})...`)
       results.push(await auditRoute(browser, debugPort, scheme, route))
+    }
+
+    const authenticatedRoutes = routes.filter((name) => name !== "login")
+    if (authenticatedRoutes.length > 0) {
+      // Seed demo DB + auth once per profile on a warm-up page, then CLOSE it.
+      // Closing terminates the SQLite worker and releases its OPFS handles
+      // before the audited navigations start ("Invalid VFS state" races
+      // otherwise).
+      const warmupPage = await browser.newPage()
+      try {
+        await warmupPage.goto(`${BASE_URL}/?demo=1`, {
+          waitUntil: "networkidle2",
+          timeout: 90_000,
+        })
+        await waitForDashboard(warmupPage)
+        await new Promise((r) => setTimeout(r, 1500))
+      } finally {
+        await warmupPage.close().catch(() => {})
+      }
+      await new Promise((r) => setTimeout(r, 2000))
+
+      for (const route of authenticatedRoutes) {
+        console.log(`Auditing ${route} (${scheme}, preset=${PRESET})...`)
+        results.push(await auditRoute(browser, debugPort, scheme, route))
+      }
     }
     return results
   } finally {
     await browser.close().catch(() => {})
-    for (let attempt = 0; attempt < 10; attempt++) {
-      try {
-        rmSync(profileDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
-        break
-      } catch {
-        await new Promise((r) => setTimeout(r, 300))
-      }
+    try {
+      rmSync(profileDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
+    } catch (error) {
+      console.warn(`Could not remove Lighthouse profile ${profileDir}:`, error)
     }
   }
 }
