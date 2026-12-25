@@ -24,7 +24,7 @@ test.describe("food search (offline)", () => {
     await bootAuthenticated(page)
 
     await page.getByRole("button", { name: "Add food to Breakfast" }).click()
-    // The modal title (the dashboard card behind it also says "Breakfast", so scope to the modal).
+    // The log-meal screen shows a More options button.
     await expect(page.getByRole("button", { name: "More" })).toBeVisible()
     await page.getByRole("button", { name: "Search foods" }).click()
     await expect(page.getByPlaceholder("Search foods")).toBeVisible()

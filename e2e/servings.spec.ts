@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "./helpers"
+import { expect, loginWithYazio, test, useRealYazioAccount, type Page } from "./helpers"
 
 /**
  * Real-account serving-size suite: verifies that named YAZIO servings
@@ -12,27 +12,8 @@ import { expect, test, type Page } from "./helpers"
  * - "Banán": 0.89 kcal/g; servings cup.sliced (150 g → 134 kcal),
  *   cup.mashed (225 g → 200 kcal).
  */
-const EMAIL = process.env.YAZIO_EMAIL
-const PASSWORD = process.env.YAZIO_PASSWORD
-
 test.describe("serving sizes (real account)", () => {
-  test.skip(!EMAIL || !PASSWORD, "YAZIO_EMAIL/YAZIO_PASSWORD not set")
-
-  test.beforeEach(async ({ page }) => {
-    page.setDefaultTimeout(60_000)
-  })
-
-  async function login(page: Page) {
-    await page.goto("/")
-    await expect(page.getByText("Dietinator", { exact: true })).toBeVisible({ timeout: 30_000 })
-    await page.getByPlaceholder("YAZIO email").fill(EMAIL!)
-    await page.getByPlaceholder("Password").fill(PASSWORD!)
-    await page.getByRole("button", { name: /Sign in/i }).click()
-    await expect(page.getByRole("button", { name: "Open calendar" })).toBeVisible({
-      timeout: 60_000,
-    })
-    await expect(page.getByText(/YAZIO unavailable/i)).toBeHidden()
-  }
+  useRealYazioAccount()
 
   /** Search and open the row whose aria-label starts with the exact product name. */
   async function openFood(page: Page, query: string, productName: string) {
@@ -66,7 +47,7 @@ test.describe("serving sizes (real account)", () => {
   }
 
   test("cup servings chip in and scale calories correctly", async ({ page }) => {
-    await login(page)
+    await loginWithYazio(page)
     await openFood(page, "banane", "Banán")
 
     // YAZIO's named cup servings replace the plain 100 g chip once the
@@ -93,7 +74,7 @@ test.describe("serving sizes (real account)", () => {
   })
 
   test("serving chips survive a cache round-trip (offline path)", async ({ page }) => {
-    await login(page)
+    await loginWithYazio(page)
     await openFood(page, "banane", "Banán")
 
     const sliced = page.getByRole("button", { name: "Serving: Cup Sliced (150 g)" })

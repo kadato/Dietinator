@@ -1,24 +1,10 @@
-import { expect, test, bootAuthenticated } from "./helpers"
+import { bootAuthenticated, expect, openCreateOptions, quickAddEntry, test } from "./helpers"
 
 test.describe("diary flows (offline, local-first)", () => {
-  /** Dashboard → log-meal modal → "More" → create-options. */
-  async function openCreateOptions(page: import("@playwright/test").Page, meal: string) {
-    await page.getByRole("button", { name: `Add food to ${meal}` }).click()
-    await expect(page.getByRole("button", { name: "More" })).toBeVisible()
-    await page.getByRole("button", { name: "More" }).click()
-    await expect(page.getByText("What would you like to log or create?")).toBeVisible()
-  }
-
   test("quick add a manual entry and see it on the dashboard", async ({ page }) => {
     await bootAuthenticated(page)
 
-    await openCreateOptions(page, "Snacks")
-    await page.getByRole("button", { name: "Quick Add" }).click()
-    // The create-options card behind the modal also says "Quick Add", so assert the form instead.
-    await expect(page.getByRole("textbox", { name: "Calories" })).toBeVisible()
-
-    await page.getByRole("textbox", { name: "Calories" }).fill("320")
-    await page.getByRole("button", { name: "Log entry" }).click()
+    await quickAddEntry(page, "Snacks", 320)
 
     // Back on the dashboard, expand the snack card to reveal the entry.
     await page.getByRole("button", { name: /Snacks\s*\d/i }).click()
@@ -58,11 +44,7 @@ test.describe("diary flows (offline, local-first)", () => {
     await bootAuthenticated(page)
 
     // Seed an entry first.
-    await openCreateOptions(page, "Dinner")
-    await page.getByRole("button", { name: "Quick Add" }).click()
-    await expect(page.getByRole("textbox", { name: "Calories" })).toBeVisible()
-    await page.getByRole("textbox", { name: "Calories" }).fill("180")
-    await page.getByRole("button", { name: "Log entry" }).click()
+    await quickAddEntry(page, "Dinner", 180)
 
     // Expand the dinner section to reveal the entry, then verify the row.
     await page.getByRole("button", { name: /Dinner\s*\d/i }).click()
@@ -116,10 +98,7 @@ test.describe("diary flows (offline, local-first)", () => {
   test("empty diary copies yesterday in one tap", async ({ page }) => {
     await bootAuthenticated(page)
 
-    await openCreateOptions(page, "Snacks")
-    await page.getByRole("button", { name: "Quick Add" }).click()
-    await page.getByRole("textbox", { name: "Calories" }).fill("320")
-    await page.getByRole("button", { name: "Log entry" }).click()
+    await quickAddEntry(page, "Snacks", 320)
     await expect(page.getByRole("button", { name: /Snacks\s*320/i })).toBeVisible({
       timeout: 15_000,
     })
@@ -140,18 +119,13 @@ test.describe("diary flows (offline, local-first)", () => {
     await page.getByRole("button", { name: "Next day" }).click()
 
     // Record a meal there (Quick Add path, fully offline).
-    await page.getByRole("button", { name: "Add food to Snacks" }).click()
-    await page.getByRole("button", { name: "More" }).click()
-    await page.getByRole("button", { name: "Quick Add" }).click()
-    await page.getByRole("textbox", { name: "Calories" }).fill("250")
-    await page.getByRole("button", { name: "Log entry" }).click()
+    await quickAddEntry(page, "Snacks", 250)
 
-    // The entry appears on tomorrow's dashboard (and the ring reflects 250 kcal).
+    // The entry appears on tomorrow's dashboard.
     await page.getByRole("button", { name: /Snacks\s*250/i }).click()
     await expect(page.getByText("Quick add", { exact: true })).toBeVisible({
       timeout: 15_000,
     })
-    await expect(page.getByRole("button", { name: /Snacks\s*250/i })).toBeVisible()
 
     // Today stays empty.
     await page.getByRole("button", { name: "Open calendar" }).click()

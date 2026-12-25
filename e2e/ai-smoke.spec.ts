@@ -41,17 +41,13 @@ test.describe("AI assistant + FABs (offline)", () => {
     await page.getByRole("switch", { name: "Enable AI assistant" }).click()
     await expect(page.getByPlaceholder("https://api.openai.com/v1")).toBeVisible()
 
-    // Agent API section lists the MCP tools on the About section (expand the row first).
-    await page.getByRole("button", { name: "Back to all settings" }).click()
-    await page.getByRole("button", { name: "AI and account" }).click()
+    // Agent API section lists the MCP tools.
     await expect(page.getByText("MCP endpoint", { exact: true }).first()).toBeVisible()
     await page.getByRole("button", { name: "Show Agent API details" }).click()
     await expect(page.getByText("get_diary", { exact: true })).toBeVisible()
     await expect(page.getByText("log_food", { exact: true })).toBeVisible()
 
     // Turn it back off to leave a clean state for other specs.
-    await page.getByRole("button", { name: "Back to all settings" }).click()
-    await page.getByRole("button", { name: "AI and account" }).click()
     await page.getByRole("switch", { name: "Enable AI assistant" }).click()
   })
 

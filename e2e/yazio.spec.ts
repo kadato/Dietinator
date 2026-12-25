@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "./helpers"
+import { expect, loginWithYazio, test, useRealYazioAccount, type Page } from "./helpers"
 
 /**
  * Real-account YAZIO suite.
@@ -14,30 +14,8 @@ import { expect, test, type Page } from "./helpers"
  * account's "Frequent" list leads with the user's most-used foods, so picking
  * the first row would log (and later delete) the wrong product.
  */
-const EMAIL = process.env.YAZIO_EMAIL
-const PASSWORD = process.env.YAZIO_PASSWORD
-
 test.describe("YAZIO (real account)", () => {
-  test.skip(!EMAIL || !PASSWORD, "YAZIO_EMAIL/YAZIO_PASSWORD not set")
-
-  test.beforeEach(async ({ page }) => {
-    page.setDefaultTimeout(60_000)
-  })
-
-  async function login(page: Page) {
-    await page.goto("/")
-    await expect(page.getByText("Dietinator", { exact: true })).toBeVisible({
-      timeout: 30_000,
-    })
-    await page.getByPlaceholder("YAZIO email").fill(EMAIL!)
-    await page.getByPlaceholder("Password").fill(PASSWORD!)
-    await page.getByRole("button", { name: /Sign in/i }).click()
-    // Login imports today's diary from YAZIO, so wait for the dashboard to settle.
-    await expect(page.getByRole("button", { name: "Open calendar" })).toBeVisible({
-      timeout: 60_000,
-    })
-    await expect(page.getByText(/YAZIO unavailable/i)).toBeHidden()
-  }
+  useRealYazioAccount()
 
   async function logFoodViaSearch(page: Page, meal: string, query: string, foodName: string) {
     await page.getByRole("button", { name: `Add food to ${meal}` }).click()
@@ -60,13 +38,13 @@ test.describe("YAZIO (real account)", () => {
     await page.getByRole("button", { name: "Cancel" }).click()
   }
 
-  /** The diary row for a specific food (labels end with `<name>, …, N kcal`). */
+  /** The diary row for a specific food. */
   function mealEntry(page: Page, foodName: string) {
-    return page.getByRole("button", { name: new RegExp(`^${foodName} .* \\d+ kcal`) }).first()
+    return page.getByLabel(new RegExp(`^${foodName} .* \\d+ kcal`)).first()
   }
 
   test("signs in with real credentials and reaches the dashboard", async ({ page }) => {
-    await login(page)
+    await loginWithYazio(page)
     await expect(page.getByRole("button", { name: "Open calendar" })).toBeVisible()
     // The scanner lives inside food tracking, not on the dashboard.
     await expect(page.getByRole("button", { name: "Scan barcode" })).toBeHidden()
@@ -76,7 +54,7 @@ test.describe("YAZIO (real account)", () => {
   })
 
   test("searches the live YAZIO food database", async ({ page }) => {
-    await login(page)
+    await loginWithYazio(page)
 
     await page.getByRole("button", { name: "Add food to Lunch" }).click()
     await page.getByRole("button", { name: "Search foods" }).click()
@@ -90,7 +68,7 @@ test.describe("YAZIO (real account)", () => {
   })
 
   test("logs a real YAZIO food into the diary", async ({ page }) => {
-    await login(page)
+    await loginWithYazio(page)
     await logFoodViaSearch(page, "Lunch", "banane", "Banán")
 
     // Back on the dashboard, the lunch card lists the entry. Wait for the
@@ -105,11 +83,11 @@ test.describe("YAZIO (real account)", () => {
   })
 
   test("syncs an entry to YAZIO and deletes it (both sides)", async ({ page }) => {
-    await login(page)
+    await loginWithYazio(page)
 
-    // Enable best-effort sync (lives in the YAZIO Sync settings section).
+    // Enable best-effort sync in the Data and sync settings section.
     await page.getByRole("tab", { name: /Settings/ }).click()
-    await page.getByRole("button", { name: "YAZIO Sync" }).click()
+    await page.getByRole("button", { name: "Data and sync" }).click()
     await page.getByRole("switch", { name: "Sync diary to YAZIO" }).click()
     await expect(page.getByRole("switch", { name: "Sync diary to YAZIO" })).toBeChecked()
 

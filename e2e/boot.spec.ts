@@ -1,4 +1,4 @@
-import { expect, test } from "./helpers"
+import { bootAuthenticated, expect, test } from "./helpers"
 
 test.describe("app boot", () => {
   test("shows the login screen when not signed in", async ({ page }) => {
@@ -10,14 +10,8 @@ test.describe("app boot", () => {
   })
 
   test("boots straight into the diary with a seeded session", async ({ page }) => {
-    await page.addInitScript((key) => {
-      localStorage.setItem(key, "1")
-    }, "calorie_tracker_yazio_logged_in")
-    await page.goto("/")
+    await bootAuthenticated(page)
 
-    await expect(page.getByRole("button", { name: "Open calendar" })).toBeVisible({
-      timeout: 30_000,
-    })
     // Fully usable without YAZIO, so local-first works. (No banner on boot: nothing has failed yet.)
     await expect(page.getByText("Breakfast", { exact: true })).toBeVisible()
     await expect(page.getByText("Lunch", { exact: true })).toBeVisible()

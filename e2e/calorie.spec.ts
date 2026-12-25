@@ -1,4 +1,4 @@
-import { expect, test } from "./helpers"
+import { expect, loginWithYazio, test, useRealYazioAccount } from "./helpers"
 
 /**
  * Calorie-recording accuracy, verified against LIVE YAZIO payloads:
@@ -8,18 +8,30 @@ import { expect, test } from "./helpers"
  * All assertions read the add-food preview card. Nothing is written to the
  * diary, so the real account stays untouched.
  */
-const EMAIL = process.env.YAZIO_EMAIL
-const PASSWORD = process.env.YAZIO_PASSWORD
+type FoodPreview = {
+  amount: import("@playwright/test").Locator
+  kcal: import("@playwright/test").Locator
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+}
 
 async function openFoodPreview(
   page: import("@playwright/test").Page,
   query: string,
+): Promise<FoodPreview>
+async function openFoodPreview(
+  page: import("@playwright/test").Page,
+  query: string,
   /** Click the first row whose product name matches (live ranking drifts). */
+  namePattern: RegExp,
+): Promise<FoodPreview | null>
+async function openFoodPreview(
+  page: import("@playwright/test").Page,
+  query: string,
   namePattern?: RegExp,
-): Promise<{
-  amount: import("@playwright/test").Locator
-  kcal: import("@playwright/test").Locator
-} | null> {
+): Promise<FoodPreview | null> {
   await page.getByRole("button", { name: "Add food to Lunch" }).click()
   const searchBox = page.getByPlaceholder("Search foods")
   await page.getByRole("button", { name: "Search foods" }).click()
@@ -62,20 +74,10 @@ async function previewKcalAt(
 }
 
 test.describe("calorie accuracy (real YAZIO data)", () => {
-  test.skip(!EMAIL || !PASSWORD, "YAZIO_EMAIL/YAZIO_PASSWORD not set")
+  useRealYazioAccount()
 
   test.beforeEach(async ({ page }) => {
-    page.setDefaultTimeout(60_000)
-    await page.goto("/")
-    await expect(page.getByText("Dietinator", { exact: true })).toBeVisible({
-      timeout: 30_000,
-    })
-    await page.getByPlaceholder("YAZIO email").fill(EMAIL!)
-    await page.getByPlaceholder("Password").fill(PASSWORD!)
-    await page.getByRole("button", { name: /Sign in/i }).click()
-    await expect(page.getByRole("button", { name: "Open calendar" })).toBeVisible({
-      timeout: 60_000,
-    })
+    await loginWithYazio(page)
   })
 
   test("preview scales linearly at any amount (any product)", async ({ page }) => {
@@ -83,9 +85,7 @@ test.describe("calorie accuracy (real YAZIO data)", () => {
     // and "Banánkenyér" dominate), so this test verifies the scaling property
     // on whatever the top match is. The absolute per-100g bands live in the
     // cucumber (low-cal) and olive oil (dense) tests.
-    const preview = await openFoodPreview(page, "banana")
-    if (!preview) test.skip(true, "live YAZIO search returned no results")
-    const { amount, kcal } = preview!
+    const { amount, kcal } = await openFoodPreview(page, "banana")
 
     const kcal100 = await previewKcalAt(page, amount, kcal, "100")
     const kcal50 = await previewKcalAt(page, amount, kcal, "50")
@@ -134,9 +134,7 @@ test.describe("calorie accuracy (real YAZIO data)", () => {
     // The row selector demands the entry signature (kcal then macros), because
     // meal headers like "Breakfast 0 kcal" also contain a kcal figure.
     await page.getByRole("button", { name: /Lunch\s*\d/i }).click()
-    const entryRow = page
-      .getByRole("button", { name: /\d+ kcal, \d[\d.]*g \d[\d.]*g \d[\d.]*g/ })
-      .first()
+    const entryRow = page.getByLabel(/\d+ kcal, \d[\d.]*g \d[\d.]*g \d[\d.]*g/).first()
     await expect(entryRow).toBeVisible({ timeout: 15_000 })
     const label = (await entryRow.getAttribute("aria-label")) ?? ""
     const logged = Number(/(\d+) kcal,/.exec(label)?.[1] ?? 0)
@@ -146,6 +144,11 @@ test.describe("calorie accuracy (real YAZIO data)", () => {
     // Back to today: the same product must NOT appear there.
     await page.getByRole("button", { name: "Open calendar" }).click()
     await page.getByRole("button", { name: "Go to today" }).click()
-    await expect(page.getByRole("button", { name: new RegExp(`${name}, \\d`) })).toHaveCount(0)
+    const todayLunch = page.getByRole("button", { name: /^Lunch \d+ kcal, \d+ items?$/ })
+    const todayLunchLabel = (await todayLunch.getAttribute("aria-label")) ?? ""
+    if (!todayLunchLabel.endsWith(" 0 items")) {
+      await todayLunch.click()
+    }
+    await expect(page.getByLabel(new RegExp(`^${escapeRegExp(name)} \\d+ kcal,`))).toHaveCount(0)
   })
 })

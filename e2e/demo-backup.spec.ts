@@ -1,4 +1,4 @@
-import { expect, test, bootAuthenticated, openSettingsSection } from "./helpers"
+import { bootAuthenticated, expect, openSettingsSection, quickAddEntry, test } from "./helpers"
 
 /**
  * Demo mode and full backup/restore round-trip. Both are offline paths:
@@ -43,12 +43,7 @@ test.describe("backup and restore (offline)", () => {
     await bootAuthenticated(page)
 
     // Seed a recognizable entry via Quick Add.
-    await page.getByRole("button", { name: "Add food to Snacks" }).click()
-    await page.getByRole("button", { name: "More" }).click()
-    await page.getByRole("button", { name: "Quick Add" }).click()
-    await expect(page.getByRole("textbox", { name: "Calories" })).toBeVisible()
-    await page.getByRole("textbox", { name: "Calories" }).fill("777")
-    await page.getByRole("button", { name: "Log entry" }).click()
+    await quickAddEntry(page, "Snacks", 777)
     // The section stays collapsed. The header total proves the entry landed.
     await expect(page.getByRole("button", { name: /Snacks\s*777/i })).toBeVisible({
       timeout: 15_000,
