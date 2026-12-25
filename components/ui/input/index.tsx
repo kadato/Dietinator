@@ -3,9 +3,8 @@ import React, { useLayoutEffect, useRef } from "react"
 import { createInput } from "@gluestack-ui/core/input/creator"
 import { Platform, View, Pressable, TextInput } from "react-native"
 import { tva, withStyleContext, useStyleContext } from "@gluestack-ui/utils/nativewind-utils"
-import { cssInterop } from "nativewind"
 import type { VariantProps } from "@gluestack-ui/utils/nativewind-utils"
-import { PrimitiveIcon, UIIcon } from "@gluestack-ui/core/icon/creator"
+import { UIIcon } from "@gluestack-ui/core/icon/creator"
 import { useTheme } from "@/hooks/useTheme"
 import { plateShadow } from "@/theme"
 
@@ -16,19 +15,6 @@ const UIInput = createInput({
   Icon: UIIcon,
   Slot: Pressable,
   Input: TextInput,
-})
-
-cssInterop(PrimitiveIcon, {
-  className: {
-    target: "style",
-    nativeStyleToProp: {
-      height: true,
-      width: true,
-      fill: true,
-      color: "classNameColor",
-      stroke: true,
-    },
-  },
 })
 
 const inputStyle = tva({
@@ -51,29 +37,8 @@ const inputStyle = tva({
 
       outline:
         "rounded-none border data-[invalid=true]:border-error-700 data-[invalid=true]:hover:border-error-700 data-[invalid=true]:data-[focus=true]:border-error-700 data-[invalid=true]:data-[focus=true]:hover:border-error-700 data-[invalid=true]:data-[disabled=true]:hover:border-error-700 data-[focus=true]:web:ring-0 data-[invalid=true]:web:ring-0",
-
-      rounded:
-        "rounded-none border data-[invalid=true]:border-error-700 data-[invalid=true]:hover:border-error-700 data-[invalid=true]:data-[focus=true]:border-error-700 data-[invalid=true]:data-[focus=true]:hover:border-error-700 data-[invalid=true]:data-[disabled=true]:hover:border-error-700 data-[focus=true]:web:ring-0 data-[invalid=true]:web:ring-0",
     },
   },
-})
-
-const inputIconStyle = tva({
-  base: "justify-center items-center text-typography-400 fill-none",
-  parentVariants: {
-    size: {
-      "2xs": "h-3 w-3",
-      xs: "h-3.5 w-3.5",
-      sm: "h-4 w-4",
-      md: "h-[18px] w-[18px]",
-      lg: "h-5 w-5",
-      xl: "h-6 w-6",
-    },
-  },
-})
-
-const inputSlotStyle = tva({
-  base: "justify-center items-center web:disabled:cursor-not-allowed",
 })
 
 const inputFieldStyle = tva({
@@ -83,7 +48,6 @@ const inputFieldStyle = tva({
     variant: {
       underlined: "web:outline-0 web:outline-none px-0",
       outline: "web:outline-0 web:outline-none",
-      rounded: "web:outline-0 web:outline-none px-4",
     },
 
     size: {
@@ -94,10 +58,6 @@ const inputFieldStyle = tva({
       lg: "text-lg",
       xl: "text-xl",
       "2xl": "text-2xl",
-      "3xl": "text-3xl",
-      "4xl": "text-4xl",
-      "5xl": "text-5xl",
-      "6xl": "text-6xl",
     },
   },
 })
@@ -125,61 +85,6 @@ const Input = React.forwardRef<React.ComponentRef<typeof UIInput>, IInputProps>(
   )
 })
 
-type IInputIconProps = React.ComponentProps<typeof UIInput.Icon> &
-  VariantProps<typeof inputIconStyle> & {
-    className?: string
-    height?: number
-    width?: number
-  }
-
-const InputIcon = React.forwardRef<React.ComponentRef<typeof UIInput.Icon>, IInputIconProps>(
-  function InputIcon({ className, size, ...props }, ref) {
-    const { size: parentSize } = useStyleContext(SCOPE)
-
-    if (typeof size === "number") {
-      return (
-        <UIInput.Icon
-          ref={ref}
-          {...props}
-          className={inputIconStyle({ class: className })}
-          size={size}
-        />
-      )
-    } else if ((props.height !== undefined || props.width !== undefined) && size === undefined) {
-      return <UIInput.Icon ref={ref} {...props} className={inputIconStyle({ class: className })} />
-    }
-    return (
-      <UIInput.Icon
-        ref={ref}
-        {...props}
-        className={inputIconStyle({
-          parentVariants: {
-            size: parentSize,
-          },
-          class: className,
-        })}
-      />
-    )
-  },
-)
-
-type IInputSlotProps = React.ComponentProps<typeof UIInput.Slot> &
-  VariantProps<typeof inputSlotStyle> & { className?: string }
-
-const InputSlot = React.forwardRef<React.ComponentRef<typeof UIInput.Slot>, IInputSlotProps>(
-  function InputSlot({ className, ...props }, ref) {
-    return (
-      <UIInput.Slot
-        ref={ref}
-        {...props}
-        className={inputSlotStyle({
-          class: className,
-        })}
-      />
-    )
-  },
-)
-
 type IInputFieldProps = React.ComponentProps<typeof UIInput.Input> &
   VariantProps<typeof inputFieldStyle> & { className?: string }
 
@@ -195,7 +100,14 @@ const InputField = React.forwardRef<TextInput, IInputFieldProps>(function InputF
   useLayoutEffect(() => {
     if (Platform.OS !== "web" || props.value == null) return
     const node = hostRef.current as unknown as HTMLInputElement | null
-    if (node && typeof document !== "undefined" && document.activeElement !== node) {
+    // react-native-web 0.21 does not repaint a controlled input whose value
+    // changes programmatically until it receives focus. Nudge it only when
+    // no other element owns focus, so we never steal focus from another field.
+    if (
+      node &&
+      typeof document !== "undefined" &&
+      (!document.activeElement || document.activeElement === document.body)
+    ) {
       node.focus()
       node.blur()
     }
@@ -224,8 +136,6 @@ const InputField = React.forwardRef<TextInput, IInputFieldProps>(function InputF
 })
 
 Input.displayName = "Input"
-InputIcon.displayName = "InputIcon"
-InputSlot.displayName = "InputSlot"
 InputField.displayName = "InputField"
 
-export { Input, InputField, InputIcon, InputSlot }
+export { Input, InputField }

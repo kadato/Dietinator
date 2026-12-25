@@ -16,7 +16,7 @@ const createStyle = (styleTagId: string) => {
   return style
 }
 
-export const useSafeLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect
+const useSafeLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect
 
 export function GluestackUIProvider({
   mode = "light",
@@ -59,10 +59,10 @@ export function GluestackUIProvider({
     if (mode !== "system") return
     const media = window.matchMedia("(prefers-color-scheme: dark)")
 
-    media.addListener(handleMediaQuery)
+    media.addEventListener("change", handleMediaQuery)
 
-    return () => media.removeListener(handleMediaQuery)
-  }, [handleMediaQuery])
+    return () => media.removeEventListener("change", handleMediaQuery)
+  }, [handleMediaQuery, mode])
 
   useSafeLayoutEffect(() => {
     if (typeof window !== "undefined") {

@@ -1,7 +1,7 @@
 import { tva, isWeb } from "@gluestack-ui/utils/nativewind-utils"
 
 const baseStyle = isWeb
-  ? "font-mono tracking-sm my-0 bg-transparent border-0 box-border inline list-none margin-0 padding-0 position-relative text-start no-underline whitespace-pre-wrap word-wrap-break-word"
+  ? "tracking-sm my-0 bg-transparent border-0 box-border inline list-none text-start no-underline whitespace-pre-wrap"
   : ""
 
 export const textStyle = tva({

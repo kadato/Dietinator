@@ -25,14 +25,6 @@ const Text = React.forwardRef<React.ComponentRef<typeof RNText>, ITextProps>(fun
 ) {
   const flatStyle = StyleSheet.flatten([{ fontFamily: fonts.mono }, style as object]) as
     Record<string, unknown> | undefined
-  if (
-    flatStyle &&
-    flatStyle.fontWeight &&
-    flatStyle.fontWeight !== "400" &&
-    flatStyle.fontWeight !== "normal"
-  ) {
-    flatStyle.fontWeight = "400"
-  }
   return (
     <RNText
       className={textStyle({

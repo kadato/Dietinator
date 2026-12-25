@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react"
-import { Platform } from "react-native"
 import * as Font from "expo-font"
 
 /**
@@ -26,13 +25,9 @@ let nativeLoaded = false
 
 /** Starts the font load once per session; returns when faces are ready. */
 export function useBundledTerminalFont(): boolean {
-  const [loaded, setLoaded] = useState(() => {
-    if (Platform.OS === "web") return true
-    return nativeLoaded
-  })
+  const [loaded, setLoaded] = useState(() => nativeLoaded)
 
   useEffect(() => {
-    if (Platform.OS === "web") return
     if (nativeLoaded) return
     let cancelled = false
     const fallback = setTimeout(() => {

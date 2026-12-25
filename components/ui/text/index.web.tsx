@@ -75,17 +75,15 @@ const Text = React.forwardRef<React.ComponentRef<"span">, ITextProps>(function T
     Record<string, unknown> | undefined
 
   const normalizedStyle = flatStyle ? ({ ...flatStyle } as Record<string, unknown>) : {}
-  if (normalizedStyle) {
-    if (
-      normalizedStyle.fontWeight &&
-      normalizedStyle.fontWeight !== "400" &&
-      normalizedStyle.fontWeight !== "normal"
-    ) {
-      normalizedStyle.fontWeight = "400"
-    }
-    if (typeof normalizedStyle.lineHeight === "number") {
-      normalizedStyle.lineHeight = `${normalizedStyle.lineHeight}px`
-    }
+  if (
+    normalizedStyle.fontWeight &&
+    normalizedStyle.fontWeight !== "400" &&
+    normalizedStyle.fontWeight !== "normal"
+  ) {
+    normalizedStyle.fontWeight = "400"
+  }
+  if (typeof normalizedStyle.lineHeight === "number") {
+    normalizedStyle.lineHeight = `${normalizedStyle.lineHeight}px`
   }
 
   const effectiveOnClick =

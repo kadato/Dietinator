@@ -2,7 +2,6 @@
 import React from "react"
 import { Pressable, View } from "react-native"
 import { tva } from "@gluestack-ui/utils/nativewind-utils"
-import type { VariantProps } from "@gluestack-ui/utils/nativewind-utils"
 import { borders, radii } from "@/theme"
 
 /**
@@ -14,24 +13,14 @@ import { borders, radii } from "@/theme"
  */
 
 const switchStyle = tva({
-  base: "web:cursor-pointer data-[disabled=true]:opacity-50",
-  variants: {
-    size: {
-      sm: "scale-75",
-      md: "",
-      lg: "scale-125",
-    },
-  },
+  base: "web:cursor-pointer",
 })
 
 type SquareSwitchProps = {
   value?: boolean
   onValueChange?: (value: boolean) => void
   isDisabled?: boolean
-  disabled?: boolean
   accessibilityLabel?: string
-  size?: VariantProps<typeof switchStyle>["size"]
-  className?: string
 }
 
 const TRACK_W = 46
@@ -39,18 +28,10 @@ const TRACK_H = 26
 const THUMB = 18
 
 function SquareSwitchImpl(
-  {
-    value = false,
-    onValueChange,
-    isDisabled = false,
-    disabled = false,
-    accessibilityLabel,
-    size = "md",
-    className,
-  }: SquareSwitchProps,
+  { value = false, onValueChange, isDisabled = false, accessibilityLabel }: SquareSwitchProps,
   ref: React.Ref<React.ComponentRef<typeof Pressable>>,
 ) {
-  const off = isDisabled || disabled
+  const off = isDisabled
   // 1.5px rules each side + centered inset leave the travel distance.
   const travel = TRACK_W - THUMB - 7
 
@@ -65,8 +46,9 @@ function SquareSwitchImpl(
       aria-checked={value}
       accessibilityLabel={accessibilityLabel}
       disabled={off}
+      style={off ? { opacity: 0.5 } : undefined}
       onPress={() => onValueChange?.(!value)}
-      className={switchStyle({ size, class: className })}
+      className={switchStyle({})}
     >
       <View
         style={{

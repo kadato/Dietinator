@@ -106,17 +106,13 @@ export function applyFontPatch() {
       result.fontFamily = fonts.mono
     }
 
-    const finalFamilyStr = Array.isArray(result.fontFamily)
-      ? String((result.fontFamily as string[])[0])
-      : String(result.fontFamily ?? "")
-    if (!isIconFamily(finalFamilyStr)) {
+    if (!isIconFamily(familyStr)) {
       if (result.fontWeight != null) {
         result.fontWeight = "400"
       }
       if (result.fontStyle === "italic") {
         result.fontStyle = "normal"
       }
-      result.fontFamily = fonts.mono
     }
 
     return result as never

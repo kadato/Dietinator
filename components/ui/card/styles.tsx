@@ -7,18 +7,18 @@ const baseStyle = isWeb ? "flex flex-col relative z-0 min-w-0" : ""
 const cardBorder = "rounded-none border border-outline-200"
 
 export const cardStyle = tva({
-  base: baseStyle,
+  base: `${baseStyle} ${cardBorder}`,
   variants: {
     size: {
-      sm: `p-3 ${cardBorder}`,
-      md: `p-4 ${cardBorder}`,
-      lg: `p-6 ${cardBorder}`,
+      sm: "p-3",
+      md: "p-4",
+      lg: "p-6",
     },
     variant: {
-      elevated: `bg-background-50 ${cardBorder}`,
-      outline: `border border-outline-200 bg-background-50 rounded-none`,
-      ghost: "rounded-none border-0",
-      filled: `bg-background-100 ${cardBorder}`,
+      elevated: "bg-background-50",
+      outline: "bg-background-50",
+      ghost: "border-0",
+      filled: "bg-background-100",
     },
   },
 })
