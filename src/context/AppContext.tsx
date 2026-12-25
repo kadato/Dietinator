@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react"
 import { getDatabase } from "@/db/database"
-import { getSettings, updateSettings } from "@/db/settings"
+import { DEFAULT_SETTINGS, getSettings, updateSettings } from "@/db/settings"
 import type { AppSettings } from "@/types"
 import { getActiveAccountId, getCredentials, isLoggedIn } from "@/services/yazio/auth-storage"
 import { initYazioClient as setupClient, warmYazioProfile } from "@/services/yazio/client"
@@ -28,27 +28,6 @@ type AppActionsValue = {
 }
 
 type AppContextValue = AppCoreState & AppActionsValue
-
-const DEFAULT_SETTINGS: AppSettings = {
-  calorie_goal: 2000,
-  protein_goal: 150,
-  carbs_goal: 200,
-  fat_goal: 65,
-  units: "metric",
-  yazio_sync_enabled: 0,
-  food_database_country: "",
-  update_check_enabled: 1,
-  ai_enabled: 0,
-  ai_provider: "openai",
-  ai_base_url: "",
-  ai_model: "",
-  ai_system_prompt: "",
-  agent_bridge_rev: 0,
-  theme_preference: "system",
-  water_goal_ml: 2500,
-  height_cm: 0,
-  target_weight_kg: 0,
-}
 
 const AppCoreContext = createContext<AppCoreState | null>(null)
 const AppActionsContext = createContext<AppActionsValue | null>(null)
@@ -93,7 +72,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setCore((prev) => ({ ...prev, authenticated: auth.authenticated, isDemo: auth.isDemo }))
   }, [])
 
-  const boot = useCallback(async (markReady = true) => {
+  const boot = useCallback(async () => {
     let dbHealthy = true
     let bootError: string | null = null
     let settings = DEFAULT_SETTINGS
@@ -162,7 +141,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
     // Batch all boot state into a single commit before flipping ready = true.
     setCore({
-      ready: markReady,
+      ready: true,
       dbHealthy,
       bootError,
       authenticated,
@@ -173,7 +152,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const retryBoot = useCallback(async () => {
     setCore((prev) => ({ ...prev, ready: false }))
-    await boot(true)
+    await boot()
   }, [boot])
 
   useEffect(() => {
@@ -188,7 +167,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (!cancelled) setCore((prev) => (prev.ready ? prev : { ...prev, ready: true }))
       }, 3500)
       try {
-        await boot(true)
+        await boot()
       } finally {
         if (timeout) clearTimeout(timeout)
         if (!cancelled) setCore((prev) => (prev.ready ? prev : { ...prev, ready: true }))
@@ -253,12 +232,6 @@ export function useYazioAvailability(): {
     () => ({ yazioAvailable, setYazioAvailable: actions.setYazioAvailable }),
     [yazioAvailable, actions],
   )
-}
-
-export function useAppActions(): AppActionsValue {
-  const actions = useContext(AppActionsContext)
-  if (!actions) throw new Error("useAppActions must be used within AppProvider")
-  return actions
 }
 
 export function useApp(): AppContextValue {

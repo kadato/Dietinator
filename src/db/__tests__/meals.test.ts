@@ -117,10 +117,23 @@ describe("meals db", () => {
     expect(db.withTransactionAsync).toHaveBeenCalled()
     expect(db.runAsync).toHaveBeenCalledWith(
       expect.stringContaining("INSERT INTO meals"),
-      expect.anything(),
-      expect.anything(),
-      expect.anything(),
-      expect.anything(),
+      "m1",
+      "Breakfast",
+      "2026-08-08T10:00:00.000Z",
+      "2026-08-08T11:00:00.000Z",
+    )
+    expect(db.runAsync).toHaveBeenCalledWith(
+      expect.stringContaining("INSERT INTO meal_items"),
+      "m1",
+      0,
+      "p1",
+      "Banana",
+      "",
+      100,
+      "g",
+      JSON.stringify({ kcal: 89, protein: 1, carbs: 23, fat: 0 }),
+      JSON.stringify({ serving: "100 g", amount: 100, serving_quantity: 100 }),
+      null,
     )
   })
 
@@ -175,6 +188,7 @@ describe("meals db", () => {
       expect.stringContaining("DELETE FROM meal_items"),
       "m1",
     )
+    expect(db.runAsync).toHaveBeenCalledWith(expect.stringContaining("DELETE FROM meals"), "m1")
     await touchMealUsed("m1")
     expect(db.runAsync).toHaveBeenCalledWith(
       expect.stringContaining("last_used_at"),

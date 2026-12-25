@@ -2,10 +2,10 @@ import type { SQLiteDatabase } from "expo-sqlite"
 import {
   cachedToSearchResult,
   getFavoriteFoods,
+  getRecentFoods,
   getRecentFoodUsages,
   saveFoodToCache,
   saveSearchResultsToCache,
-  saveSearchResultToCache,
   searchLocalFoods,
   toggleFavorite,
   touchFoodUsed,
@@ -97,7 +97,7 @@ describe("saveFoodToCache", () => {
   it("stores null servings for foods without options", async () => {
     await saveFoodToCache(food({ servings: undefined }))
     const args = db.runAsync.mock.calls[0].slice(1) as unknown[]
-    expect(args).toContain(null)
+    expect(args[6]).toBeNull()
   })
 
   it("preserves existing servings when the new row has none", async () => {
@@ -119,28 +119,34 @@ describe("saveFoodToCache", () => {
   })
 })
 
-describe("saveSearchResultToCache", () => {
-  it("never stores serving options on search rows", async () => {
-    await saveSearchResultToCache(food())
-    const sql = db.runAsync.mock.calls[0][0] as string
-    const args = db.runAsync.mock.calls[0].slice(1) as unknown[]
-    expect(sql).toContain("servings_json")
-    expect(args).toContain(null)
-  })
-})
-
 describe("saveSearchResultsToCache", () => {
   it("batches multiple search results in a single SQLite transaction", async () => {
     db.withTransactionAsync.mockClear()
     await saveSearchResultsToCache([food({ product_id: "p1" }), food({ product_id: "p2" })])
     expect(db.withTransactionAsync).toHaveBeenCalledTimes(1)
     expect(db.runAsync).toHaveBeenCalledTimes(2)
+    const firstArgs = db.runAsync.mock.calls[0].slice(1) as unknown[]
+    const secondArgs = db.runAsync.mock.calls[1].slice(1) as unknown[]
+    expect(firstArgs[6]).toBeNull()
+    expect(secondArgs[6]).toBeNull()
   })
 
   it("skips transaction when list is empty", async () => {
     db.withTransactionAsync.mockClear()
     await saveSearchResultsToCache([])
     expect(db.withTransactionAsync).not.toHaveBeenCalled()
+  })
+})
+
+describe("getRecentFoods", () => {
+  it("bounds last_used_at to today", async () => {
+    db.getAllAsync.mockResolvedValueOnce([])
+    await getRecentFoods(20)
+    const [sql, ...params] = db.getAllAsync.mock.calls[0]
+    expect(sql).toContain("last_used_at IS NOT NULL")
+    expect(sql).toContain("last_used_at <= ?")
+    expect(sql).toContain("LIMIT ?")
+    expect(params).toEqual([toDateKey(), 20])
   })
 })
 
@@ -281,6 +287,13 @@ describe("favorites and reordering", () => {
     expect(updateCall).toBeDefined()
     expect(updateCall?.[1]).toBe(4) // 3 + 1 = 4
     expect(updateCall?.[2]).toBe("prod-1")
+  })
+
+  it("toggleFavorite returns false without updating an uncached food and no food data", async () => {
+    db.getFirstAsync.mockResolvedValueOnce(null)
+    const result = await toggleFavorite("missing")
+    expect(result).toBe(false)
+    expect(db.runAsync).not.toHaveBeenCalled()
   })
 
   it("updateFavoriteOrder persists new indices for all items", async () => {

@@ -102,14 +102,10 @@ export function normalizeAccountId(id: string): string {
 export async function getActiveAccountId(): Promise<string | null> {
   const raw = await getSecureItem(ACTIVE_ACCOUNT_KEY)
   if (!raw) return null
-  const trimmed = raw.trim()
-  return trimmed ? trimmed.toLowerCase() : null
+  const normalized = normalizeAccountId(raw)
+  return normalized ? normalized : null
 }
 
 export async function setActiveAccountId(id: string): Promise<void> {
   await setSecureItem(ACTIVE_ACCOUNT_KEY, normalizeAccountId(id))
-}
-
-export async function clearActiveAccountId(): Promise<void> {
-  await deleteSecureItem(ACTIVE_ACCOUNT_KEY)
 }

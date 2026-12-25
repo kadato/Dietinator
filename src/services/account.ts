@@ -3,20 +3,40 @@ import {
   normalizeAccountId,
   setActiveAccountId,
 } from "@/services/yazio/auth-storage"
-import { clearAllUserData, clearDemoData, hasAnyUserData, hasDemoData } from "@/db/user-data"
+import { clearAllUserData, clearDemoData, hasDemoData } from "@/db/user-data"
 import { clearYazioProfileCache } from "@/services/yazio/client"
 import { clearImportCache } from "@/services/yazio/sync"
 import { getDatabase } from "@/db/database"
+import { DEFAULT_SETTINGS, updateSettings } from "@/db/settings"
 import { deleteSecureItem, getSecureItem, setSecureItem } from "@/utils/secure-storage"
 
 const SETTINGS_BACKUP_PREFIX = "account_settings_"
 const API_KEY_BACKUP_PREFIX = "account_api_key_"
 
-function settingsBackupKey(accountId: string): string {
-  return `${SETTINGS_BACKUP_PREFIX}${accountId}`
+function logAccountError(message: string, error: unknown): void {
+  console.warn(`[account] ${message}`, error)
 }
+
+/** Encode account ids into SecureStore-safe keys (letters, digits, dot, dash, underscore). */
+function encodeAccountKey(accountId: string): string {
+  let encoded = ""
+  for (const char of accountId) {
+    if (/^[A-Za-z0-9.-]$/.test(char)) {
+      encoded += char
+    } else {
+      const code = char.codePointAt(0)?.toString(16) ?? "0"
+      encoded += `_${code}_`
+    }
+  }
+  return encoded
+}
+
+function settingsBackupKey(accountId: string): string {
+  return `${SETTINGS_BACKUP_PREFIX}${encodeAccountKey(accountId)}`
+}
+
 function apiKeyBackupKey(accountId: string): string {
-  return `${API_KEY_BACKUP_PREFIX}${accountId}`
+  return `${API_KEY_BACKUP_PREFIX}${encodeAccountKey(accountId)}`
 }
 
 async function backupCurrentAccountData(accountId: string): Promise<void> {
@@ -33,56 +53,50 @@ async function backupCurrentAccountData(accountId: string): Promise<void> {
     if (apiKey) {
       await setSecureItem(apiKeyBackupKey(accountId), apiKey)
     }
-  } catch {
-    // Best-effort backup; never block switch.
+  } catch (error) {
+    logAccountError("Could not back up account data.", error)
   }
 }
 
-async function restoreAccountData(accountId: string): Promise<void> {
-  if (!accountId || accountId === "demo") return
+async function restoreSettingsBackup(accountId: string): Promise<void> {
   try {
     const raw = await getSecureItem(settingsBackupKey(accountId))
-    if (raw) {
-      try {
-        const saved = JSON.parse(raw) as Record<string, unknown>
-        const db = await getDatabase()
-        // Restore every column that exists in the current schema. Missing columns are ignored
-        // by the UPDATE, extra columns from older backups are ignored.
-        const cols = [
-          "calorie_goal",
-          "protein_goal",
-          "carbs_goal",
-          "fat_goal",
-          "units",
-          "yazio_sync_enabled",
-          "food_database_country",
-          "update_check_enabled",
-          "ai_enabled",
-          "ai_provider",
-          "ai_base_url",
-          "ai_model",
-          "ai_system_prompt",
-          "agent_bridge_rev",
-          "theme_preference",
-          "water_goal_ml",
-          "height_cm",
-          "target_weight_kg",
-        ] as const
-        const presentCols = cols.filter((col) => saved[col] !== undefined)
-        if (presentCols.length > 0) {
-          const assignments = presentCols.map((col) => `${col} = ?`).join(", ")
-          const values = presentCols.map((col) => saved[col] as string | number)
-          await db.runAsync(`UPDATE settings SET ${assignments} WHERE id = 1`, ...values)
-        }
-      } catch {}
+    if (!raw) return
+    const saved = JSON.parse(raw) as Record<string, unknown>
+    const db = await getDatabase()
+    // Restore only columns that exist in the current settings schema; keys from other versions are skipped.
+    const columns = await db.getAllAsync<{ name: string }>("PRAGMA table_info(settings)")
+    const known = new Set(columns.map((column) => column.name))
+    const presentCols = Object.keys(saved).filter(
+      (col) => col !== "id" && known.has(col) && saved[col] !== undefined,
+    )
+    if (presentCols.length > 0) {
+      const assignments = presentCols.map((col) => `${col} = ?`).join(", ")
+      const values = presentCols.map((col) => saved[col] as string | number)
+      await db.runAsync(`UPDATE settings SET ${assignments} WHERE id = 1`, ...values)
     }
+  } catch (error) {
+    logAccountError("Could not restore account settings.", error)
+  }
+}
+
+async function restoreApiKeyBackup(accountId: string): Promise<void> {
+  try {
     const savedKey = await getSecureItem(apiKeyBackupKey(accountId))
     if (savedKey) {
       await setSecureItem("ai_api_key", savedKey)
     } else {
       await deleteSecureItem("ai_api_key")
     }
-  } catch {}
+  } catch (error) {
+    logAccountError("Could not restore account API key.", error)
+  }
+}
+
+async function restoreAccountData(accountId: string): Promise<void> {
+  if (!accountId || accountId === "demo") return
+  await restoreSettingsBackup(accountId)
+  await restoreApiKeyBackup(accountId)
 }
 
 /**
@@ -101,30 +115,16 @@ export async function ensureAccountDataIsolation(newAccountId: string): Promise<
   if (prev) {
     if (prev !== normalized) {
       await backupCurrentAccountData(prev)
-      await clearAllUserData()
-      // New account must not see old account's api key. Delete global before restore.
-      try {
-        await deleteSecureItem("ai_api_key")
-      } catch {}
       wiped = true
     }
   } else {
-    // No tracking yet (upgrade or fresh install with legacy data). If any
-    // per-user data exists it belongs to an unknown previous account, so
-    // clear it before assigning the new one to avoid cross-account leakage.
-    try {
-      if (await hasAnyUserData()) {
-        await clearAllUserData()
-        try {
-          await deleteSecureItem("ai_api_key")
-        } catch {}
-        wiped = true
-      }
-    } catch {
-      // hasAnyUserData can fail if DB not yet migrated; treat as no data.
-    }
+    // No tracked owner yet. Clear legacy data and the global API key before
+    // adopting this account, then restore any backup saved for it.
+    wiped = true
   }
   if (wiped) {
+    await clearAllUserData()
+    await deleteSecureItem("ai_api_key")
     clearImportCache()
     clearYazioProfileCache()
     await restoreAccountData(normalized)
@@ -174,29 +174,28 @@ export async function healLeakedDemoDataIfNeeded(
       // account does not keep demo's goals, height or AI flag. Next YAZIO import
       // will restore the real goals.
       try {
-        const db = await getDatabase()
-        await db.runAsync(
-          `UPDATE settings SET
-            calorie_goal = 2000,
-            protein_goal = 150,
-            carbs_goal = 200,
-            fat_goal = 65,
-            water_goal_ml = 2500,
-            height_cm = 0,
-            target_weight_kg = 0,
-            units = 'metric',
-            yazio_sync_enabled = 0,
-            ai_enabled = 0,
-            ai_provider = 'openai',
-            ai_model = ''
-          WHERE id = 1`,
-        )
+        await updateSettings({
+          calorie_goal: DEFAULT_SETTINGS.calorie_goal,
+          protein_goal: DEFAULT_SETTINGS.protein_goal,
+          carbs_goal: DEFAULT_SETTINGS.carbs_goal,
+          fat_goal: DEFAULT_SETTINGS.fat_goal,
+          water_goal_ml: DEFAULT_SETTINGS.water_goal_ml,
+          height_cm: DEFAULT_SETTINGS.height_cm,
+          target_weight_kg: DEFAULT_SETTINGS.target_weight_kg,
+          units: DEFAULT_SETTINGS.units,
+          yazio_sync_enabled: DEFAULT_SETTINGS.yazio_sync_enabled,
+          ai_enabled: DEFAULT_SETTINGS.ai_enabled,
+          ai_provider: DEFAULT_SETTINGS.ai_provider,
+          ai_model: DEFAULT_SETTINGS.ai_model,
+        })
         await deleteSecureItem("ai_api_key")
-      } catch {}
+      } catch (error) {
+        logAccountError("Could not reset demo-polluted settings.", error)
+      }
       clearImportCache()
       clearYazioProfileCache()
     }
-  } catch {
-    // Best-effort healing; never block boot.
+  } catch (error) {
+    logAccountError("Could not heal leaked demo data.", error)
   }
 }

@@ -2,12 +2,10 @@ import { Platform } from "react-native"
 import { Directory, File, Paths } from "expo-file-system"
 import * as IntentLauncher from "expo-intent-launcher"
 import type { DownloadProgress } from "expo-file-system"
+import { ANDROID_APK_ASSET } from "./updates"
 
 /** Where the downloaded APK is cached on Android (inside the FileProvider root). */
 export const APK_CACHE_DIR_NAME = "updates"
-
-/** File name the release pipeline publishes (`ANDROID_APK_ASSET`). */
-export const APK_FILE_NAME = "Dietinator-Android.apk"
 
 /** Intent action that hands the APK to the system package installer. */
 export const INSTALL_PACKAGE_ACTION = "android.intent.action.INSTALL_PACKAGE"
@@ -35,7 +33,7 @@ export async function downloadUpdateApk(
 ): Promise<File> {
   const dir = new Directory(Paths.cache, APK_CACHE_DIR_NAME)
   dir.create({ intermediates: true, idempotent: true })
-  const target = new File(dir, APK_FILE_NAME)
+  const target = new File(dir, ANDROID_APK_ASSET)
   return File.downloadFileAsync(url, target, { idempotent: true, onProgress })
 }
 

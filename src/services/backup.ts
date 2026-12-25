@@ -30,10 +30,21 @@ function validateBackupRows(payload: BackupPayload): void {
     if (!hasRequiredString(row, "id") || !hasRequiredString(row, "date")) {
       throw new Error("Backup diary_entries rows must include id and date.")
     }
+    if (!hasRequiredString(row, "meal_type") || !hasRequiredString(row, "food_name")) {
+      throw new Error("Backup diary_entries rows must include meal_type and food_name.")
+    }
   }
   for (const row of payload.food_cache) {
     if (!hasRequiredString(row, "yazio_product_id")) {
       throw new Error("Backup food_cache rows must include yazio_product_id.")
+    }
+    if (!hasRequiredString(row, "name")) {
+      throw new Error("Backup food_cache rows must include name.")
+    }
+  }
+  for (const row of payload.deleted_yazio_items) {
+    if (!hasRequiredString(row, "id") || !hasRequiredString(row, "deleted_at")) {
+      throw new Error("Backup deleted_yazio_items rows must include id and deleted_at.")
     }
   }
   for (const row of payload.meals) {
@@ -44,6 +55,34 @@ function validateBackupRows(payload: BackupPayload): void {
   for (const row of payload.meal_items) {
     if (!hasRequiredString(row, "meal_id") || !hasRequiredString(row, "product_id")) {
       throw new Error("Backup meal_items rows must include meal_id and product_id.")
+    }
+    if (!hasRequiredString(row, "name")) {
+      throw new Error("Backup meal_items rows must include name.")
+    }
+  }
+  for (const row of payload.water_log ?? []) {
+    if (
+      !hasRequiredString(row, "id") ||
+      !hasRequiredString(row, "date") ||
+      !hasRequiredString(row, "source") ||
+      !hasRequiredString(row, "created_at") ||
+      typeof row.amount_ml !== "number" ||
+      !Number.isFinite(row.amount_ml)
+    ) {
+      throw new Error(
+        "Backup water_log rows must include id, date, source, created_at and amount_ml.",
+      )
+    }
+  }
+  for (const row of payload.weight_entries ?? []) {
+    if (
+      !hasRequiredString(row, "id") ||
+      !hasRequiredString(row, "date") ||
+      !hasRequiredString(row, "created_at") ||
+      typeof row.weight_kg !== "number" ||
+      !Number.isFinite(row.weight_kg)
+    ) {
+      throw new Error("Backup weight_entries rows must include id, date, created_at and weight_kg.")
     }
   }
 }
@@ -204,8 +243,9 @@ export async function restoreBackup(payload: unknown): Promise<RestoreResult> {
       await db.runAsync(
         `INSERT OR REPLACE INTO food_cache (
           yazio_product_id, barcode, name, producer, nutrients_json, serving_json, servings_json,
-          base_unit, cached_at, is_favorite, last_used_at, last_amount, source
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          base_unit, cached_at, is_favorite, favorite_order, last_used_at, last_amount, search_text,
+          source
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         String(row.yazio_product_id),
         row.barcode ? String(row.barcode) : null,
         String(row.name),
@@ -216,8 +256,10 @@ export async function restoreBackup(payload: unknown): Promise<RestoreResult> {
         String(row.base_unit ?? "g"),
         String(row.cached_at ?? new Date().toISOString()),
         row.is_favorite ? 1 : 0,
+        row.favorite_order != null ? Number(row.favorite_order) : 0,
         row.last_used_at ? String(row.last_used_at) : null,
         row.last_amount != null ? Number(row.last_amount) : null,
+        row.search_text != null ? String(row.search_text) : null,
         row.source ? String(row.source) : null,
       )
     }
@@ -262,7 +304,7 @@ export async function restoreBackup(payload: unknown): Promise<RestoreResult> {
       )
     }
 
-    if (payload.water_log && Array.isArray(payload.water_log)) {
+    if (payload.water_log) {
       for (const row of payload.water_log) {
         await db.runAsync(
           `INSERT OR REPLACE INTO water_log (id, date, amount_ml, source, created_at) VALUES (?, ?, ?, ?, ?)`,
@@ -276,7 +318,7 @@ export async function restoreBackup(payload: unknown): Promise<RestoreResult> {
       result.waterLogs = payload.water_log.length
     }
 
-    if (payload.weight_entries && Array.isArray(payload.weight_entries)) {
+    if (payload.weight_entries) {
       for (const row of payload.weight_entries) {
         await db.runAsync(
           `INSERT OR REPLACE INTO weight_entries (id, date, weight_kg, note, created_at) VALUES (?, ?, ?, ?, ?)`,
@@ -290,7 +332,7 @@ export async function restoreBackup(payload: unknown): Promise<RestoreResult> {
       result.weightEntries = payload.weight_entries.length
     }
 
-    if (payload.ai_chat_messages && Array.isArray(payload.ai_chat_messages)) {
+    if (payload.ai_chat_messages) {
       for (const row of payload.ai_chat_messages) {
         await db.runAsync(
           `INSERT OR REPLACE INTO ai_chat_messages (

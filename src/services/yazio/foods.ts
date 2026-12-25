@@ -179,9 +179,9 @@ async function fetchFoodDetail(
         ? {
             serving: defaultServing.serving,
             amount: defaultAmount,
-            serving_quantity: defaultAmount,
+            serving_quantity: isGramMl ? defaultAmount : 1,
           }
-        : { serving: "portion", amount: 100, serving_quantity: 100 },
+        : { serving: "portion", amount: isGramMl ? 100 : 1, serving_quantity: isGramMl ? 100 : 1 },
     servings: mappedServings,
     base_unit: product.base_unit,
     is_verified: product.is_verified,

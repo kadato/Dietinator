@@ -67,9 +67,13 @@ describe("getCalorieHistory", () => {
   })
 
   it("returns an empty list when nothing was eaten", async () => {
-    createMockDb()
+    const db = createMockDb()
     const history = await getCalorieHistory("2026-08-01")
     expect(history).toEqual([])
+    const [sql, params] = db.getAllAsync.mock.calls[0]
+    expect(sql).toContain("SUM(kcal)")
+    expect(sql).toContain("GROUP BY date")
+    expect(params).toEqual(["2026-08-01", toDateKey()])
   })
 })
 
@@ -92,8 +96,12 @@ describe("getLoggedDates", () => {
   })
 
   it("returns an empty list when nothing was logged", async () => {
-    createMockDb()
+    const db = createMockDb()
     expect(await getLoggedDates("2026-08-01")).toEqual([])
+    const [sql, params] = db.getAllAsync.mock.calls[0]
+    expect(sql).toContain("GROUP BY date")
+    expect(sql).toContain("HAVING SUM(kcal) > 0")
+    expect(params).toEqual(["2026-08-01", toDateKey()])
   })
 })
 
@@ -140,7 +148,12 @@ describe("getWaterHistory", () => {
   })
 
   it("returns an empty list when nothing was logged", async () => {
-    createMockDb()
+    const db = createMockDb()
     expect(await getWaterHistory("2026-08-01")).toEqual([])
+    const [sql, params] = db.getAllAsync.mock.calls[0]
+    expect(sql).toContain("SUM(amount_ml)")
+    expect(sql).toContain("FROM water_log")
+    expect(sql).toContain("GROUP BY date")
+    expect(params).toEqual(["2026-08-01", toDateKey()])
   })
 })

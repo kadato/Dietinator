@@ -1,6 +1,15 @@
 import { Yazio } from "yazio"
 import { getSettings } from "@/db/settings"
-import { clearAuth, getCredentials, getToken, saveToken, type StoredToken } from "./auth-storage"
+import {
+  clearAuth,
+  getActiveAccountId,
+  getCredentials,
+  getToken,
+  saveCredentials,
+  saveToken,
+  setActiveAccountId,
+  type StoredToken,
+} from "./auth-storage"
 import { resolveFoodDatabaseCountry } from "@/utils/food-database-country"
 import { withRetry } from "@/utils/retry"
 import { installYazioWebFetch } from "./web-fetch"
@@ -19,16 +28,12 @@ type YazioProfileSlice = {
 let cachedProfile: YazioProfileSlice | null = null
 let cachedProfileAt = 0
 let profilePromise: Promise<YazioProfileSlice | null> | null = null
+let profileCacheEpoch = 0
 const PROFILE_TTL_MS = 10 * 60_000
-
-export function getYazioClient(): Yazio | null {
-  return client
-}
 
 /** Return the singleton client, initializing it from stored tokens/credentials if needed. */
 export async function ensureYazioClient(): Promise<Yazio | null> {
-  const existing = getYazioClient()
-  if (existing) return existing
+  if (client) return client
   if (!initPromise) {
     initPromise = initYazioClient().finally(() => {
       initPromise = null
@@ -41,11 +46,13 @@ export async function ensureYazioClient(): Promise<Yazio | null> {
 export async function getYazioProfile(): Promise<YazioProfileSlice | null> {
   if (cachedProfile && Date.now() - cachedProfileAt < PROFILE_TTL_MS) return cachedProfile
   if (profilePromise) return profilePromise
-  profilePromise = (async () => {
+  const epoch = profileCacheEpoch
+  const request = (async () => {
     const yazio = await ensureYazioClient()
     if (!yazio) return null
     try {
       const profile = await withRetry(() => yazio.user.get())
+      if (epoch !== profileCacheEpoch) return cachedProfile
       cachedProfile = {
         unit_energy: profile.unit_energy ?? "kcal",
         food_database_country: profile.food_database_country || profile.country || "DE",
@@ -56,10 +63,17 @@ export async function getYazioProfile(): Promise<YazioProfileSlice | null> {
       return cachedProfile
     }
     return cachedProfile
-  })().finally(() => {
-    profilePromise = null
-  })
-  return profilePromise
+  })()
+  profilePromise = request
+  void request.then(
+    () => {
+      if (profilePromise === request) profilePromise = null
+    },
+    () => {
+      if (profilePromise === request) profilePromise = null
+    },
+  )
+  return request
 }
 
 /** Fire-and-forget warm-up so the first food search skips the profile round-trip. */
@@ -91,6 +105,7 @@ export async function getYazioProductSearchOptions(): Promise<{
 }
 
 export function clearYazioProfileCache(): void {
+  profileCacheEpoch += 1
   cachedProfile = null
   cachedProfileAt = 0
   profilePromise = null
@@ -144,8 +159,6 @@ export async function initYazioClient(): Promise<Yazio | null> {
 }
 
 export async function loginWithCredentials(username: string, password: string): Promise<Yazio> {
-  const { saveCredentials } = await import("./auth-storage")
-
   const yazio = new Yazio({
     credentials: { username, password },
     onRefresh: async ({ token }: { token: StoredToken }) => {
@@ -160,8 +173,7 @@ export async function loginWithCredentials(username: string, password: string): 
   // (401 wrong password) are not.
   await withRetry(() => yazio.user.get())
   clearYazioProfileCache()
-  const { getToken: readStoredToken } = await import("./auth-storage")
-  const stored = await readStoredToken()
+  const stored = await getToken()
   if (!stored) {
     throw new Error("Authentication succeeded but no token was stored.")
   }
@@ -179,7 +191,11 @@ export async function logoutYazio(): Promise<void> {
   client = null
   initPromise = null
   clearYazioProfileCache()
+  const activeAccountId = await getActiveAccountId()
   await clearAuth()
+  // Keep the SQLite owner id so the next login can back up this account's
+  // settings or keep its data when the same account signs back in.
+  if (activeAccountId) await setActiveAccountId(activeAccountId)
   const { clearImportCache } = await import("./sync")
   clearImportCache()
 }

@@ -4,12 +4,24 @@ import {
   initializeActiveAccountFromAuth,
 } from "../account"
 import { getDatabase } from "@/db/database"
+import { DEFAULT_SETTINGS, updateSettings } from "@/db/settings"
+import * as userDataDb from "@/db/user-data"
+import { clearYazioProfileCache } from "@/services/yazio/client"
 import { getActiveAccountId, setActiveAccountId } from "@/services/yazio/auth-storage"
+import { clearImportCache } from "@/services/yazio/sync"
 import { getSecureItem, setSecureItem, deleteSecureItem } from "@/utils/secure-storage"
 
 jest.mock("@/db/database", () => ({
   getDatabase: jest.fn(),
 }))
+
+jest.mock("@/db/settings", () => {
+  const actual = jest.requireActual("@/db/settings")
+  return {
+    ...actual,
+    updateSettings: jest.fn().mockResolvedValue(undefined),
+  }
+})
 
 jest.mock("@/services/yazio/auth-storage", () => ({
   getActiveAccountId: jest.fn(),
@@ -39,6 +51,7 @@ jest.mock("@/utils/secure-storage", () => ({
 }))
 
 const mockGetDatabase = getDatabase as jest.Mock
+const mockUpdateSettings = updateSettings as jest.Mock
 const mockGetActiveAccountId = getActiveAccountId as jest.Mock
 const mockSetActiveAccountId = setActiveAccountId as jest.Mock
 const mockGetSecureItem = getSecureItem as jest.Mock
@@ -48,7 +61,10 @@ const mockDeleteSecureItem = deleteSecureItem as jest.Mock
 describe("account isolation", () => {
   const runAsync = jest.fn().mockResolvedValue(undefined)
   const getFirstAsync = jest.fn().mockResolvedValue(null)
-  const db = { runAsync, getFirstAsync }
+  const getAllAsync = jest
+    .fn()
+    .mockResolvedValue([{ name: "id" }, { name: "calorie_goal" }, { name: "units" }])
+  const db = { runAsync, getFirstAsync, getAllAsync }
 
   beforeEach(() => {
     jest.clearAllMocks()
@@ -58,7 +74,7 @@ describe("account isolation", () => {
 
   it("restores saved settings in one dynamic UPDATE", async () => {
     mockGetSecureItem.mockImplementation(async (key: string) => {
-      if (key === "account_settings_new@example.com") {
+      if (key === "account_settings_new_40_example.com") {
         return JSON.stringify({
           id: 1,
           calorie_goal: 1800,
@@ -66,7 +82,7 @@ describe("account isolation", () => {
           unknown_future_column: "ignored",
         })
       }
-      if (key === "account_api_key_new@example.com") return "sk-new"
+      if (key === "account_api_key_new_40_example.com") return "sk-new"
       if (key === "ai_api_key") return "sk-old"
       return null
     })
@@ -84,7 +100,7 @@ describe("account isolation", () => {
 
   it("skips the settings UPDATE when the backup has no known columns", async () => {
     mockGetSecureItem.mockImplementation(async (key: string) => {
-      if (key === "account_settings_new@example.com") {
+      if (key === "account_settings_new_40_example.com") {
         return JSON.stringify({ id: 1, unknown_future_column: "ignored" })
       }
       return null
@@ -101,6 +117,7 @@ describe("account isolation", () => {
 describe("boot account helpers", () => {
   beforeEach(() => {
     jest.clearAllMocks()
+    ;(userDataDb.hasDemoData as jest.Mock).mockResolvedValue(false)
   })
 
   it("initializes from pre-resolved auth without reading SecureStore again", async () => {
@@ -119,11 +136,39 @@ describe("boot account helpers", () => {
     expect(getCredentials).not.toHaveBeenCalled()
   })
 
-  it("heals using a pre-resolved account id without re-reading it", async () => {
+  it("skips healing for the demo account without reading demo data", async () => {
     await healLeakedDemoDataIfNeeded("demo")
+
     expect(mockGetActiveAccountId).not.toHaveBeenCalled()
+    expect(userDataDb.hasDemoData).not.toHaveBeenCalled()
+    expect(userDataDb.clearDemoData).not.toHaveBeenCalled()
+  })
+
+  it("heals leaked demo data for a pre-resolved account without re-reading it", async () => {
+    ;(userDataDb.hasDemoData as jest.Mock).mockResolvedValue(true)
 
     await healLeakedDemoDataIfNeeded("user@example.com")
+
     expect(mockGetActiveAccountId).not.toHaveBeenCalled()
+    expect(userDataDb.clearDemoData).toHaveBeenCalledTimes(1)
+    expect(mockUpdateSettings).toHaveBeenCalledWith(
+      expect.objectContaining({
+        calorie_goal: DEFAULT_SETTINGS.calorie_goal,
+        protein_goal: DEFAULT_SETTINGS.protein_goal,
+        carbs_goal: DEFAULT_SETTINGS.carbs_goal,
+        fat_goal: DEFAULT_SETTINGS.fat_goal,
+        water_goal_ml: DEFAULT_SETTINGS.water_goal_ml,
+        height_cm: DEFAULT_SETTINGS.height_cm,
+        target_weight_kg: DEFAULT_SETTINGS.target_weight_kg,
+        units: DEFAULT_SETTINGS.units,
+        yazio_sync_enabled: DEFAULT_SETTINGS.yazio_sync_enabled,
+        ai_enabled: DEFAULT_SETTINGS.ai_enabled,
+        ai_provider: DEFAULT_SETTINGS.ai_provider,
+        ai_model: DEFAULT_SETTINGS.ai_model,
+      }),
+    )
+    expect(mockDeleteSecureItem).toHaveBeenCalledWith("ai_api_key")
+    expect(clearImportCache).toHaveBeenCalled()
+    expect(clearYazioProfileCache).toHaveBeenCalled()
   })
 })

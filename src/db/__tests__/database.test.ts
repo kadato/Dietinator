@@ -11,7 +11,6 @@ type MockDb = {
   getAllAsync: jest.Mock
   getFirstAsync: jest.Mock
   sql: string[]
-  schemaSql: string
   alters: string[]
 }
 
@@ -72,9 +71,6 @@ function createMockDb(options: {
     }),
     getFirstAsync: jest.fn(async () => ({ user_version: options.userVersion })),
   } as unknown as MockDb
-  Object.defineProperty(db, "schemaSql", {
-    get: () => db.sql[0] ?? "",
-  })
   return db
 }
 

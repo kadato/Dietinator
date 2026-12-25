@@ -50,6 +50,8 @@ export async function hasDemoData(): Promise<boolean> {
 export async function clearDemoData(): Promise<void> {
   const db = await getDatabase()
   await db.withTransactionAsync(async () => {
+    // Demo seeds ai_chat_messages without demo- ids, so clear all chats here.
+    // Caller already checked hasDemoData, so this only heals a leaked demo.
     await db.execAsync(`
       DELETE FROM diary_entries WHERE id LIKE 'demo-%';
       DELETE FROM weight_entries WHERE id LIKE 'demo-%';
@@ -57,19 +59,8 @@ export async function clearDemoData(): Promise<void> {
       DELETE FROM meals WHERE id LIKE 'demo-%';
       DELETE FROM meal_items WHERE meal_id LIKE 'demo-%';
       DELETE FROM food_cache WHERE yazio_product_id LIKE 'demo-%';
+      DELETE FROM ai_chat_messages;
     `)
-    // Demo also seeds ai_chat_messages without demo- ids; clear them only when healing,
-    // because a real account should not see the demo's sample conversation.
-    // The demo's two messages are the only ones that exist right after a leak, so
-    // clearing all chats here is safe and avoids fragile content matching.
-    const chatCount = await db.getFirstAsync<{ c: number }>(
-      "SELECT COUNT(*) as c FROM ai_chat_messages",
-    )
-    if (Number(chatCount?.c ?? 0) > 0) {
-      // Only clear chats if demo data is present - caller already checked hasDemoData,
-      // so this is specifically healing a leaked demo.
-      await db.execAsync("DELETE FROM ai_chat_messages")
-    }
   })
 }
 
@@ -86,28 +77,8 @@ export async function clearAllUserData(): Promise<void> {
       DELETE FROM meal_items;
       DELETE FROM ai_chat_messages;
       DELETE FROM deleted_yazio_items;
+      DELETE FROM settings;
+      INSERT OR IGNORE INTO settings (id) VALUES (1);
     `)
-    await db.runAsync(
-      `UPDATE settings SET
-        calorie_goal = 2000,
-        protein_goal = 150,
-        carbs_goal = 200,
-        fat_goal = 65,
-        units = 'metric',
-        yazio_sync_enabled = 0,
-        food_database_country = '',
-        update_check_enabled = 1,
-        ai_enabled = 0,
-        ai_provider = 'openai',
-        ai_base_url = '',
-        ai_model = '',
-        ai_system_prompt = '',
-        agent_bridge_rev = 0,
-        theme_preference = 'system',
-        water_goal_ml = 2500,
-        height_cm = 0,
-        target_weight_kg = 0
-      WHERE id = 1`,
-    )
   })
 }

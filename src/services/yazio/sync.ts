@@ -3,7 +3,7 @@ import { getDatabase } from "@/db/database"
 import * as diaryDb from "@/db/diary"
 import * as foodCacheDb from "@/db/food-cache"
 import * as waterDb from "@/db/water"
-import { getSettings } from "@/db/settings"
+import { getSettings, updateSettings } from "@/db/settings"
 import { matchesDateKey, toDateKey, toYazioApiDate } from "@/utils/date"
 import { generateId } from "@/utils/id"
 import { nutrientsForAmount, nutrientsFromYazio, toKcal } from "@/utils/nutrients"
@@ -86,6 +86,14 @@ export function clearImportCache(): void {
   inFlightSyncs.clear()
 }
 
+function cacheImportResult(key: string, at: number, result: DiaryImportResult): void {
+  importCache.set(key, { at, result })
+  if (importCache.size > 10) {
+    const oldest = importCache.keys().next().value
+    if (oldest !== undefined) importCache.delete(oldest)
+  }
+}
+
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
 export function syncEntryToYazio(entry: DiaryEntry): Promise<boolean> {
@@ -100,14 +108,13 @@ export function syncEntryToYazio(entry: DiaryEntry): Promise<boolean> {
 
 async function doSyncEntryToYazio(entry: DiaryEntry): Promise<boolean> {
   const settings = await getSettings()
-  if (!settings.yazio_sync_enabled || !entry.food_id) return false
+  const foodId = entry.food_id
+  if (!settings.yazio_sync_enabled || !foodId) return false
 
   const yazio = await ensureYazioClient()
   if (!yazio) return false
 
   try {
-    const foodId = entry.food_id
-    if (!foodId) return false
     const product = await getFoodRemote(foodId)
     if (!product) return false
 
@@ -554,11 +561,7 @@ export async function importDiaryFromYazio(
 
     const imported = entriesToInsert.length
     const result: DiaryImportResult = { imported, skipped, failed, mealGoals, summary }
-    importCache.set(key, { at: now, result })
-    if (importCache.size > 10) {
-      const oldest = importCache.keys().next().value
-      if (oldest !== undefined) importCache.delete(oldest)
-    }
+    cacheImportResult(key, now, result)
     return result
   } catch (err) {
     const daily = dailyPromise
@@ -569,11 +572,7 @@ export async function importDiaryFromYazio(
     const result: DiaryImportResult = { ...empty, mealGoals, error: message }
     // Do not poison the cache with failures. A short error TTL avoids a
     // retry storm while letting the next focus retry soon.
-    importCache.set(key, { at: Date.now(), result })
-    if (importCache.size > 10) {
-      const oldest = importCache.keys().next().value
-      if (oldest !== undefined) importCache.delete(oldest)
-    }
+    cacheImportResult(key, Date.now(), result)
     return result
   }
 }
@@ -586,7 +585,6 @@ export async function importFromYazio(date: string = toDateKey()): Promise<Diary
   ])
   if (goalsPatch) {
     try {
-      const { updateSettings } = await import("@/db/settings")
       await updateSettings(goalsPatch)
     } catch {
       // Goals stay local defaults
@@ -605,7 +603,6 @@ async function fetchGoalsPatchFromYazio(date: string): Promise<Partial<AppSettin
       getYazioProfile(),
       getYazioEnergyUnit(),
     ])
-    const { getSettings } = await import("@/db/settings")
     const current = await getSettings()
     return {
       calorie_goal: toKcal(goals["energy.energy"] ?? 2000, unitEnergy),
@@ -618,16 +615,5 @@ async function fetchGoalsPatchFromYazio(date: string): Promise<Partial<AppSettin
     }
   } catch {
     return null
-  }
-}
-
-export async function loadGoalsFromYazio(date: string = toDateKey()): Promise<void> {
-  const patch = await fetchGoalsPatchFromYazio(date)
-  if (!patch) return
-  try {
-    const { updateSettings } = await import("@/db/settings")
-    await updateSettings(patch)
-  } catch {
-    // Goals stay local defaults
   }
 }

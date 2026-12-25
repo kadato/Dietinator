@@ -5,6 +5,8 @@ import { saveMeal } from "@/db/meals"
 import { updateSettings } from "@/db/settings"
 import { hasDemoData } from "@/db/user-data"
 import { toDateKey, shiftDateKey } from "@/utils/date"
+import { roundTenth } from "@/utils/format"
+import { nutrientsForAmount } from "@/utils/nutrients"
 import { getActiveAccountId, isLoggedIn, setDemoLoggedIn } from "@/services/yazio/auth-storage"
 import { ensureAccountDataIsolation } from "@/services/account"
 import { getSecureItem, setSecureItem } from "@/utils/secure-storage"
@@ -28,19 +30,6 @@ function createRandom(seed: number): () => number {
     let t = Math.imul(a ^ (a >>> 15), 1 | a)
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
-}
-
-const round1 = (value: number): number => Math.round(value * 10) / 10
-
-/** Scale a food's per-100g nutrients to a logged amount. */
-function nutrientsFor(food: SearchFoodResult, amount: number) {
-  const factor = amount / 100
-  return {
-    kcal: Math.round(food.nutrients.kcal * factor),
-    protein: round1(food.nutrients.protein * factor),
-    carbs: round1(food.nutrients.carbs * factor),
-    fat: round1(food.nutrients.fat * factor),
   }
 }
 
@@ -443,7 +432,7 @@ export async function seedDemoSession(): Promise<void> {
     const date = shiftDateKey(today, -i)
     const progress = (34 - i) / 34
     const base = 78.4 + (75.2 - 78.4) * progress
-    const weightKg = i === 0 ? 75.2 : Math.round((base + (rand() - 0.5) * 0.6) * 10) / 10
+    const weightKg = i === 0 ? 75.2 : roundTenth(base + (rand() - 0.5) * 0.6)
     let note: string | null = null
     if (i === 34) note = "Starting check-in"
     else if (i === 21) note = "Weekly low"
@@ -603,7 +592,12 @@ export async function seedDemoSession(): Promise<void> {
     for (let item = 0; item < template.length; item++) {
       const portion = template[item]
       const amount = pickAmount(rand, portion)
-      const nutrients = nutrientsFor(portion.food, amount)
+      const nutrients = nutrientsForAmount(
+        portion.food.nutrients,
+        portion.food.serving,
+        amount,
+        portion.food.base_unit,
+      )
       await addDiaryEntry({
         id: `demo-entry-${date}-${mealType[0]}${item + 1}`,
         date,
@@ -663,7 +657,12 @@ export async function seedDemoSession(): Promise<void> {
   ]
   let todayProtein = 0
   for (const meal of todayMeals) {
-    const nutrients = nutrientsFor(meal.food, meal.amount)
+    const nutrients = nutrientsForAmount(
+      meal.food.nutrients,
+      meal.food.serving,
+      meal.amount,
+      meal.food.base_unit,
+    )
     todayProtein += nutrients.protein
     await addDiaryEntry({
       id: meal.id,
@@ -680,7 +679,7 @@ export async function seedDemoSession(): Promise<void> {
 
   // Seed a sample AI chat conversation whose numbers match today's real
   // seeded totals.
-  const proteinLogged = round1(todayProtein)
+  const proteinLogged = roundTenth(todayProtein)
   const proteinPct = Math.round((proteinLogged / 150) * 100)
   const nowIso = new Date().toISOString()
   await db.runAsync(

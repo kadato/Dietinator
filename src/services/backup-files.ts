@@ -81,6 +81,9 @@ export async function pickBackupFile(): Promise<string> {
         },
         { once: true },
       )
+      input.addEventListener("cancel", () => reject(new Error("No file selected.")), {
+        once: true,
+      })
       input.click()
     })
   }

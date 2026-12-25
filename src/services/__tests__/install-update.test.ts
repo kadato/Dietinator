@@ -1,7 +1,6 @@
 import * as expoFileSystem from "expo-file-system"
 import * as IntentLauncher from "expo-intent-launcher"
 import {
-  APK_FILE_NAME,
   FLAG_GRANT_READ_URI_PERMISSION,
   INSTALL_PACKAGE_ACTION,
   assertApkChecksum,
@@ -9,9 +8,10 @@ import {
   installApk,
   supportsInAppInstall,
 } from "@/services/install-update"
+import { ANDROID_APK_ASSET } from "@/services/updates"
 
 jest.mock("expo-file-system", () => ({
-  Directory: jest.fn().mockImplementation(() => ({ create: jest.fn() })),
+  Directory: jest.fn(),
   File: class File {
     name: string
     constructor(...uris: unknown[]) {
@@ -49,7 +49,7 @@ describe("downloadUpdateApk", () => {
   beforeEach(() => {
     jest.clearAllMocks()
     mockDownloadFileAsync.mockResolvedValue({
-      uri: "file:///data/cache/updates/" + APK_FILE_NAME,
+      uri: "file:///data/cache/updates/" + ANDROID_APK_ASSET,
     } as never)
   })
 
@@ -60,7 +60,7 @@ describe("downloadUpdateApk", () => {
     expect(mockCreate).toHaveBeenCalledWith({ intermediates: true, idempotent: true })
     expect(mockDownloadFileAsync).toHaveBeenCalledTimes(1)
     const [, target, options] = mockDownloadFileAsync.mock.calls[0]
-    expect(target.name).toBe(APK_FILE_NAME)
+    expect(target.name).toBe(ANDROID_APK_ASSET)
     expect(options?.idempotent).toBe(true)
     expect(options?.onProgress).toBe(onProgress)
   })
@@ -74,7 +74,7 @@ describe("installApk", () => {
   it("hands the APK content URI to the system package installer", async () => {
     const contentUri =
       "content://com.personal.dietinator.FileSystemFileProvider/cached_expo_files/updates/" +
-      APK_FILE_NAME
+      ANDROID_APK_ASSET
 
     await installApk({ contentUri } as never)
 

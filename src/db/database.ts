@@ -67,6 +67,19 @@ async function openDatabase(): Promise<SQLite.SQLiteDatabase> {
 const RELOAD_KEY = "dietinator-db-reloaded"
 const CURRENT_VERSION = 2
 
+async function addMissingColumns(
+  database: SQLite.SQLiteDatabase,
+  table: string,
+  columns: { name: string; definition: string }[],
+): Promise<void> {
+  const rows = await database.getAllAsync<{ name: string }>(`PRAGMA table_info(${table})`)
+  const existing = new Set(rows.map((column) => column.name))
+  for (const column of columns) {
+    if (existing.has(column.name)) continue
+    await database.execAsync(`ALTER TABLE ${table} ADD COLUMN ${column.definition}`)
+  }
+}
+
 export async function migrate(database: SQLite.SQLiteDatabase): Promise<void> {
   // WAL uses extra OPFS files. Web OPFS allows only one sync handle per file,
   // so MEMORY journal mode avoids creating/locking -journal rollback files on web.
@@ -213,126 +226,82 @@ export async function migrate(database: SQLite.SQLiteDatabase): Promise<void> {
     DROP INDEX IF EXISTS idx_meal_items_meal;
   `)
 
-  const diaryColumns = await database.getAllAsync<{ name: string }>(
-    "PRAGMA table_info(diary_entries)",
-  )
-  if (!diaryColumns.some((column) => column.name === "note")) {
-    await database.execAsync(`ALTER TABLE diary_entries ADD COLUMN note TEXT`)
-  }
+  await addMissingColumns(database, "diary_entries", [{ name: "note", definition: "note TEXT" }])
 
-  const settingsColumns = await database.getAllAsync<{ name: string }>(
-    "PRAGMA table_info(settings)",
-  )
-  if (!settingsColumns.some((column) => column.name === "food_database_country")) {
-    await database.execAsync(
-      `ALTER TABLE settings ADD COLUMN food_database_country TEXT NOT NULL DEFAULT ''`,
-    )
-  }
-  if (!settingsColumns.some((column) => column.name === "update_check_enabled")) {
-    await database.execAsync(
-      `ALTER TABLE settings ADD COLUMN update_check_enabled INTEGER NOT NULL DEFAULT 1`,
-    )
-  }
-  if (!settingsColumns.some((column) => column.name === "ai_enabled")) {
-    await database.execAsync(
-      `ALTER TABLE settings ADD COLUMN ai_enabled INTEGER NOT NULL DEFAULT 0`,
-    )
-  }
-  if (!settingsColumns.some((column) => column.name === "ai_provider")) {
-    await database.execAsync(
-      `ALTER TABLE settings ADD COLUMN ai_provider TEXT NOT NULL DEFAULT 'openai'`,
-    )
-  }
-  if (!settingsColumns.some((column) => column.name === "ai_base_url")) {
-    await database.execAsync(`ALTER TABLE settings ADD COLUMN ai_base_url TEXT NOT NULL DEFAULT ''`)
-  }
-  if (!settingsColumns.some((column) => column.name === "ai_model")) {
-    await database.execAsync(`ALTER TABLE settings ADD COLUMN ai_model TEXT NOT NULL DEFAULT ''`)
-  }
-  if (!settingsColumns.some((column) => column.name === "ai_system_prompt")) {
-    await database.execAsync(
-      `ALTER TABLE settings ADD COLUMN ai_system_prompt TEXT NOT NULL DEFAULT ''`,
-    )
-  }
-  if (!settingsColumns.some((column) => column.name === "agent_bridge_rev")) {
-    await database.execAsync(
-      `ALTER TABLE settings ADD COLUMN agent_bridge_rev INTEGER NOT NULL DEFAULT 0`,
-    )
-  }
-  if (!settingsColumns.some((column) => column.name === "theme_preference")) {
-    await database.execAsync(
-      `ALTER TABLE settings ADD COLUMN theme_preference TEXT NOT NULL DEFAULT 'system'`,
-    )
-  }
-  if (!settingsColumns.some((column) => column.name === "water_goal_ml")) {
-    await database.execAsync(
-      `ALTER TABLE settings ADD COLUMN water_goal_ml REAL NOT NULL DEFAULT 2500`,
-    )
-  }
-  if (!settingsColumns.some((column) => column.name === "height_cm")) {
-    await database.execAsync(`ALTER TABLE settings ADD COLUMN height_cm REAL NOT NULL DEFAULT 0`)
-  }
-  if (!settingsColumns.some((column) => column.name === "target_weight_kg")) {
-    await database.execAsync(
-      `ALTER TABLE settings ADD COLUMN target_weight_kg REAL NOT NULL DEFAULT 0`,
-    )
-  }
+  await addMissingColumns(database, "settings", [
+    {
+      name: "food_database_country",
+      definition: "food_database_country TEXT NOT NULL DEFAULT ''",
+    },
+    {
+      name: "update_check_enabled",
+      definition: "update_check_enabled INTEGER NOT NULL DEFAULT 1",
+    },
+    { name: "ai_enabled", definition: "ai_enabled INTEGER NOT NULL DEFAULT 0" },
+    { name: "ai_provider", definition: "ai_provider TEXT NOT NULL DEFAULT 'openai'" },
+    { name: "ai_base_url", definition: "ai_base_url TEXT NOT NULL DEFAULT ''" },
+    { name: "ai_model", definition: "ai_model TEXT NOT NULL DEFAULT ''" },
+    { name: "ai_system_prompt", definition: "ai_system_prompt TEXT NOT NULL DEFAULT ''" },
+    { name: "agent_bridge_rev", definition: "agent_bridge_rev INTEGER NOT NULL DEFAULT 0" },
+    {
+      name: "theme_preference",
+      definition: "theme_preference TEXT NOT NULL DEFAULT 'system'",
+    },
+    { name: "water_goal_ml", definition: "water_goal_ml REAL NOT NULL DEFAULT 2500" },
+    { name: "height_cm", definition: "height_cm REAL NOT NULL DEFAULT 0" },
+    { name: "target_weight_kg", definition: "target_weight_kg REAL NOT NULL DEFAULT 0" },
+  ])
 
-  const foodCacheColumns = await database.getAllAsync<{ name: string }>(
-    "PRAGMA table_info(food_cache)",
-  )
-  if (!foodCacheColumns.some((column) => column.name === "base_unit")) {
-    await database.execAsync(
-      `ALTER TABLE food_cache ADD COLUMN base_unit TEXT NOT NULL DEFAULT 'g'`,
-    )
-  }
-  if (!foodCacheColumns.some((column) => column.name === "source")) {
-    // Search rows hold per-gram nutrients and are never served cache-first.
-    // Detail rows are normalized per 100 g per ml and are safe to serve locally.
-    await database.execAsync(`ALTER TABLE food_cache ADD COLUMN source TEXT`)
-  }
-  if (!foodCacheColumns.some((column) => column.name === "servings_json")) {
-    // All YAZIO serving options, such as cup, each, serving, and whole, so the
-    // add-food chips survive cache round-trips and offline use.
-    await database.execAsync(`ALTER TABLE food_cache ADD COLUMN servings_json TEXT`)
-  }
-  if (!foodCacheColumns.some((column) => column.name === "last_amount")) {
-    // Base-unit amount used the last time the food was logged. It prefills the
-    // add-food screen so repeat logging remembers the previous portion.
-    await database.execAsync(`ALTER TABLE food_cache ADD COLUMN last_amount REAL`)
-  }
-  if (!foodCacheColumns.some((column) => column.name === "favorite_order")) {
-    await database.execAsync(
-      `ALTER TABLE food_cache ADD COLUMN favorite_order INTEGER NOT NULL DEFAULT 0`,
-    )
-  }
-  if (!foodCacheColumns.some((column) => column.name === "search_text")) {
-    // Normalized lowercase text of the name, producer, and barcode with
-    // diacritics stripped, so local SQLite search finds "Túró" for "turo".
-    await database.execAsync(`ALTER TABLE food_cache ADD COLUMN search_text TEXT`)
-  }
+  await addMissingColumns(database, "food_cache", [
+    { name: "base_unit", definition: "base_unit TEXT NOT NULL DEFAULT 'g'" },
+    {
+      name: "source",
+      // Search rows hold per-gram nutrients and are never served cache-first.
+      // Detail rows are normalized per 100 g per ml and are safe to serve locally.
+      definition: "source TEXT",
+    },
+    {
+      name: "servings_json",
+      // All YAZIO serving options, such as cup, each, serving, and whole, so the
+      // add-food chips survive cache round-trips and offline use.
+      definition: "servings_json TEXT",
+    },
+    {
+      name: "last_amount",
+      // Base-unit amount used the last time the food was logged. It prefills the
+      // add-food screen so repeat logging remembers the previous portion.
+      definition: "last_amount REAL",
+    },
+    { name: "favorite_order", definition: "favorite_order INTEGER NOT NULL DEFAULT 0" },
+    {
+      name: "search_text",
+      // Normalized lowercase text of the name, producer, and barcode with
+      // diacritics stripped, so local SQLite search finds "Túró" for "turo".
+      definition: "search_text TEXT",
+    },
+  ])
   await database.execAsync(
     `CREATE INDEX IF NOT EXISTS idx_food_favorite_order ON food_cache(is_favorite, favorite_order ASC)`,
   )
 
-  const mealItemColumns = await database.getAllAsync<{ name: string }>(
-    "PRAGMA table_info(meal_items)",
-  )
-  if (!mealItemColumns.some((column) => column.name === "servings_json")) {
-    // All serving presets stored with a meal item, so the builder can offer
-    // per-item portion chips without a network round trip.
-    await database.execAsync(`ALTER TABLE meal_items ADD COLUMN servings_json TEXT`)
-  }
+  await addMissingColumns(database, "meal_items", [
+    {
+      name: "servings_json",
+      // All serving presets stored with a meal item, so the builder can offer
+      // per-item portion chips without a network round trip.
+      definition: "servings_json TEXT",
+    },
+  ])
 
-  const waterColumns = await database.getAllAsync<{ name: string }>("PRAGMA table_info(water_log)")
-  if (!waterColumns.some((column) => column.name === "source")) {
-    // Existing rows are local pours. Imported YAZIO totals carry source
-    // 'yazio' so a later import can replace the row instead of adding a
-    // duplicate daily total.
-    await database.execAsync(
-      `ALTER TABLE water_log ADD COLUMN source TEXT NOT NULL DEFAULT 'local'`,
-    )
-  }
+  await addMissingColumns(database, "water_log", [
+    {
+      name: "source",
+      // Existing rows are local pours. Imported YAZIO totals carry source
+      // 'yazio' so a later import can replace the row instead of adding a
+      // duplicate daily total.
+      definition: "source TEXT NOT NULL DEFAULT 'local'",
+    },
+  ])
   // One imported total per day. Local pours are not constrained. The index
   // makes concurrent imports upsert onto the same row.
   await database.execAsync(

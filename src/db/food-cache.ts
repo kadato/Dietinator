@@ -8,7 +8,6 @@ import type {
 import { getDatabase } from "./database"
 import { parseJson } from "@/utils/json"
 import { normalizeQueryText, queryTokens, rankFoodResults } from "@/utils/food-search"
-import { isPerGramNutrients } from "@/utils/nutrients"
 import { toDateKey } from "@/utils/date"
 
 function buildSearchText(name: string, producer?: string | null, barcode?: string | null): string {
@@ -192,9 +191,10 @@ export async function getRecentFoods(limit = 10): Promise<SearchFoodResult[]> {
   const db = await getDatabase()
   const rows = await db.getAllAsync<Record<string, unknown>>(
     `SELECT * FROM food_cache
-     WHERE last_used_at IS NOT NULL
+     WHERE last_used_at IS NOT NULL AND last_used_at <= ? || 'T23:59:59.999Z'
      ORDER BY last_used_at DESC
      LIMIT ?`,
+    toDateKey(),
     limit,
   )
   return mapRows(rows)
@@ -263,13 +263,7 @@ export async function saveFoodToCache(
   // whole/each/cup chips. Missing servings now infers as search so the next
   // open refetches the detail once and self-heals.
   const hasServings = !!food.servings?.length
-  const rowSource =
-    source ??
-    (hasServings
-      ? "detail"
-      : isPerGramNutrients(food.nutrients, food.base_unit || "g", food.serving.serving_quantity)
-        ? "search"
-        : "search")
+  const rowSource = source ?? (hasServings ? "detail" : "search")
   const searchText = buildSearchText(food.name, food.producer, barcode)
   await db.runAsync(
     `INSERT INTO food_cache (
@@ -320,32 +314,6 @@ const UPSERT_SEARCH_RESULT_SQL = `INSERT INTO food_cache (
       search_text = excluded.search_text,
       source = 'search'
     WHERE food_cache.source IS NOT 'detail'`
-
-/**
- * Warm the cache from a search response. Search rows hold per-gram nutrients
- * and would otherwise overwrite the normalized 'detail' row a user already
- * opened, which forces a redundant refetch on the next visit. Search rows fill
- * gaps only. Existing 'detail' rows are left untouched.
- */
-export async function saveSearchResultToCache(food: SearchFoodResult): Promise<void> {
-  const db = await getDatabase()
-  const now = new Date().toISOString()
-  await db.runAsync(
-    UPSERT_SEARCH_RESULT_SQL,
-    food.product_id,
-    null,
-    food.name,
-    food.producer,
-    JSON.stringify(food.nutrients),
-    JSON.stringify(food.serving),
-    null,
-    food.base_unit || "g",
-    now,
-    food.product_id,
-    null,
-    buildSearchText(food.name, food.producer, null),
-  )
-}
 
 /**
  * Batch-warm the cache from a remote search response inside one transaction so
@@ -401,9 +369,8 @@ export async function getIsFavorite(productId: string): Promise<boolean> {
 }
 
 /**
- * Flip a food's favorite flag. When the food is not cached yet (for examplea fresh
- * search result) it is upserted first so the star change actually sticks.
- * Returns the new favorite state.
+ * Flip a food's favorite flag. An uncached food is upserted first when `food`
+ * is provided; otherwise the toggle returns false. Returns the new favorite state.
  */
 export async function toggleFavorite(productId: string, food?: SearchFoodResult): Promise<boolean> {
   const db = await getDatabase()
@@ -411,6 +378,7 @@ export async function toggleFavorite(productId: string, food?: SearchFoodResult)
     "SELECT is_favorite FROM food_cache WHERE yazio_product_id = ?",
     productId,
   )
+  if (!row && !food) return false
   if (!row && food) {
     await saveFoodToCache(food, null, true)
   }

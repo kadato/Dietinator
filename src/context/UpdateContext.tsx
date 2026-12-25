@@ -53,7 +53,7 @@ const UpdateContext = createContext<UpdateContextValue | null>(null)
 const AUTO_CHECK_DELAY_MS = 4000
 
 export function UpdateProvider({ children }: { children: React.ReactNode }) {
-  const { settings, updateSettings } = useApp()
+  const { ready, settings, updateSettings } = useApp()
   const { showSuccess, showInfo, showWarning, showError } = useToast()
   const [release, setRelease] = useState<GitHubRelease | null>(null)
   const [dialogOpen, setDialogOpen] = useState(false)
@@ -92,6 +92,7 @@ export function UpdateProvider({ children }: { children: React.ReactNode }) {
   // Silent check once per session, on Android only, when enabled in settings.
   useEffect(() => {
     if (
+      !ready ||
       Platform.OS !== "android" ||
       settings.update_check_enabled !== 1 ||
       autoCheckedRef.current
@@ -103,7 +104,7 @@ export function UpdateProvider({ children }: { children: React.ReactNode }) {
       checkForUpdates().catch(() => undefined)
     }, AUTO_CHECK_DELAY_MS)
     return () => clearTimeout(timer)
-  }, [checkForUpdates, settings.update_check_enabled])
+  }, [checkForUpdates, ready, settings.update_check_enabled])
 
   const dismissDialog = useCallback(() => setDialogOpen(false), [])
 
