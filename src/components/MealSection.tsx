@@ -1,8 +1,9 @@
-import { memo, useCallback, useState } from "react"
+import { memo, useState } from "react"
 import { Pressable, View } from "react-native"
 import { Feather } from "@expo/vector-icons"
 import type { DiaryEntry, MealType } from "@/types"
 import { DiaryEntryRow } from "@/components/DiaryEntryRow"
+import { IconWell } from "@/components/IconWell"
 import { MacroPills } from "@/components/MacroPills"
 import { Plate } from "@/components/Plate"
 import { MEAL_LABELS, MEAL_ICONS } from "@/utils/meals"
@@ -42,8 +43,6 @@ export const MealSection = memo(function MealSection({
     setPrevDateKey(dateKey)
     setExpanded(false)
   }
-  const handleEdit = useCallback((entryId: string) => onEdit(entryId), [onEdit])
-  const handleDelete = useCallback((entryId: string) => onDelete(entryId), [onDelete])
   const accent = colors[mealType]
   const totalKcal = entries.reduce((s, e) => s + e.kcal, 0)
   const goal = mealGoal && mealGoal > 0 ? mealGoal : undefined
@@ -57,7 +56,7 @@ export const MealSection = memo(function MealSection({
   return (
     <Plate style={{ marginBottom: 12 }}>
       <Box
-        className="meal-card overflow-hidden rounded-none border p-0"
+        className="meal-card overflow-hidden p-0"
         style={{
           backgroundColor: colors.surface,
           borderWidth: borders.width,
@@ -86,17 +85,7 @@ export const MealSection = memo(function MealSection({
             accessibilityState={entries.length > 0 ? { expanded } : undefined}
             accessibilityHint="Toggles meal details or adds food"
           >
-            <Box
-              className="h-10 w-10 shrink-0 items-center justify-center rounded-none border"
-              style={{
-                backgroundColor: accent,
-                borderColor: colors.border,
-                borderWidth: borders.width,
-                borderRadius: 0,
-              }}
-            >
-              <Feather name={MEAL_ICONS[mealType]} size={18} color={colors.onPrimary} aria-hidden />
-            </Box>
+            <IconWell icon={MEAL_ICONS[mealType]} accent={accent} size={40} />
 
             <Box className="min-w-0 flex-1 gap-1">
               <Box className="flex-row items-baseline justify-between gap-2">
@@ -104,7 +93,7 @@ export const MealSection = memo(function MealSection({
                   <Text
                     size="sm"
                     bold
-                    className="text-[13px] uppercase tracking-wider"
+                    className="text-[13px] uppercase"
                     style={{ letterSpacing: 0.06, fontFamily: fonts.mono, color: accent }}
                   >
                     {MEAL_LABELS[mealType]}
@@ -153,7 +142,7 @@ export const MealSection = memo(function MealSection({
           />
 
           <Pressable
-            className="h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-none hover:opacity-90 active:bg-background-100"
+            className="shrink-0 cursor-pointer items-center justify-center rounded-none hover:opacity-90 active:bg-background-100"
             style={{
               backgroundColor: accent,
               borderWidth: borders.width,
@@ -186,7 +175,7 @@ export const MealSection = memo(function MealSection({
                 max: Math.round(goal),
                 now: Math.round(Math.max(0, totalKcal)),
               }}
-              className="min-w-0 flex-1 overflow-hidden rounded-none border"
+              className="min-w-0 flex-1 overflow-hidden"
               style={{
                 borderWidth: borders.width,
                 borderColor: colors.border,
@@ -205,7 +194,7 @@ export const MealSection = memo(function MealSection({
               />
             </View>
             <View
-              className="shrink-0 rounded-none border px-2.5 py-1"
+              className="shrink-0 px-2.5 py-1"
               style={{
                 borderWidth: borders.width,
                 borderColor: overKcal ? colors.danger : accent,
@@ -219,7 +208,7 @@ export const MealSection = memo(function MealSection({
               <Text
                 size="2xs"
                 bold
-                className="font-mono uppercase tracking-wider"
+                className="font-mono uppercase"
                 style={{
                   fontSize: 12,
                   letterSpacing: 0.04,
@@ -270,7 +259,7 @@ export const MealSection = memo(function MealSection({
                 <Text
                   size="xs"
                   numberOfLines={1}
-                  className="ml-2 shrink-0 font-mono tabular-nums"
+                  className="ml-2 shrink-0 font-mono"
                   style={{
                     color: colors.textMuted,
                     fontFamily: fonts.mono,
@@ -285,7 +274,7 @@ export const MealSection = memo(function MealSection({
             {entries.length > 2 ? (
               <Text
                 size="2xs"
-                className="font-mono uppercase tracking-wider"
+                className="font-mono uppercase"
                 style={{
                   color: colors.textMuted,
                   fontFamily: fonts.mono,
@@ -300,14 +289,14 @@ export const MealSection = memo(function MealSection({
         ) : null}
 
         {expanded && entries.length > 0 ? (
-          <Box className="mt-0 border-t border-outline-100 px-1.5 pb-2 pt-1.5">
+          <Box className="border-t border-outline-100 px-1.5 pb-2 pt-1.5">
             {entries.map((entry) => (
               <DiaryEntryRow
                 key={`${dateKey}-${entry.id}`}
                 entry={entry}
                 accentColor={accent}
-                onEdit={handleEdit}
-                onDelete={handleDelete}
+                onEdit={onEdit}
+                onDelete={onDelete}
               />
             ))}
           </Box>

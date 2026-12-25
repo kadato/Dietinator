@@ -24,7 +24,7 @@ import { Fab } from "@/components/Fab"
 import { useTheme } from "@/hooks/useTheme"
 import { getErrorMessage } from "@/utils/error-message"
 import { mixColors } from "@/utils/color"
-import { spacing, fonts, type ColorPalette, borders, radii, plateShadow } from "@/theme"
+import { spacing, fonts, type ColorPalette, borders, radii, plateShadow, chipTint } from "@/theme"
 
 export type ToastType = "success" | "error" | "info" | "warning"
 
@@ -213,15 +213,7 @@ function ToastHost({ toast, onDismiss }: { toast: ToastState | null; onDismiss: 
   )
 }
 
-function UndoFab({
-  undo,
-  onUndo,
-  onDismiss,
-}: {
-  undo: UndoState
-  onUndo: () => void
-  onDismiss: () => void
-}) {
+function UndoFab({ undo, onDismiss }: { undo: UndoState; onDismiss: () => void }) {
   const insets = useSafeAreaInsets()
   const [opacity] = useState(() => new Animated.Value(0))
   const [translateY] = useState(() => new Animated.Value(12))
@@ -288,12 +280,11 @@ function UndoFab({
 export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [toast, setToast] = useState<ToastState | null>(null)
   const [undo, setUndo] = useState<UndoState | null>(null)
-  const toastIdRef = useRef(0)
-  const undoIdRef = useRef(0)
+  const idRef = useRef(0)
 
   const showToast = useCallback((options: ToastOptions) => {
-    toastIdRef.current += 1
-    setToast({ ...options, id: toastIdRef.current })
+    idRef.current += 1
+    setToast({ ...options, id: idRef.current })
     // The toast is visual-only otherwise. Announce the same text so VoiceOver
     // and TalkBack users get the success, warning or error.
     const announcement = [options.title, options.message].filter(Boolean).join(". ")
@@ -326,15 +317,16 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   )
 
   const showUndo = useCallback((message: string, onUndo: () => void) => {
-    undoIdRef.current += 1
-    setToast({ id: undoIdRef.current, type: "success", message })
-    setUndo({ id: undoIdRef.current, message, onUndo })
+    idRef.current += 1
+    const id = idRef.current
+    setToast({ id, type: "success", message })
+    setUndo({ id, message, onUndo })
     AccessibilityInfo.announceForAccessibility(`${message} Undo available.`)
   }, [])
 
   const showUndoFab = useCallback((message: string, onUndo: () => void) => {
-    undoIdRef.current += 1
-    setUndo({ id: undoIdRef.current, message, onUndo })
+    idRef.current += 1
+    setUndo({ id: idRef.current, message, onUndo })
     AccessibilityInfo.announceForAccessibility(`${message} Undo available.`)
   }, [])
 
@@ -350,9 +342,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     <ToastContext.Provider value={value}>
       {children}
       <ToastHost toast={toast} onDismiss={dismissToast} />
-      {undo ? (
-        <UndoFab key={undo.id} undo={undo} onUndo={dismissUndo} onDismiss={dismissUndo} />
-      ) : null}
+      {undo ? <UndoFab key={undo.id} undo={undo} onDismiss={dismissUndo} /> : null}
     </ToastContext.Provider>
   )
 }
@@ -387,7 +377,7 @@ function toastPalette(type: ToastType, colors: ColorPalette) {
           : colors.primary
   return {
     tint,
-    chip: `${tint}14`,
+    chip: chipTint(tint, 0.08),
     border: colors.border,
     bg: mixColors(colors.surface, tint, 0.08),
   }
@@ -411,7 +401,6 @@ const createToastStyles = (colors: ColorPalette) =>
       right: 0,
       zIndex: 9999,
       alignItems: "center",
-      paddingHorizontal: spacing.md,
       pointerEvents: "box-none",
     },
     toast: {
@@ -438,8 +427,6 @@ const createToastStyles = (colors: ColorPalette) =>
       alignItems: "center",
       justifyContent: "center",
       flexShrink: 0,
-      boxShadow: "none",
-      elevation: 0,
     },
     closeIcon: { flexShrink: 0, marginTop: 2 } as TextStyle,
     textWrap: { flex: 1, gap: 2 },

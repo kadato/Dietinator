@@ -4,9 +4,6 @@ import { Animated, Easing, Platform, StyleSheet, View } from "react-native"
 import { useReduceMotion } from "@/hooks/useReduceMotion"
 import { useTheme } from "@/hooks/useTheme"
 
-/** One revolution every 900ms, smooth. */
-export const SPINNER_STEP_MS = 160
-
 /**
  * Single thick progress arc that sweeps the square perimeter. The previous
  * two-line well (track + stepping edge) read as two separate strokes; now
@@ -43,13 +40,12 @@ export function LoadingSpinner({ size = 32 }: { size?: number }) {
     return (
       <View
         style={[
-          styles.trackStatic,
+          styles.track,
           {
             width: size,
             height: size,
             borderWidth: thickness,
             borderColor: colors.primary,
-            backgroundColor: "transparent",
           },
         ]}
         accessibilityRole="progressbar"
@@ -66,7 +62,7 @@ export function LoadingSpinner({ size = 32 }: { size?: number }) {
     >
       <Animated.View
         style={[
-          styles.arc,
+          styles.track,
           {
             width: size,
             height: size,
@@ -81,31 +77,13 @@ export function LoadingSpinner({ size = 32 }: { size?: number }) {
   )
 }
 
-export function LoadingView({ size = 32 }: { size?: number }) {
-  const { colors } = useTheme()
-  return (
-    <View style={[styles.loadingContainer, { backgroundColor: colors.background }]}>
-      <LoadingSpinner size={size} />
-    </View>
-  )
-}
-
 const styles = StyleSheet.create({
   container: {
     alignItems: "center",
     justifyContent: "center",
   },
-  trackStatic: {
+  track: {
     borderRadius: radii.none,
     backgroundColor: "transparent",
-  },
-  arc: {
-    borderRadius: radii.none,
-    backgroundColor: "transparent",
-  },
-  loadingContainer: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
   },
 })

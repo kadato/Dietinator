@@ -99,7 +99,7 @@ export function EmptyState({
   return (
     <Plate className={`mx-auto w-full max-w-[720px] ${className}`}>
       <Box
-        className="items-center border p-8"
+        className="items-center p-8"
         style={{
           borderWidth: borders.width,
           borderColor: colors.border,

@@ -1,15 +1,23 @@
 import { useState } from "react"
-import { View, Text, StyleSheet, Pressable } from "react-native"
+import { View, Text, StyleSheet, Pressable, type StyleProp, type ViewStyle } from "react-native"
 import { Feather } from "@expo/vector-icons"
 import type { FoodNutrients } from "@/types"
 import { useThemedStyles } from "@/hooks/useThemedStyles"
 import { useTheme } from "@/hooks/useTheme"
 import { computeMacroRatios, DAILY_RECOMMENDED_INTAKE } from "@/utils/nutrients"
+import { formatMacro } from "@/utils/format"
 import { MacroPills } from "@/components/MacroPills"
-import { spacing, fonts, type ColorPalette, borders, radii } from "@/theme"
-import { cardStyle } from "@/theme/helpers"
+import {
+  spacing,
+  fonts,
+  type ColorPalette,
+  borders,
+  radii,
+  cardStyle,
+  barTrackStyle,
+  barHighlight,
+} from "@/theme"
 import { Plate } from "@/components/Plate"
-import { overlays } from "@/theme/tokens"
 import { withAlpha } from "@/utils/color"
 
 type Props = {
@@ -23,8 +31,68 @@ type Props = {
   variant?: "full" | "compact"
 }
 
-function formatMacro(value: number): string {
-  return Number.isInteger(value) ? String(value) : value.toFixed(1)
+type MicroItem = {
+  label: string
+  value: number | undefined
+  unit: string
+  rdi: number
+}
+
+function MicroSection({
+  micros,
+  expanded,
+  onToggle,
+  unitLabel,
+  per100Scale,
+  sectionStyle,
+  styles,
+  colors,
+}: {
+  micros: MicroItem[]
+  expanded: boolean
+  onToggle: () => void
+  unitLabel: string
+  per100Scale: number
+  sectionStyle: StyleProp<ViewStyle>
+  styles: ReturnType<typeof createStyles>
+  colors: ColorPalette
+}) {
+  return (
+    <View style={sectionStyle}>
+      <Pressable style={styles.expandToggle} onPress={onToggle} accessibilityRole="button">
+        <Text style={styles.expandToggleText}>
+          {expanded ? "Hide Micronutrients" : `Micronutrients per ${unitLabel} (${micros.length})`}
+        </Text>
+        <Feather
+          name={expanded ? "chevron-up" : "chevron-down"}
+          size={14}
+          color={colors.primary}
+          aria-hidden
+        />
+      </Pressable>
+
+      {expanded ? (
+        <View style={styles.microGrid}>
+          {micros.map((item) => {
+            const valPer100 = (item.value ?? 0) * per100Scale
+            const rdiPct = Math.round((valPer100 / item.rdi) * 100)
+            return (
+              <View key={item.label} style={styles.microRow}>
+                <Text style={styles.microLabel}>{item.label}</Text>
+                <View style={styles.microValWrap}>
+                  <Text style={styles.microVal}>
+                    {formatMacro(valPer100)} {item.unit}
+                    <Text style={styles.microBasis}> / {unitLabel}</Text>
+                  </Text>
+                  <Text style={styles.microRdi}>{rdiPct}% RDI</Text>
+                </View>
+              </View>
+            )
+          })}
+        </View>
+      ) : null}
+    </View>
+  )
 }
 
 export function NutritionFactsCard({
@@ -138,46 +206,16 @@ export function NutritionFactsCard({
             size="xs"
           />
           {micros.length > 0 ? (
-            <View style={styles.compactMicroSection}>
-              <Pressable
-                style={[styles.expandToggle]}
-                onPress={() => setExpanded(!expanded)}
-                accessibilityRole="button"
-              >
-                <Text style={styles.expandToggleText}>
-                  {expanded
-                    ? "Hide Micronutrients"
-                    : `Micronutrients per ${unitLabel} (${micros.length})`}
-                </Text>
-                <Feather
-                  name={expanded ? "chevron-up" : "chevron-down"}
-                  size={14}
-                  color={colors.primary}
-                  aria-hidden
-                />
-              </Pressable>
-
-              {expanded ? (
-                <View style={styles.microGrid}>
-                  {micros.map((item) => {
-                    const valPer100 = (item.value ?? 0) * per100Scale
-                    const rdiPct = Math.round((valPer100 / item.rdi) * 100)
-                    return (
-                      <View key={item.label} style={styles.microRow}>
-                        <Text style={styles.microLabel}>{item.label}</Text>
-                        <View style={styles.microValWrap}>
-                          <Text style={styles.microVal}>
-                            {formatMacro(valPer100)} {item.unit}
-                            <Text style={styles.microBasis}> / {unitLabel}</Text>
-                          </Text>
-                          <Text style={styles.microRdi}>{rdiPct}% RDI</Text>
-                        </View>
-                      </View>
-                    )
-                  })}
-                </View>
-              ) : null}
-            </View>
+            <MicroSection
+              micros={micros}
+              expanded={expanded}
+              onToggle={() => setExpanded(!expanded)}
+              unitLabel={unitLabel}
+              per100Scale={per100Scale}
+              sectionStyle={styles.compactMicroSection}
+              styles={styles}
+              colors={colors}
+            />
           ) : null}
         </View>
       </Plate>
@@ -219,46 +257,16 @@ export function NutritionFactsCard({
         />
 
         {micros.length > 0 ? (
-          <View style={styles.microSection}>
-            <Pressable
-              style={[styles.expandToggle]}
-              onPress={() => setExpanded(!expanded)}
-              accessibilityRole="button"
-            >
-              <Text style={styles.expandToggleText}>
-                {expanded
-                  ? "Hide Micronutrients"
-                  : `Micronutrients per ${unitLabel} (${micros.length})`}
-              </Text>
-              <Feather
-                name={expanded ? "chevron-up" : "chevron-down"}
-                size={14}
-                color={colors.primary}
-                aria-hidden
-              />
-            </Pressable>
-
-            {expanded ? (
-              <View style={styles.microGrid}>
-                {micros.map((item) => {
-                  const valPer100 = (item.value ?? 0) * per100Scale
-                  const rdiPct = Math.round((valPer100 / item.rdi) * 100)
-                  return (
-                    <View key={item.label} style={styles.microRow}>
-                      <Text style={styles.microLabel}>{item.label}</Text>
-                      <View style={styles.microValWrap}>
-                        <Text style={styles.microVal}>
-                          {formatMacro(valPer100)} {item.unit}
-                          <Text style={styles.microBasis}> / {unitLabel}</Text>
-                        </Text>
-                        <Text style={styles.microRdi}>{rdiPct}% RDI</Text>
-                      </View>
-                    </View>
-                  )
-                })}
-              </View>
-            ) : null}
-          </View>
+          <MicroSection
+            micros={micros}
+            expanded={expanded}
+            onToggle={() => setExpanded(!expanded)}
+            unitLabel={unitLabel}
+            per100Scale={per100Scale}
+            sectionStyle={styles.microSection}
+            styles={styles}
+            colors={colors}
+          />
         ) : null}
       </View>
     </Plate>
@@ -350,19 +358,12 @@ const createStyles = (colors: ColorPalette) =>
     bar: {
       height: 8,
       flexDirection: "row",
-      overflow: "hidden",
-      borderRadius: radii.none,
-      backgroundColor: colors.surfaceAlt,
       marginBottom: 10,
-      borderWidth: borders.width,
-      borderColor: colors.border,
-      boxShadow: "none",
-      elevation: 0,
+      ...barTrackStyle(colors),
     },
     barSegment: {
       height: "100%",
-      borderTopWidth: borders.width,
-      borderTopColor: overlays.highlight,
+      ...barHighlight,
     },
     microSection: {
       marginTop: 8,

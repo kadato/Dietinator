@@ -71,7 +71,7 @@ export default function NotFoundScreen() {
                   color: colors.onPrimary,
                   fontFamily: fonts.mono,
                   textTransform: "uppercase",
-                  letterSpacing: 0.06,
+                  letterSpacing: 0.4,
                 }}
               >
                 Go home
@@ -94,7 +94,7 @@ export default function NotFoundScreen() {
                     color: colors.text,
                     fontFamily: fonts.mono,
                     textTransform: "uppercase",
-                    letterSpacing: 0.06,
+                    letterSpacing: 0.4,
                   }}
                 >
                   Sign in

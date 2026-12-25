@@ -155,7 +155,7 @@ export function DemoBanner({ visible, resetting = false, onReset, onExit }: Prop
 
   return (
     <Box
-      className={`flex-row items-center justify-center border-b bg-background-info ${narrow ? "gap-1.5 px-3 py-2" : "gap-2 px-4 py-2.5"}`}
+      className={`flex-row items-center justify-center bg-background-info ${narrow ? "gap-1.5" : "gap-2"}`}
       accessibilityRole="alert"
       accessibilityLiveRegion="polite"
       accessibilityLabel="Demo mode. Sample data resets daily."
@@ -167,6 +167,7 @@ export function DemoBanner({ visible, resetting = false, onReset, onExit }: Prop
         boxShadow: "none",
         elevation: 0,
         paddingTop: narrow ? 8 : 10,
+        paddingBottom: narrow ? 8 : 10,
         paddingLeft: insets.left + (narrow ? 12 : 16),
         paddingRight: insets.right + (narrow ? 12 : 16),
       }}

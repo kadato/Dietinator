@@ -1,7 +1,8 @@
-import { View, Platform, StatusBar } from "react-native"
+import { View } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { useTheme } from "@/hooks/useTheme"
 import { useLayout } from "@/hooks/useLayout"
+import { topInset } from "@/components/modal-shell"
 
 type Props = {
   backgroundColor?: string
@@ -22,17 +23,13 @@ export function StatusBarGuard({ backgroundColor }: Props) {
   // On wide screens (desktop web) there is no mobile status bar.
   if (isWide) return null
 
-  // On native phones, insets.top covers notch, Dynamic Island, status bar, and camera cutout.
-  // Fall back to Android currentHeight on native Android if insets.top isn't reported yet.
-  const nativeTop = Platform.OS === "android" ? (StatusBar.currentHeight ?? 24) : 0
-  const topInset = insets.top > 0 ? insets.top : Platform.OS !== "web" ? nativeTop : 0
-
-  if (topInset <= 0) return null
+  const safeTop = topInset(insets)
+  if (safeTop <= 0) return null
 
   return (
     <View
       style={{
-        height: topInset,
+        height: safeTop,
         width: "100%",
         backgroundColor: backgroundColor ?? colors.background,
         zIndex: 100,

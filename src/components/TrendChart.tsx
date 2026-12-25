@@ -12,10 +12,11 @@ import {
 import Svg, { Circle, Line, Path, Rect, Text as SvgText } from "react-native-svg"
 import { useTheme } from "@/hooks/useTheme"
 import { useThemedStyles } from "@/hooks/useThemedStyles"
-import { parseDateKey, shiftDateKey } from "@/utils/date"
+import { daysBetween, shiftDateKey } from "@/utils/date"
 import { spacing, fonts, type ColorPalette } from "@/theme"
 
 export type TrendPoint = { date: string; value: number }
+type ChartPoint = TrendPoint & { bucketStartDate?: string; bucketDays?: number }
 
 type Props = {
   data: TrendPoint[]
@@ -38,7 +39,6 @@ type Props = {
 }
 
 const PAD = { top: 14, right: 12, bottom: 24, left: 62 }
-const DAY_MS = 86400000
 
 function niceDecimals(span: number): number {
   if (span >= 100) return 0
@@ -49,11 +49,6 @@ function niceDecimals(span: number): number {
 function roundTo(value: number, decimals: number): number {
   const factor = 10 ** decimals
   return Math.round(value * factor) / factor
-}
-
-function dayIndex(dateKey: string, startKey: string): number {
-  // Rounded so DST 23/25h days still map to a whole day.
-  return Math.round((parseDateKey(dateKey).getTime() - parseDateKey(startKey).getTime()) / DAY_MS)
 }
 
 /**
@@ -88,16 +83,17 @@ export const TrendChart = memo(function TrendChart({
   // One Rect per day turns a 1Y view into ~365 SVG nodes. Past 180 days,
   // collapse bar mode to weekly worst-day buckets: the over-budget signal
   // survives, the node count drops by an order of magnitude.
-  const chartData = useMemo(() => {
+  const chartData = useMemo<ChartPoint[]>(() => {
     if (variant !== "bars" || data.length <= 180) return data
     const bucketSize = Math.ceil(data.length / 120)
-    const out: typeof data = []
+    const out: ChartPoint[] = []
     for (let i = 0; i < data.length; i += bucketSize) {
       let heaviest = data[i]
       for (let j = i + 1; j < Math.min(i + bucketSize, data.length); j++) {
         if (data[j].value > heaviest.value) heaviest = data[j]
       }
-      out.push(heaviest)
+      const bucketEnd = Math.min(i + bucketSize, data.length)
+      out.push({ ...heaviest, bucketStartDate: data[i].date, bucketDays: bucketEnd - i })
     }
     return out
   }, [data, variant])
@@ -137,7 +133,7 @@ export const TrendChart = memo(function TrendChart({
     const left = Math.min(84, Math.max(PAD.left, longest * 7 + 14))
     const innerW = Math.max(width - left - PAD.right, 10)
     const innerH = height - PAD.top - PAD.bottom
-    const totalDays = Math.max(dayIndex(rangeEnd, rangeStart) + 1, 1)
+    const totalDays = Math.max(daysBetween(rangeStart, rangeEnd) + 1, 1)
 
     const span = max - min || 1
     const yFor = (value: number) => PAD.top + innerH * (1 - (value - min) / span)
@@ -145,7 +141,7 @@ export const TrendChart = memo(function TrendChart({
     // Date-scaled x positions, clamped to the plot area.
     const tFor = (dateKey: string) => {
       if (totalDays <= 1) return 0.5
-      return Math.min(1, Math.max(0, dayIndex(dateKey, rangeStart) / (totalDays - 1)))
+      return Math.min(1, Math.max(0, daysBetween(rangeStart, dateKey) / (totalDays - 1)))
     }
     const xFor = (dateKey: string) => left + innerW * tFor(dateKey)
 
@@ -160,15 +156,21 @@ export const TrendChart = memo(function TrendChart({
         ? `${linePath} L ${xFor(chartData[chartData.length - 1].date).toFixed(1)} ${PAD.top + innerH} L ${xFor(chartData[0].date).toFixed(1)} ${PAD.top + innerH} Z`
         : null
 
-    // Bars: each day owns a slot; bars fill ~70% of it (full slot below ~3px
-    // so long ranges render as a contiguous strip). Slots are centered so the
-    // first and last bar never clip the plot edges.
+    // Bars: each point owns a day slot, or its full bucket span when
+    // collapsed. Bars fill ~70% of it (full slot below ~3px so long ranges
+    // render as a contiguous strip). Slots are centered so the first and last
+    // bar never clip the plot edges.
     const slot = innerW / totalDays
-    const barWidth = slot < 3 ? slot : Math.min(26, slot * 0.7)
-    const barX = (dateKey: string) =>
-      left +
-      slot * (Math.min(totalDays - 1, Math.max(0, dayIndex(dateKey, rangeStart))) + 0.5) -
-      barWidth / 2
+    const barRect = (point: ChartPoint) => {
+      const days = point.bucketDays ?? 1
+      const startKey = point.bucketStartDate ?? point.date
+      const startDay = Math.min(totalDays - 1, Math.max(0, daysBetween(rangeStart, startKey)))
+      const visibleDays = Math.max(1, Math.min(days, totalDays - startDay))
+      const barSlot = slot * visibleDays
+      const width = barSlot < 3 ? barSlot : Math.min(26, barSlot * 0.7)
+      const x = left + slot * (startDay + visibleDays / 2) - width / 2
+      return { x, width }
+    }
 
     // X tick labels: evenly spaced dates across the range (deduplicated),
     // so the axis visibly changes with the selected range without label crowding.
@@ -187,7 +189,7 @@ export const TrendChart = memo(function TrendChart({
     // mid label never collides with a data dot sitting on the mid value.
     // Already snapped to clean steps above; rounding here only kills float noise.
     const gridValues = [max, (min + max) / 2, min].map((value) => roundTo(value, decimals))
-    const labelValues = [max, min].map((value) => roundTo(value, decimals))
+    const labelValues = [max, min]
 
     // Dots on every point get crowded past ~90 entries. Sample them instead.
     const dotStep = Math.max(1, Math.ceil(chartData.length / 90))
@@ -197,8 +199,7 @@ export const TrendChart = memo(function TrendChart({
       yFor,
       linePath,
       areaPath,
-      barX,
-      barWidth,
+      barRect,
       tickDates,
       gridValues,
       labelValues,
@@ -374,7 +375,7 @@ export const TrendChart = memo(function TrendChart({
 
           {variant === "bars" ? (
             chartData.map((point) => {
-              const x = geometry.barX(point.date)
+              const { x, width } = geometry.barRect(point)
               const y = geometry.yFor(point.value)
               const overGoal = goalValue !== undefined && point.value > goalValue
               return (
@@ -382,9 +383,9 @@ export const TrendChart = memo(function TrendChart({
                   key={`bar-${point.date}`}
                   x={x}
                   y={y}
-                  width={geometry.barWidth}
+                  width={width}
                   height={Math.max(PAD.top + geometry.innerH - y, 0)}
-                  rx={Math.min(2.5, geometry.barWidth / 2)}
+                  rx={Math.min(2.5, width / 2)}
                   fill={overGoal ? colors.danger : color}
                 />
               )
@@ -413,9 +414,7 @@ export const TrendChart = memo(function TrendChart({
             </>
           )}
         </Svg>
-      ) : (
-        <View style={{ width: "100%", height }} />
-      )}
+      ) : null}
       {/* Rendered after the SVG: react-native-svg's root returns itself from
           hitTest, so a Pressable painted underneath never received taps on iOS.
           The transparent layer sits on top now and takes the touch. */}

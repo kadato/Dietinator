@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from "react"
+import { useCallback, useMemo, useRef, useState, type ReactNode } from "react"
 import { Platform, RefreshControl, ScrollView, View } from "react-native"
 import { LoadingSpinner } from "@/components/LoadingSpinner"
 import { useFocusEffect } from "expo-router"
@@ -22,16 +22,31 @@ import {
   type DailyNutrition,
   type DailyWater,
 } from "@/db/stats"
-import { shiftDateKey, toDateKey, formatDisplayDate } from "@/utils/date"
+import {
+  shiftDateKey,
+  toDateKey,
+  formatDisplayDate,
+  MONTHS_SHORT,
+  shortMonthDay,
+} from "@/utils/date"
 import { formatWeight, formatWaterAmount } from "@/utils/units"
 import { formatThousands } from "@/utils/format"
 import { computeAdherence, computeLogStreakFromDates } from "@/utils/adherence"
+import { computeBmi } from "@/utils/bmi"
 import { computeMacroRatios } from "@/utils/nutrients"
 import { compareWeeks } from "@/utils/week-comparison"
 import { estimateTargetWeightEta } from "@/utils/weight-goal"
 import { confirmAction } from "@/utils/confirm"
 import type { WeightEntry } from "@/types"
-import { spacing, fonts, borders, radii, chipTint, barHighlight, plateShadow } from "@/theme"
+import {
+  spacing,
+  fonts,
+  borders,
+  chipTint,
+  barHighlight,
+  barTrackStyle,
+  plateShadow,
+} from "@/theme"
 import { ScreenHeader } from "@/components/ScreenHeader"
 import { IconWell } from "@/components/IconWell"
 import { Box } from "@ui/box"
@@ -60,28 +75,13 @@ const MACRO_METRICS: { value: MacroMetric; label: string }[] = [
 const CHART_HEIGHT_WIDE = 170
 const CHART_HEIGHT_PHONE = 148
 
-const AXIS_MONTHS = [
-  "Jan",
-  "Feb",
-  "Mar",
-  "Apr",
-  "May",
-  "Jun",
-  "Jul",
-  "Aug",
-  "Sep",
-  "Oct",
-  "Nov",
-  "Dec",
-] as const
-
 function formatAxisDate(dateKey: string, range: RangeId): string {
   const [, m, d] = dateKey.split("-").map(Number)
   if (!m || !d) return ""
   if (range === "1y") {
-    return AXIS_MONTHS[m - 1] ?? ""
+    return MONTHS_SHORT[m - 1] ?? ""
   }
-  return `${AXIS_MONTHS[m - 1]} ${d}`
+  return shortMonthDay(dateKey)
 }
 
 function formatEtaDuration(days: number): string {
@@ -94,7 +94,19 @@ function formatEtaDuration(days: number): string {
 }
 
 function signedKg(kg: number, units: string): string {
+  if (kg === 0) return formatWeight(0, units)
   return `${kg > 0 ? "+" : "-"}${formatWeight(Math.abs(kg), units)}`
+}
+
+function formatSignedDelta(delta: number, format: (value: number) => string): string {
+  const amount = format(Math.abs(delta))
+  if (amount === format(0)) return ` (${amount})`
+  return ` (${delta > 0 ? "+" : "-"}${amount})`
+}
+
+function computeGoalProgress(firstWeight: number, latestWeight: number, targetKg: number): number {
+  if (firstWeight === targetKg) return latestWeight === targetKg ? 1 : 0
+  return Math.min(Math.max((firstWeight - latestWeight) / (firstWeight - targetKg), 0), 1)
 }
 
 type ComparisonTileProps = {
@@ -122,9 +134,9 @@ function ComparisonTile({ icon, label, value, detail, accent }: ComparisonTilePr
           size="2xs"
           bold
           numberOfLines={1}
-          className="min-w-0 flex-1 font-mono uppercase tracking-widest"
+          className="min-w-0 flex-1 uppercase"
           // Full ink, not muted: muted on a 12% accent tint fell to ~4.1:1 in dark.
-          style={{ color: colors.text, letterSpacing: 0.06 }}
+          style={{ color: colors.text, letterSpacing: 0.4 }}
         >
           {label}
         </Text>
@@ -146,6 +158,111 @@ function ComparisonTile({ icon, label, value, detail, accent }: ComparisonTilePr
   )
 }
 
+type ConsistencyTileProps = {
+  icon: keyof typeof Feather.glyphMap
+  label: string
+  accent: string
+  compact: boolean
+  value: ReactNode
+  footer: ReactNode
+  accessibilityLabel: string
+}
+
+/**
+ * One compact tile in the Consistency card. Shares the stat-tile language of
+ * the Week over week grid: accent rule over a tinted band, label, value, and a
+ * short footer slot so bars and captions line up across the row.
+ */
+function ConsistencyTile({
+  icon,
+  label,
+  accent,
+  compact,
+  value,
+  footer,
+  accessibilityLabel,
+}: ConsistencyTileProps) {
+  const { colors } = useTheme()
+  return (
+    <Box
+      accessible
+      accessibilityRole="text"
+      accessibilityLabel={accessibilityLabel}
+      className="min-w-0 flex-1 justify-between gap-1"
+      style={{
+        borderTopWidth: 3,
+        borderTopColor: accent,
+        backgroundColor: chipTint(accent, 0.12),
+        paddingHorizontal: compact ? spacing.xs : spacing.sm,
+        paddingVertical: spacing.sm,
+      }}
+    >
+      <Box className="flex-row items-center justify-between gap-1">
+        <Text
+          size="2xs"
+          bold
+          numberOfLines={1}
+          className="min-w-0 flex-1 uppercase"
+          style={{ color: colors.text, fontSize: 11, lineHeight: 14, letterSpacing: 0.3 }}
+        >
+          {label}
+        </Text>
+        {compact ? null : <Feather name={icon} size={12} color={accent} />}
+      </Box>
+      <Box className="min-w-0 flex-row items-baseline gap-0.5">{value}</Box>
+      <Box style={{ height: 14, justifyContent: "center" }}>{footer}</Box>
+    </Box>
+  )
+}
+
+type ProgressBarProps = {
+  value: number
+  max?: number
+  height?: number
+  trackColor: string
+  fillColor: string
+  label: string
+  className?: string
+  accessible?: boolean
+}
+
+function ProgressBar({
+  value,
+  max = 100,
+  height = 10,
+  trackColor,
+  fillColor,
+  label,
+  className,
+  accessible,
+}: ProgressBarProps) {
+  const { colors } = useTheme()
+  const percent = max > 0 ? Math.min(Math.max(value / max, 0), 1) * 100 : 0
+  return (
+    <View
+      {...(accessible ? { accessible: true } : {})}
+      accessibilityRole="progressbar"
+      accessibilityLabel={label}
+      accessibilityValue={{ min: 0, max, now: value }}
+      className={className}
+      style={{
+        ...barTrackStyle(colors),
+        height,
+        backgroundColor: trackColor,
+      }}
+    >
+      <View
+        style={{
+          width: `${Math.round(percent)}%`,
+          height: "100%",
+          backgroundColor: fillColor,
+          ...barHighlight,
+        }}
+      />
+    </View>
+  )
+}
+
 export default function StatsScreen() {
   const { settings } = useApp()
   const { showError, showUndo } = useToast()
@@ -154,8 +271,6 @@ export default function StatsScreen() {
   const compact = width < 360
   const chartHeight = isWide ? CHART_HEIGHT_WIDE : CHART_HEIGHT_PHONE
   const [range, setRange] = useState<RangeId>("1m")
-  // Follow the calendar day while the screen stays mounted. Without this,
-  // crossing midnight keeps the old range start while the chart end moves.
   const [todayKey, setTodayKey] = useState(toDateKey())
   // One 365-day read feeds every range. Switching 1W/1M/3M/6M/1Y filters these
   // arrays in memory instead of re-querying SQLite.
@@ -181,10 +296,11 @@ export default function StatsScreen() {
   // superseded so old data never paints over a newer one.
   const loadTokenRef = useRef(0)
 
+  const rangeDays = useMemo(() => RANGES.find((r) => r.id === range)?.days ?? 1, [range])
   const fromKey = useMemo(
     // `days` is the inclusive range length, so today counts as day one.
-    () => shiftDateKey(todayKey, -(RANGES.find((r) => r.id === range)!.days - 1)),
-    [range, todayKey],
+    () => shiftDateKey(todayKey, -(rangeDays - 1)),
+    [rangeDays, todayKey],
   )
   const comparisonFromKey = useMemo(() => shiftDateKey(todayKey, -13), [todayKey])
   // Six weeks of weigh-ins feed the target ETA. A longer window makes the
@@ -388,14 +504,17 @@ export default function StatsScreen() {
             await deleteWeightEntry(entry.id)
             setSelectedWeight(null)
             await load({ quiet: true })
-            showUndo("Weight entry removed.", () => {
-              saveWeightEntry({
-                date: entry.date,
-                weightKg: entry.weight_kg,
-                note: entry.note ?? undefined,
-              })
-                .then(() => load({ quiet: true }))
-                .catch(() => undefined)
+            showUndo("Weight entry removed.", async () => {
+              try {
+                await saveWeightEntry({
+                  date: entry.date,
+                  weightKg: entry.weight_kg,
+                  note: entry.note ?? undefined,
+                })
+                await load({ quiet: true })
+              } catch (error) {
+                showError(error, "Could not restore weight entry.")
+              }
             })
           } catch (error) {
             showError(error, "Could not delete weight entry.")
@@ -460,16 +579,15 @@ export default function StatsScreen() {
   // Body metrics. BMI needs a height, goal progress needs a target weight.
   const heightCm = settings.height_cm > 0 ? settings.height_cm : 0
   const targetKg = settings.target_weight_kg > 0 ? settings.target_weight_kg : 0
-  const bmi =
-    heightCm > 0 && latest ? Math.round((latest.weight_kg / (heightCm / 100) ** 2) * 10) / 10 : null
+  const bmi = heightCm > 0 && latest ? computeBmi(latest.weight_kg, heightCm) : null
   const goalDelta = latest && targetKg > 0 ? latest.weight_kg - targetKg : null
 
   // Progress toward the target weight uses the earliest logged weigh-in in the
   // range as the starting point (there is no stored "start weight").
   const firstWeight = weightEntries.length > 0 ? weightEntries[0].weight_kg : null
   const goalProgress =
-    latest && firstWeight !== null && targetKg > 0 && firstWeight !== targetKg
-      ? Math.min(Math.max((firstWeight - latest.weight_kg) / (firstWeight - targetKg), 0), 1)
+    latest && firstWeight !== null && targetKg > 0
+      ? computeGoalProgress(firstWeight, latest.weight_kg, targetKg)
       : null
 
   const targetEta = useMemo(
@@ -508,29 +626,6 @@ export default function StatsScreen() {
       : weekComparison.lastWeek.weightChangeKg === null
         ? "No weigh-ins last week"
         : `Last week ${signedKg(weekComparison.lastWeek.weightChangeKg, settings.units)}`
-
-  const weightEmptyState = (
-    <EmptyState
-      icon="activity"
-      iconColor={colors.primary}
-      title={`No weight logged ${range === "1w" ? "this week" : "in this range"} yet.`}
-      variant="compact"
-      action={
-        <Button size="md" onPress={openLogWeight} accessibilityLabel="Log weight">
-          <ButtonText>Log weight</ButtonText>
-        </Button>
-      }
-    />
-  )
-
-  const caloriesEmptyState = (
-    <EmptyState
-      icon="zap"
-      iconColor={colors.primary}
-      title={`No diary entries ${range === "1w" ? "this week" : "in this range"} yet.`}
-      variant="compact"
-    />
-  )
 
   // Week-over-week tiles. Wide screens lay all four in one row so the
   // full-width card never stretches two tiles across the whole container;
@@ -612,8 +707,8 @@ export default function StatsScreen() {
             <Box className="mt-2 flex-row flex-wrap gap-2">
               <Text
                 size="2xs"
-                className="font-mono uppercase tracking-widest"
-                style={{ color: colors.textMuted, fontFamily: fonts.mono, letterSpacing: 0.06 }}
+                className="uppercase"
+                style={{ color: colors.textMuted, letterSpacing: 0.4 }}
               >
                 Shortcuts:
               </Text>
@@ -662,10 +757,10 @@ export default function StatsScreen() {
               <Box className="flex-row items-center gap-2.5">
                 <IconWell icon="cloud-off" accent={colors.danger} size={36} tone="tint" plated />
                 <Box className="min-w-0 flex-1">
-                  <Text size="md" className="" style={{ color: colors.text, fontWeight: "700" }}>
+                  <Text size="md" style={{ color: colors.text, fontWeight: "700" }}>
                     Could not load stats
                   </Text>
-                  <Text size="xs" className="" style={{ color: colors.textMuted }}>
+                  <Text size="xs" style={{ color: colors.textMuted }}>
                     Try switching ranges or pull to refresh.
                   </Text>
                 </Box>
@@ -691,7 +786,7 @@ export default function StatsScreen() {
               {/* Consistency - spans full width on wide */}
               <Card
                 variant="elevated"
-                className={`p-4 ${isWide ? "col-span-2" : ""}`}
+                className="p-4"
                 style={
                   {
                     ...plateShadow(colors),
@@ -704,171 +799,160 @@ export default function StatsScreen() {
                 <Box className="flex-row items-center gap-2.5">
                   <IconWell icon="activity" accent={colors.warning} size={36} plated />
                   <Box className="min-w-0 flex-1">
-                    <Text size="md" className="" style={{ color: colors.text, fontWeight: "700" }}>
+                    <Text size="md" style={{ color: colors.text, fontWeight: "700" }}>
                       Consistency
                     </Text>
                   </Box>
                 </Box>
 
-                <Box className={`mt-3 ${isWide ? "gap-3" : "gap-2"}`}>
-                  <Box className={isWide ? "flex-row gap-3" : "flex-col gap-2"}>
-                    <Box className="min-w-0 flex-1 gap-1 p-3">
-                      <Box className="flex-row items-center justify-between gap-1">
+                <Box className="mt-3 flex-row gap-2">
+                  <ConsistencyTile
+                    icon="zap"
+                    label="Streak"
+                    accent={colors.warning}
+                    compact={compact}
+                    accessibilityLabel={`Streak: ${logStreak} ${logStreak === 1 ? "day" : "days"} in a row`}
+                    value={
+                      <Text
+                        size="xl"
+                        bold
+                        numberOfLines={1}
+                        className="font-tabular"
+                        style={{
+                          color: colors.text,
+                          ...(logStreak >= 1000 || (compact && logStreak >= 100)
+                            ? { fontSize: 16, lineHeight: 22 }
+                            : null),
+                        }}
+                      >
+                        {logStreak}
                         <Text
                           size="2xs"
-                          bold
-                          numberOfLines={1}
-                          className="min-w-0 flex-1 font-mono uppercase tracking-widest"
-                          style={{ color: colors.textMuted, letterSpacing: 0.06 }}
+                          className="font-mono font-normal"
+                          style={{ color: colors.text }}
                         >
-                          Streak
+                          {" "}
+                          {logStreak === 1 ? "day" : "days"}
                         </Text>
-                        <Feather name="zap" size={12} color={colors.warning} />
-                      </Box>
-                      <Box
-                        className={isWide ? "" : "flex-row items-baseline justify-between gap-2"}
+                      </Text>
+                    }
+                    footer={
+                      <Text
+                        size="2xs"
+                        numberOfLines={1}
+                        className="font-mono"
+                        style={{ color: colors.text }}
                       >
+                        in a row
+                      </Text>
+                    }
+                  />
+                  <ConsistencyTile
+                    icon="check"
+                    label="Logged"
+                    accent={colors.primary}
+                    compact={compact}
+                    accessibilityLabel={`Logged days: ${adherence.loggedDays} of ${rangeDays}`}
+                    value={
+                      <Text
+                        size="xl"
+                        bold
+                        numberOfLines={1}
+                        className="font-tabular"
+                        style={{ color: colors.text }}
+                      >
+                        {adherence.loggedDays}
+                        <Text
+                          size="2xs"
+                          className="font-mono font-normal"
+                          style={{ color: colors.text }}
+                        >
+                          /{rangeDays}
+                        </Text>
+                      </Text>
+                    }
+                    footer={
+                      <ProgressBar
+                        value={adherence.loggedDays}
+                        max={rangeDays}
+                        height={8}
+                        trackColor={chipTint(colors.primary, 0.18)}
+                        fillColor={colors.primary}
+                        label="Logged days progress"
+                        className="w-full"
+                        accessible
+                      />
+                    }
+                  />
+                  <ConsistencyTile
+                    icon="target"
+                    label="On target"
+                    accent={
+                      adherence.onTargetPct !== null && adherence.onTargetPct < 70
+                        ? colors.warning
+                        : colors.primary
+                    }
+                    compact={compact}
+                    accessibilityLabel={
+                      adherence.onTargetPct !== null
+                        ? `On target: ${adherence.onTargetPct}% of logged days`
+                        : "On target: no data yet"
+                    }
+                    value={
+                      adherence.onTargetPct !== null ? (
                         <Text
                           size="xl"
                           bold
+                          numberOfLines={1}
                           className="font-tabular"
                           style={{ color: colors.text }}
                         >
-                          {logStreak}
-                          <Text
-                            size="xs"
-                            className="font-mono font-normal"
-                            style={{ color: colors.textMuted }}
-                          >
-                            {" "}
-                            {logStreak === 1 ? "day" : "days"}
-                          </Text>
+                          {adherence.onTargetPct}%
                         </Text>
-                        {!isWide ? (
-                          <Text
-                            size="2xs"
-                            className="font-mono"
-                            style={{ color: colors.textMuted }}
-                          >
-                            in a row
-                          </Text>
-                        ) : null}
-                      </Box>
-                    </Box>
-                    <Box className="min-w-0 flex-1 gap-1 p-3">
-                      <Box className="flex-row items-center justify-between gap-1">
-                        <Text
-                          size="2xs"
-                          bold
-                          numberOfLines={1}
-                          className="min-w-0 flex-1 font-mono uppercase tracking-widest"
-                          style={{ color: colors.textMuted, letterSpacing: 0.06 }}
-                        >
-                          Logged
-                        </Text>
-                        <Feather name="check" size={12} color={colors.primary} />
-                      </Box>
-                      <Text size="xl" bold className="font-tabular" style={{ color: colors.text }}>
-                        {adherence.loggedDays}
-                        <Text
-                          size="xs"
-                          className="font-mono font-normal"
-                          style={{ color: colors.textMuted }}
-                        >
-                          {" "}
-                          / {RANGES.find((r) => r.id === range)?.days} days
-                        </Text>
-                      </Text>
-                      <View
-                        accessible={true}
-                        accessibilityRole="progressbar"
-                        accessibilityLabel="Logged days progress"
-                        accessibilityValue={{
-                          min: 0,
-                          max: RANGES.find((r) => r.id === range)?.days ?? 1,
-                          now: adherence.loggedDays,
-                        }}
-                        className="mt-1.5 w-full overflow-hidden rounded-none border"
-                        style={{
-                          height: 10,
-                          backgroundColor: chipTint(colors.primary, 0.18),
-                          borderWidth: borders.width,
-                          borderColor: colors.border,
-                          borderRadius: radii.none,
-                        }}
-                      >
-                        <View
-                          style={{
-                            width: `${Math.round((adherence.loggedDays / (RANGES.find((r) => r.id === range)?.days ?? 1)) * 100)}%`,
-                            height: "100%",
-                            backgroundColor: colors.primary,
-                            ...barHighlight,
-                          }}
-                        />
-                      </View>
-                    </Box>
-                    <Box className="min-w-0 flex-1 gap-1 p-3">
-                      <Box className="flex-row items-center justify-between gap-1">
-                        <Text
-                          size="2xs"
-                          bold
-                          numberOfLines={1}
-                          className="min-w-0 flex-1 font-mono uppercase tracking-widest"
-                          style={{ color: colors.textMuted, letterSpacing: 0.06 }}
-                        >
-                          On target
-                        </Text>
-                        <Feather name="target" size={12} color={colors.primary} />
-                      </Box>
-                      <Text size="xl" bold className="font-tabular" style={{ color: colors.text }}>
-                        {adherence.onTargetPct !== null ? `${adherence.onTargetPct}%` : "No data"}
-                      </Text>
-                      {adherence.onTargetPct !== null ? (
-                        <View
-                          accessible={true}
-                          accessibilityRole="progressbar"
-                          accessibilityLabel="On target rate"
-                          accessibilityValue={{
-                            min: 0,
-                            max: 100,
-                            now: adherence.onTargetPct,
-                          }}
-                          className="mt-1.5 w-full overflow-hidden rounded-none border"
-                          style={{
-                            height: 10,
-                            backgroundColor: chipTint(
-                              adherence.onTargetPct >= 70 ? colors.primary : colors.warning,
-                              0.18,
-                            ),
-                            borderWidth: borders.width,
-                            borderColor: colors.border,
-                            borderRadius: radii.none,
-                          }}
-                        >
-                          <View
-                            style={{
-                              width: `${adherence.onTargetPct}%`,
-                              height: "100%",
-                              backgroundColor:
-                                adherence.onTargetPct >= 70 ? colors.primary : colors.warning,
-                              ...barHighlight,
-                            }}
-                          />
-                        </View>
                       ) : (
-                        <Text size="2xs" className="font-mono" style={{ color: colors.textMuted }}>
-                          Log food to see on-target days.
+                        <Text
+                          size={compact ? "md" : "lg"}
+                          bold
+                          numberOfLines={1}
+                          style={{ color: colors.text }}
+                        >
+                          No data
                         </Text>
-                      )}
-                    </Box>
-                  </Box>
+                      )
+                    }
+                    footer={
+                      adherence.onTargetPct !== null ? (
+                        <ProgressBar
+                          value={adherence.onTargetPct}
+                          height={8}
+                          trackColor={chipTint(
+                            adherence.onTargetPct >= 70 ? colors.primary : colors.warning,
+                            0.18,
+                          )}
+                          fillColor={adherence.onTargetPct >= 70 ? colors.primary : colors.warning}
+                          label="On target rate"
+                          className="w-full"
+                          accessible
+                        />
+                      ) : (
+                        <Text
+                          size="2xs"
+                          numberOfLines={1}
+                          className="font-mono"
+                          style={{ color: colors.text }}
+                        >
+                          Log food
+                        </Text>
+                      )
+                    }
+                  />
                 </Box>
               </Card>
 
               {/* Week over week */}
               <Card
                 variant="elevated"
-                className={`p-4 ${isWide ? "col-span-2" : ""}`}
+                className="p-4"
                 style={
                   {
                     ...plateShadow(colors),
@@ -881,7 +965,7 @@ export default function StatsScreen() {
                 <Box className="flex-row items-center gap-2.5">
                   <IconWell icon="trending-up" accent={colors.lunch} size={36} plated />
                   <Box className="min-w-0 flex-1">
-                    <Text size="md" className="" style={{ color: colors.text, fontWeight: "700" }}>
+                    <Text size="md" style={{ color: colors.text, fontWeight: "700" }}>
                       Week over week
                     </Text>
                     <Text
@@ -921,7 +1005,7 @@ export default function StatsScreen() {
                     plated
                   />
                   <Box className="min-w-0 flex-1">
-                    <Text size="md" className="" style={{ color: colors.text, fontWeight: "700" }}>
+                    <Text size="md" style={{ color: colors.text, fontWeight: "700" }}>
                       Body weight
                     </Text>
                     {latest ? (
@@ -953,7 +1037,7 @@ export default function StatsScreen() {
                         ) : null}
                       </Box>
                     ) : (
-                      <Text size="xs" className="" style={{ color: colors.textMuted }}>
+                      <Text size="xs" style={{ color: colors.textMuted }}>
                         Not logged yet
                       </Text>
                     )}
@@ -1009,32 +1093,14 @@ export default function StatsScreen() {
                         {Math.round(goalProgress * 100)}%
                       </Text>
                     </Box>
-                    <View
-                      className="w-full overflow-hidden rounded-none border"
-                      style={{
-                        height: 12,
-                        backgroundColor: chipTint(colors.primary, 0.18),
-                        borderWidth: borders.width,
-                        borderColor: colors.border,
-                        borderRadius: radii.none,
-                      }}
-                      accessibilityRole="progressbar"
-                      accessibilityLabel="Goal progress"
-                      accessibilityValue={{
-                        min: 0,
-                        max: 100,
-                        now: Math.round(goalProgress * 100),
-                      }}
-                    >
-                      <View
-                        className="h-full rounded-none"
-                        style={{
-                          width: `${Math.round(goalProgress * 100)}%`,
-                          backgroundColor: colors.primary,
-                          ...barHighlight,
-                        }}
-                      />
-                    </View>
+                    <ProgressBar
+                      value={Math.round(goalProgress * 100)}
+                      height={12}
+                      trackColor={chipTint(colors.primary, 0.18)}
+                      fillColor={colors.primary}
+                      label="Goal progress"
+                      className="w-full"
+                    />
                   </Box>
                 ) : null}
 
@@ -1083,7 +1149,17 @@ export default function StatsScreen() {
                       accessibilityLabel={`Body weight trend, ${formatWeight(weightChartData[0].value, settings.units)} to ${formatWeight(weightChartData[weightChartData.length - 1].value, settings.units)}`}
                     />
                   ) : (
-                    weightEmptyState
+                    <EmptyState
+                      icon="activity"
+                      iconColor={colors.primary}
+                      title={`No weight logged ${range === "1w" ? "this week" : "in this range"} yet.`}
+                      variant="compact"
+                      action={
+                        <Button size="md" onPress={openLogWeight} accessibilityLabel="Log weight">
+                          <ButtonText>Log weight</ButtonText>
+                        </Button>
+                      }
+                    />
                   )}
                 </View>
 
@@ -1098,7 +1174,7 @@ export default function StatsScreen() {
                   >
                     <Feather name="map-pin" size={15} color={colors.primary} />
                     <Box className="min-w-[120px] flex-1">
-                      <Text size="xs" bold className="" style={{ color: colors.text }}>
+                      <Text size="xs" bold style={{ color: colors.text }}>
                         {formatDisplayDate(selectedWeight.date)}
                       </Text>
                       <Box className="flex-row flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
@@ -1173,7 +1249,7 @@ export default function StatsScreen() {
                 <Box className="flex-row items-center gap-2.5">
                   <IconWell icon="zap" accent={colors.primary} size={36} plated />
                   <Box className="min-w-0 flex-1">
-                    <Text size="md" className="" style={{ color: colors.text, fontWeight: "700" }}>
+                    <Text size="md" style={{ color: colors.text, fontWeight: "700" }}>
                       Calories
                     </Text>
                     {avgKcal !== null ? (
@@ -1231,7 +1307,12 @@ export default function StatsScreen() {
                       accessibilityLabel={`Calories per day, ${calorieChartData.length} days`}
                     />
                   ) : (
-                    caloriesEmptyState
+                    <EmptyState
+                      icon="zap"
+                      iconColor={colors.primary}
+                      title={`No diary entries ${range === "1w" ? "this week" : "in this range"} yet.`}
+                      variant="compact"
+                    />
                   )}
                 </View>
 
@@ -1243,9 +1324,9 @@ export default function StatsScreen() {
                     <Text size="xs" bold className="font-tabular" style={{ color: colors.text }}>
                       {Math.round(selectedKcal.value)} kcal
                       {settings.calorie_goal > 0
-                        ? selectedKcal.value > settings.calorie_goal
-                          ? ` (+${Math.round(selectedKcal.value - settings.calorie_goal)})`
-                          : ` (-${Math.round(settings.calorie_goal - selectedKcal.value)})`
+                        ? formatSignedDelta(selectedKcal.value - settings.calorie_goal, (value) =>
+                            String(Math.round(value)),
+                          )
                         : ""}
                     </Text>
                   </Box>
@@ -1257,7 +1338,7 @@ export default function StatsScreen() {
                 <Box className="flex-row items-center gap-2.5">
                   <IconWell icon="pie-chart" accent={colors.breakfast} size={36} plated />
                   <Box className="min-w-0 flex-1">
-                    <Text size="md" className="" style={{ color: colors.text, fontWeight: "700" }}>
+                    <Text size="md" style={{ color: colors.text, fontWeight: "700" }}>
                       Macronutrients
                     </Text>
                     {avgMacros ? (
@@ -1424,7 +1505,7 @@ export default function StatsScreen() {
                     plated
                   />
                   <Box className="min-w-0 flex-1">
-                    <Text size="md" className="" style={{ color: colors.text, fontWeight: "700" }}>
+                    <Text size="md" style={{ color: colors.text, fontWeight: "700" }}>
                       Water
                     </Text>
                     <Text
@@ -1473,9 +1554,9 @@ export default function StatsScreen() {
                     <Text size="xs" bold className="font-tabular" style={{ color: colors.text }}>
                       {formatWaterAmount(selectedWater.value, settings.units)}
                       {settings.water_goal_ml > 0
-                        ? selectedWater.value > settings.water_goal_ml
-                          ? ` (+${formatWaterAmount(selectedWater.value - settings.water_goal_ml, settings.units)})`
-                          : ` (-${formatWaterAmount(settings.water_goal_ml - selectedWater.value, settings.units)})`
+                        ? formatSignedDelta(selectedWater.value - settings.water_goal_ml, (value) =>
+                            formatWaterAmount(value, settings.units),
+                          )
                         : ""}
                     </Text>
                   </Box>

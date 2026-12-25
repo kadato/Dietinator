@@ -1,4 +1,4 @@
-import type { ComponentProps, ReactNode } from "react"
+import type { ComponentProps } from "react"
 import { Text, View, type StyleProp, type ViewStyle } from "react-native"
 import { Feather } from "@expo/vector-icons"
 import { useTheme } from "@/hooks/useTheme"
@@ -11,8 +11,6 @@ type Props = {
   accent: string
   title: string
   subtitle?: string
-  /** Optional key or control pinned to the right of the title. */
-  trailing?: ReactNode
   style?: StyleProp<ViewStyle>
 }
 
@@ -22,7 +20,7 @@ type Props = {
  * screen has one. Replaces the hand-rolled headers that drifted in size
  * (14 to 24px) and tone (solid, tint, pale) from screen to screen.
  */
-export function ScreenHeader({ icon, accent, title, subtitle, trailing, style }: Props) {
+export function ScreenHeader({ icon, accent, title, subtitle, style }: Props) {
   const { colors } = useTheme()
   return (
     <View style={[{ flexDirection: "row", alignItems: "center", gap: 12 }, style]}>
@@ -57,7 +55,6 @@ export function ScreenHeader({ icon, accent, title, subtitle, trailing, style }:
           </Text>
         ) : null}
       </View>
-      {trailing}
     </View>
   )
 }

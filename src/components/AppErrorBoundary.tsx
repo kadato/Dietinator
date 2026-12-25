@@ -8,7 +8,18 @@ type Props = {
 }
 
 type State = {
-  error: Error | null
+  hasError: boolean
+  error: unknown
+}
+
+function formatError(error: unknown): string {
+  if (error instanceof Error) return error.message
+  if (typeof error === "string") return error
+  try {
+    return JSON.stringify(error) ?? String(error)
+  } catch {
+    return String(error)
+  }
 }
 
 /**
@@ -20,18 +31,18 @@ type State = {
  * context; it follows the system color scheme instead.
  */
 export class AppErrorBoundary extends React.Component<Props, State> {
-  state: State = { error: null }
+  state: State = { hasError: false, error: null }
 
-  static getDerivedStateFromError(error: Error): State {
-    return { error }
+  static getDerivedStateFromError(error: unknown): State {
+    return { hasError: true, error }
   }
 
   private handleReload = () => {
-    this.setState({ error: null })
+    this.setState({ hasError: false, error: null })
   }
 
   render() {
-    if (!this.state.error) return this.props.children
+    if (!this.state.hasError) return this.props.children
 
     const scheme = Appearance.getColorScheme() === "light" ? "light" : "dark"
     const colors = scheme === "light" ? lightColors : darkColors
@@ -47,7 +58,7 @@ export class AppErrorBoundary extends React.Component<Props, State> {
           Your diary is safe. Data lives on this device and nothing was lost.
         </Text>
         <ScrollView style={styles.details}>
-          <Text style={styles.detailText}>{String(this.state.error.message)}</Text>
+          <Text style={styles.detailText}>{formatError(this.state.error)}</Text>
         </ScrollView>
         <Pressable style={[styles.button]} onPress={this.handleReload} accessibilityRole="button">
           <Text style={styles.buttonText}>Try again</Text>

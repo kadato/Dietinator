@@ -11,22 +11,18 @@ import { IconWell } from "@/components/IconWell"
 
 type Props = {
   title: string
-  /** Section icon. When set, the header shows a plated solid well. */
-  icon?: ComponentProps<typeof Feather>["name"]
+  /** Section icon. */
+  icon: ComponentProps<typeof Feather>["name"]
   /** Well fill. Defaults to primary. */
   accent?: string
-  subtitle?: string
   children: ReactNode
 }
 
 /**
- * Settings section header over a plated card. With an icon, the header is
- * the same pattern as ScreenHeader at a smaller size: plated solid well,
- * bold uppercase title, muted subtitle. Without one it keeps the accent
- * tick, but the title still gets real weight (the gluestack bold prop is
- * a no-op in this theme, so weight is set inline).
+ * Settings section header over a plated card, matching ScreenHeader at a
+ * smaller size: plated solid well, bold uppercase title.
  */
-export function SettingsSection({ title, icon, accent, subtitle, children }: Props) {
+export function SettingsSection({ title, icon, accent, children }: Props) {
   const { colors } = useTheme()
   const wellAccent = accent ?? colors.primary
   return (
@@ -40,11 +36,7 @@ export function SettingsSection({ title, icon, accent, subtitle, children }: Pro
           paddingHorizontal: 4,
         }}
       >
-        {icon ? (
-          <IconWell icon={icon} accent={wellAccent} size={40} plated />
-        ) : (
-          <View style={{ width: 4, height: 14, backgroundColor: colors.primary }} />
-        )}
+        <IconWell icon={icon} accent={wellAccent} size={40} plated />
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text
             style={{
@@ -58,20 +50,6 @@ export function SettingsSection({ title, icon, accent, subtitle, children }: Pro
           >
             {title}
           </Text>
-          {subtitle ? (
-            <Text
-              numberOfLines={2}
-              style={{
-                fontFamily: fonts.mono,
-                fontSize: 13,
-                lineHeight: 18,
-                color: colors.textMuted,
-                marginTop: 1,
-              }}
-            >
-              {subtitle}
-            </Text>
-          ) : null}
         </View>
       </View>
       <Plate>

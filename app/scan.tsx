@@ -27,6 +27,7 @@ import { toDateKey } from "@/utils/date"
 import { routeParam } from "@/utils/route"
 import { useTheme } from "@/hooks/useTheme"
 import { useThemedStyles } from "@/hooks/useThemedStyles"
+import { useKeyboardHeight } from "@/hooks/useKeyboardVisible"
 import { useReduceMotion } from "@/hooks/useReduceMotion"
 import { useSafeBack } from "@/hooks/useSafeBack"
 import { useEscapeToClose } from "@/hooks/useEscapeToClose"
@@ -113,26 +114,6 @@ const cameraStyles = StyleSheet.create({
     fontFamily: fonts.mono,
     textTransform: "uppercase",
     letterSpacing: 0.06,
-  },
-  headerOverlay: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
-    paddingHorizontal: 16,
-    pointerEvents: "box-none",
-  },
-  headerBarOverlay: {
-    backgroundColor: "rgba(0,0,0,0.45)",
-    borderColor: "rgba(255,255,255,0.15)",
-  },
-  headerTitle: {
-    color: "#ffffff",
-    fontSize: 14,
-    fontWeight: "700",
-    fontFamily: fonts.mono,
-    textTransform: "uppercase",
-    letterSpacing: 0.04,
   },
 })
 
@@ -270,23 +251,7 @@ export default function ScanScreen() {
   const [cameraKey, setCameraKey] = useState(0)
   // Mobile-web virtual keyboard covers the fixed lookup keys. Track it like
   // the food search does so the barcode field and lookup stay visible.
-  const [keyboardHeight, setKeyboardHeight] = useState(0)
-
-  useEffect(() => {
-    if (!MANUAL_SCAN_ON_WEB) return
-    if (Platform.OS !== "web" || typeof window === "undefined" || !window.visualViewport) return
-    const vv = window.visualViewport
-    const update = () => {
-      const offset = Math.max(0, Math.round(window.innerHeight - vv.height))
-      setKeyboardHeight(offset > 50 ? offset : 0)
-    }
-    vv.addEventListener("resize", update)
-    vv.addEventListener("scroll", update)
-    return () => {
-      vv.removeEventListener("resize", update)
-      vv.removeEventListener("scroll", update)
-    }
-  }, [])
+  const { keyboardHeight } = useKeyboardHeight({ enabled: MANUAL_SCAN_ON_WEB })
 
   useEffect(() => {
     if (!MANUAL_SCAN_ON_WEB && !permission?.granted && permission?.canAskAgain !== false) {
@@ -329,6 +294,7 @@ export default function ScanScreen() {
     scanningRef.current = true
     setLoading(true)
     setLastBarcode(barcode)
+    setResults([])
     setNotFound(false)
     // Scan states are visual-only overlays otherwise; screen readers get
     // the same timeline spoken.
@@ -934,43 +900,6 @@ const createStyles = (colors: ColorPalette) =>
       textTransform: "uppercase",
       letterSpacing: 0.06,
       fontSize: 12,
-    },
-    headerFlow: {
-      paddingHorizontal: spacing.md,
-      paddingBottom: spacing.sm,
-    },
-    headerBar: {
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "space-between",
-      borderRadius: radii.none,
-      paddingLeft: spacing.md,
-      paddingRight: spacing.sm,
-      paddingVertical: spacing.sm,
-      borderWidth: borders.width,
-    },
-    headerTitleWrap: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: spacing.sm,
-    },
-    headerTitle: {
-      color: colors.text,
-      fontSize: 14,
-      fontWeight: "700",
-      fontFamily: fonts.mono,
-      textTransform: "uppercase",
-      letterSpacing: 0.04,
-    },
-    closeBtn: {
-      width: 44,
-      height: 44,
-      borderRadius: radii.none,
-      borderWidth: borders.width,
-      borderColor: colors.border,
-      backgroundColor: colors.surfaceAlt,
-      alignItems: "center",
-      justifyContent: "center",
     },
     center: {
       flex: 1,

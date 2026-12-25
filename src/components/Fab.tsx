@@ -23,7 +23,7 @@ type Props = {
   tone?: "primary" | "surface" | "danger"
   /** Disables presses and dims the button, for example while saving. */
   disabled?: boolean
-  /** Md is default at 56px, or sm at 44px for secondary buttons in FAB clusters. */
+  /** Md is default at 58px, or sm at 44px for secondary buttons in FAB clusters. */
   size?: "md" | "sm"
 }
 
@@ -86,7 +86,7 @@ export function Fab({
   // opacity cue and drops the slide. Hover (web) previews the pressed state.
   const collapsed = !disabled && (pressed || hovered)
   const slide = collapsed && !reduceMotion ? plates.md : 0
-  const interactionStyle = disabled ? styles.disabled : styles.idle
+  const interactionStyle = disabled && styles.disabled
   const shape =
     size === "sm"
       ? label
@@ -187,5 +187,4 @@ const styles = StyleSheet.create({
   disabled: {
     opacity: 0.5,
   },
-  idle: {},
 })

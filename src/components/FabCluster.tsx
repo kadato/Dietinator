@@ -55,13 +55,15 @@ export function FabCluster({
   gap = 12,
   insetX = 20,
 }: Props) {
-  const rightInset = insetX
-  const leftInset = insetX
-
   return (
     <>
       {left ? (
-        <View style={[styles.cluster, { left: leftInset, bottom: bottomOffset, gap }]}>{left}</View>
+        <View
+          pointerEvents="box-none"
+          style={[styles.cluster, { left: insetX, bottom: bottomOffset, gap }]}
+        >
+          {left}
+        </View>
       ) : null}
       {center ? (
         <View
@@ -73,10 +75,11 @@ export function FabCluster({
       ) : null}
       {right ? (
         <View
+          pointerEvents="box-none"
           style={[
             styles.cluster,
             styles.clusterRight,
-            { right: rightInset, bottom: bottomOffset, gap },
+            { right: insetX, bottom: bottomOffset, gap },
           ]}
         >
           {right}

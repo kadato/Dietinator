@@ -86,13 +86,13 @@ export function FoodDatabaseCountryPicker({ visible, selectedCode, onSelect, onC
             accessibilityRole="button"
             accessibilityLabel="Close"
           >
-            <Feather name="x" size={22} color={styles.closeIcon.color} />
+            <Feather name="x" size={22} color={colors.text} />
           </Pressable>
         </View>
         <TextInput
           style={styles.search}
           placeholder="Search country…"
-          placeholderTextColor={styles.searchPlaceholder.color}
+          placeholderTextColor={colors.textMuted}
           value={filter}
           onChangeText={setFilter}
           autoCapitalize="none"
@@ -127,9 +127,7 @@ export function FoodDatabaseCountryPicker({ visible, selectedCode, onSelect, onC
                 <Text style={[styles.rowLabel, selected && styles.rowLabelSelected]}>
                   {item.label}
                 </Text>
-                {selected ? (
-                  <Feather name="check" size={18} color={styles.checkmark.color} />
-                ) : null}
+                {selected ? <Feather name="check" size={18} color={colors.primary} /> : null}
               </Pressable>
             )
           }}
@@ -163,7 +161,6 @@ const createStyles = (colors: ColorPalette) =>
       fontSize: 16,
       fontWeight: "700",
       color: colors.text,
-      flex: 1,
       fontFamily: fonts.mono,
       fontVariant: ["tabular-nums"],
       textTransform: "uppercase",
@@ -181,7 +178,6 @@ const createStyles = (colors: ColorPalette) =>
       boxShadow: "none",
       elevation: 0,
     },
-    closeIcon: { color: colors.text },
     hint: {
       fontSize: 13,
       color: colors.textMuted,
@@ -204,7 +200,6 @@ const createStyles = (colors: ColorPalette) =>
       ...plateShadow(colors),
       elevation: 0,
     },
-    searchPlaceholder: { color: colors.textMuted },
     row: {
       flexDirection: "row",
       alignItems: "center",
@@ -236,7 +231,6 @@ const createStyles = (colors: ColorPalette) =>
       textTransform: "uppercase",
       letterSpacing: 0.4,
     },
-    checkmark: { color: colors.primary },
     empty: {
       textAlign: "center",
       color: colors.textMuted,

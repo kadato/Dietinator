@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import {
   KeyboardAvoidingView,
   Platform,
@@ -50,31 +50,48 @@ export default function LoginScreen() {
   const [googleHelpExpanded, setGoogleHelpExpanded] = useState(false)
   const [loading, setLoading] = useState(false)
   const [demoLoading, setDemoLoading] = useState(false)
-  const [demoBoot] = useState(() => isDemoQuery())
+  const [demoBoot, setDemoBoot] = useState(() => isDemoQuery())
   const [formError, setFormError] = useState<string | null>(null)
   const togglePress = usePressedState()
   const passwordRef = useRef<TextInput>(null)
+
+  const startDemo = useCallback(
+    async (isCancelled?: () => boolean) => {
+      await seedDemoSession()
+      await refreshSettings()
+      await refreshAuth()
+      if (!isCancelled?.()) router.replace("/(tabs)")
+    },
+    [refreshAuth, refreshSettings, router],
+  )
 
   useEffect(() => {
     let cancelled = false
     ;(async () => {
       if (isDemoQuery()) {
-        await seedDemoSession()
-        await refreshSettings()
-        await refreshAuth()
-        if (!cancelled) router.replace("/(tabs)")
+        try {
+          await startDemo(() => cancelled)
+        } catch (error) {
+          if (cancelled) return
+          setDemoBoot(false)
+          showError(error, "Could not start the demo.")
+        }
         return
       }
-      const remembered = await getRememberedLogin()
-      if (cancelled || !remembered) return
-      setEmail(remembered.email)
-      setPassword(remembered.password)
-      setRememberMe(true)
+      try {
+        const remembered = await getRememberedLogin()
+        if (cancelled || !remembered) return
+        setEmail(remembered.email)
+        setPassword(remembered.password)
+        setRememberMe(true)
+      } catch (error) {
+        if (!cancelled) showError(error, "Could not restore your saved login.")
+      }
     })()
     return () => {
       cancelled = true
     }
-  }, [refreshAuth, refreshSettings, router])
+  }, [router, showError, startDemo])
 
   const handleLogin = async () => {
     if (loading) return
@@ -233,20 +250,22 @@ export default function LoginScreen() {
                 </View>
               </Plate>
             )}
-            <Text
-              size={isWide ? "xl" : "3xl"}
-              bold
-              accessibilityRole="header"
-              className={`${isWide ? "hidden" : ""} text-center uppercase tracking-widest`}
-              style={{
-                fontFamily: fonts.mono,
-                fontWeight: "700",
-                letterSpacing: 0.06,
-                color: colors.text,
-              }}
-            >
-              {isWide ? "Sign in" : "Dietinator"}
-            </Text>
+            {!isWide ? (
+              <Text
+                size="3xl"
+                bold
+                accessibilityRole="header"
+                className="text-center uppercase tracking-widest"
+                style={{
+                  fontFamily: fonts.mono,
+                  fontWeight: "700",
+                  letterSpacing: 0.06,
+                  color: colors.text,
+                }}
+              >
+                Dietinator
+              </Text>
+            ) : null}
             {!isWide ? (
               <Text
                 size="sm"
@@ -274,7 +293,6 @@ export default function LoginScreen() {
                 <Text
                   size="xs"
                   bold
-                  nativeID="login-email-label"
                   className="mb-1 font-mono uppercase tracking-widest"
                   style={{ color: colors.textMuted, fontFamily: fonts.mono, letterSpacing: 0.06 }}
                 >
@@ -314,7 +332,6 @@ export default function LoginScreen() {
                 <Text
                   size="xs"
                   bold
-                  nativeID="login-password-label"
                   className="mb-1 mt-4 font-mono uppercase tracking-widest"
                   style={{ color: colors.textMuted, fontFamily: fonts.mono, letterSpacing: 0.06 }}
                 >
@@ -383,7 +400,6 @@ export default function LoginScreen() {
                     size="sm"
                     accessibilityRole="alert"
                     accessibilityLiveRegion="polite"
-                    nativeID="login-form-error"
                     style={{ color: colors.danger, fontFamily: fonts.mono, marginTop: 8 }}
                   >
                     {formError}
@@ -470,10 +486,7 @@ export default function LoginScreen() {
                   onPress={async () => {
                     setDemoLoading(true)
                     try {
-                      await seedDemoSession()
-                      await refreshSettings()
-                      await refreshAuth()
-                      router.replace("/(tabs)")
+                      await startDemo()
                     } catch (error) {
                       showError(error, "Could not start the demo.")
                     } finally {

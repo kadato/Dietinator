@@ -8,10 +8,10 @@ import { Box } from "@ui/box"
 import { Text } from "@ui/text"
 
 /**
- * Lightweight markdown renderer for controlled content (release changelogs).
- * Supports headings, bullet/numbered lists, bold, italic, inline code, fenced
- * code, blockquotes, links and horizontal rules, enough for the notes the
- * release pipeline generates, with full styling control.
+ * Lightweight markdown renderer for controlled content (release changelogs
+ * and AI assistant responses). Supports headings, bullet/numbered lists, bold,
+ * italic, inline code, fenced code, blockquotes, links, GFM pipe tables and
+ * horizontal rules.
  */
 
 type InlineToken =
@@ -68,6 +68,7 @@ function parseInline(source: string): InlineToken[] {
 const BULLET = /^[-*]\s+(.*)$/
 const NUMBERED = /^\d+\.\s+(.*)$/
 const HEADING = /^(#{1,3})\s+(.*)$/
+const HR = /^(-{3,}|\*{3,})$/
 
 /** GFM-style pipe table row splitter (controlled AI content, no escaped pipes). */
 function splitRow(line: string): string[] | null {
@@ -134,7 +135,7 @@ function parseBlocks(source: string): Block[] {
       i += 1
       continue
     }
-    if (/^(-{3,}|\*{3,})$/.test(trimmed)) {
+    if (HR.test(trimmed)) {
       blocks.push({ type: "hr" })
       i += 1
       continue
@@ -180,7 +181,9 @@ function parseBlocks(source: string): Block[] {
         HEADING.test(line) ||
         BULLET.test(line) ||
         NUMBERED.test(line) ||
+        HR.test(line) ||
         line.startsWith(">") ||
+        line.startsWith("|") ||
         line.startsWith("```")
       ) {
         break
@@ -282,15 +285,19 @@ function BlockContent({
         </Text>
       )
     }
-    case "list":
+    case "list": {
+      const markerWidth = block.ordered
+        ? Math.max(16, Math.ceil(`${block.items.length}.`.length * bodyFontSize * 0.65))
+        : 16
       return (
         <Box className="gap-1">
           {block.items.map((item, index) => (
             <Box key={index} className="flex-row items-start gap-2">
               <Text
-                size="sm"
-                className="w-4 text-right"
+                numberOfLines={1}
+                className="text-right"
                 style={{
+                  width: markerWidth,
                   color: colors.textMuted,
                   fontFamily: fonts.mono,
                   fontSize: bodyFontSize,
@@ -321,6 +328,7 @@ function BlockContent({
           ))}
         </Box>
       )
+    }
     case "code":
       return (
         <Box

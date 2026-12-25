@@ -42,28 +42,37 @@ export function MealSlotModal({ visible, title, initialDateKey, onSelect, onClos
   const nextPress = usePressedState()
   // Per-slot press tracking so the pressed tint never sticks if a gesture
   // cancels without sending onPressOut (seen on Android Fabric).
+  const breakfastPress = usePressedState()
+  const lunchPress = usePressedState()
+  const dinnerPress = usePressedState()
+  const snackPress = usePressedState()
   const pressedSlots: Record<MealType, ReturnType<typeof usePressedState>> = {
-    breakfast: usePressedState(),
-    lunch: usePressedState(),
-    dinner: usePressedState(),
-    snack: usePressedState(),
+    breakfast: breakfastPress,
+    lunch: lunchPress,
+    dinner: dinnerPress,
+    snack: snackPress,
   }
+  const clearBreakfastPress = breakfastPress.onPressOut
+  const clearLunchPress = lunchPress.onPressOut
+  const clearDinnerPress = dinnerPress.onPressOut
+  const clearSnackPress = snackPress.onPressOut
 
   // Every open resets the target day. Pressed tints are cleared on close
   // via effect so a sheet that closed before onPressOut does not stay highlighted.
   if (visible !== lastVisible) {
     setLastVisible(visible)
+    setPickerOpen(false)
     if (visible) setDateKey(initialDateKey ?? toDateKey())
   }
 
   useEffect(() => {
     if (!visible) {
-      pressedSlots.breakfast.onPressOut()
-      pressedSlots.lunch.onPressOut()
-      pressedSlots.dinner.onPressOut()
-      pressedSlots.snack.onPressOut()
+      clearBreakfastPress()
+      clearLunchPress()
+      clearDinnerPress()
+      clearSnackPress()
     }
-  }, [visible, pressedSlots.breakfast, pressedSlots.dinner, pressedSlots.lunch, pressedSlots.snack])
+  }, [visible, clearBreakfastPress, clearLunchPress, clearDinnerPress, clearSnackPress])
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
@@ -86,7 +95,7 @@ export function MealSlotModal({ visible, title, initialDateKey, onSelect, onClos
         <Plate style={{ width: "100%", maxWidth: 420 }}>
           <Box
             accessibilityViewIsModal={true}
-            className="w-full overflow-hidden rounded-none"
+            className="w-full overflow-hidden"
             style={{
               borderWidth: borders.width,
               borderColor: colors.border,
@@ -198,7 +207,7 @@ export function MealSlotModal({ visible, title, initialDateKey, onSelect, onClos
                       onPress={() => onSelect(slot, dateKey)}
                       onPressIn={press.onPressIn}
                       onPressOut={press.onPressOut}
-                      className="flex-row items-center gap-3.5 rounded-none border px-3 py-3"
+                      className="flex-row items-center gap-3.5 px-3 py-3"
                       style={{
                         borderWidth: borders.width,
                         borderColor: colors.border,
@@ -209,7 +218,7 @@ export function MealSlotModal({ visible, title, initialDateKey, onSelect, onClos
                       accessibilityLabel={`Log into ${MEAL_LABELS[slot]}`}
                     >
                       <Box
-                        className="h-10 w-10 items-center justify-center rounded-none border"
+                        className="h-10 w-10 items-center justify-center"
                         style={{
                           backgroundColor: colors[slot],
                           borderColor: colors.border,
@@ -234,7 +243,7 @@ export function MealSlotModal({ visible, title, initialDateKey, onSelect, onClos
                       <Text
                         size="md"
                         bold
-                        className="flex-1 uppercase tracking-widest"
+                        className="flex-1 uppercase"
                         style={{ fontFamily: fonts.mono, letterSpacing: 0.04, color: colors.text }}
                       >
                         {MEAL_LABELS[slot]}

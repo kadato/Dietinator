@@ -11,6 +11,7 @@ import { Feather } from "@expo/vector-icons"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import type { GitHubRelease } from "@/services/updates"
 import { getApkAsset } from "@/services/updates"
+import { MONTHS_SHORT } from "@/utils/date"
 import { Markdown } from "@/components/Markdown"
 import { useEscapeToClose } from "@/hooks/useEscapeToClose"
 import { useTheme } from "@/hooks/useTheme"
@@ -30,26 +31,11 @@ type Props = {
   onDownload: () => void
 }
 
-const RELEASE_MONTHS = [
-  "Jan",
-  "Feb",
-  "Mar",
-  "Apr",
-  "May",
-  "Jun",
-  "Jul",
-  "Aug",
-  "Sep",
-  "Oct",
-  "Nov",
-  "Dec",
-] as const
-
 function formatReleaseDate(publishedAt: string | null): string {
   if (!publishedAt) return ""
   const date = new Date(publishedAt)
   if (Number.isNaN(date.getTime())) return ""
-  return `${RELEASE_MONTHS[date.getMonth()]} ${date.getDate()}, ${date.getFullYear()}`
+  return `${MONTHS_SHORT[date.getMonth()]} ${date.getDate()}, ${date.getFullYear()}`
 }
 
 export function UpdateDialog({
@@ -135,7 +121,6 @@ export function UpdateDialog({
               <Box className="min-w-0 flex-1">
                 <Text
                   size="xl"
-                  className=""
                   style={{
                     fontWeight: "700",
                     color: colors.text,
@@ -204,7 +189,7 @@ export function UpdateDialog({
                   <Text
                     size="xs"
                     bold
-                    className="mb-2 uppercase tracking-wide"
+                    className="mb-2"
                     style={{
                       color: colors.textMuted,
                       fontFamily: fonts.mono,
@@ -217,11 +202,7 @@ export function UpdateDialog({
                   <Markdown source={release.notes} />
                 </>
               ) : (
-                <Text
-                  size="sm"
-                  className=""
-                  style={{ color: colors.textMuted, fontFamily: fonts.mono }}
-                >
+                <Text size="sm" style={{ color: colors.textMuted, fontFamily: fonts.mono }}>
                   No release notes published for this version.
                 </Text>
               )}
@@ -280,10 +261,7 @@ export function UpdateDialog({
                       borderRadius: radii.none,
                       borderWidth: borders.width,
                       borderColor: colors.primary,
-                      boxShadow: "none",
                       elevation: 0,
-                      minWidth: 0,
-                      flexShrink: 1,
                     }}
                   >
                     {downloading ? <ButtonSpinner style={{ flexShrink: 0 }} /> : null}
@@ -310,7 +288,6 @@ export function UpdateDialog({
                 hitSlop={8}
                 disabled={downloading}
                 className="items-center justify-center py-1"
-                style={[]}
                 accessibilityRole="button"
                 accessibilityLabel="Don't ask again"
               >

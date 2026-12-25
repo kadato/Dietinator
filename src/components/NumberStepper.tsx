@@ -16,6 +16,7 @@ import { useTheme } from "@/hooks/useTheme"
 import { usePressedState } from "@/hooks/usePressedState"
 import { spacing, fonts, type ColorPalette, borders, radii, plateShadow } from "@/theme"
 import { mixColors } from "@/utils/color"
+import { formatNumber } from "@/utils/format"
 
 type NumberStepperProps = {
   value: string
@@ -37,11 +38,6 @@ type NumberStepperProps = {
   onBlur?: () => void
   inputRef?: React.RefObject<RNTextInput | null>
   style?: StyleProp<ViewStyle>
-}
-
-function formatStepValue(value: number, decimals: number): string {
-  if (!Number.isFinite(value)) return ""
-  return String(Number(value.toFixed(decimals)))
 }
 
 export function NumberStepper({
@@ -98,6 +94,7 @@ export function NumberStepper({
     if (restoreOnEmpty && value === "" && ghost !== "") {
       onChangeText(ghost)
     }
+    setGhost("")
     onBlur?.()
   }, [ghost, onBlur, onChangeText, restoreOnEmpty, value])
 
@@ -116,7 +113,7 @@ export function NumberStepper({
       const parsedCurrent = Number(source !== "" ? source : ghost)
       const base = Number.isFinite(parsedCurrent) ? parsedCurrent : 0
       const next = Math.max(min, base + direction * step)
-      const formatted = formatStepValue(next, decimals)
+      const formatted = Number.isFinite(next) ? formatNumber(next, decimals) : ""
       if (fromRepeat) {
         valueRef.current = formatted
       }
@@ -160,7 +157,13 @@ export function NumberStepper({
       style={[
         unit ? styles.inputInner : styles.input,
         sm && (unit ? styles.inputInnerSm : styles.inputSm),
-        unit ? { width: inputWidth ?? 64 } : inputWidth != null ? { width: inputWidth } : null,
+        unit
+          ? inputWidth != null
+            ? styles.inputInnerFlex
+            : { width: 64 }
+          : inputWidth != null
+            ? { width: inputWidth }
+            : null,
         !unit && isFocused ? styles.inputFocused : null,
       ]}
       keyboardType={Platform.OS === "ios" ? "numbers-and-punctuation" : "decimal-pad"}
@@ -194,7 +197,6 @@ export function NumberStepper({
         hitSlop={sm ? 8 : 4}
         style={[
           styles.btn,
-          sm && styles.btnSm,
           minusDisabled && styles.btnDisabled,
           minusPress.pressed && !minusDisabled && styles.btnPressed,
         ]}
@@ -211,7 +213,6 @@ export function NumberStepper({
         <View
           style={[
             styles.inputWrap,
-            sm && styles.inputWrapSm,
             inputWidth != null ? { width: inputWidth } : styles.inputWrapFlex,
             isFocused && styles.inputWrapFocused,
           ]}
@@ -232,7 +233,7 @@ export function NumberStepper({
           stopRepeat()
         }}
         hitSlop={sm ? 8 : 4}
-        style={[styles.btn, sm && styles.btnSm, plusPress.pressed && styles.btnPressed]}
+        style={[styles.btn, plusPress.pressed && styles.btnPressed]}
         accessibilityRole="button"
         accessibilityLabel={`Increase ${accessibilityLabel}`}
       >
@@ -265,7 +266,6 @@ const createStyles = (colors: ColorPalette) =>
       ...plateShadow(colors),
       elevation: 0,
     },
-    btnSm: { width: 44, height: 44, borderRadius: radii.none },
     btnDisabled: { opacity: 0.4 },
     btnPressed: { opacity: 0.7 },
     input: {
@@ -295,15 +295,8 @@ const createStyles = (colors: ColorPalette) =>
       flexShrink: 0,
       width: 68,
       minWidth: 56,
-      height: 44,
-      paddingVertical: 0,
       paddingHorizontal: spacing.xs,
       fontSize: 14,
-      fontWeight: "700",
-      fontFamily: fonts.mono,
-      fontVariant: ["tabular-nums"],
-      textTransform: "uppercase",
-      letterSpacing: 0.4,
     },
     inputFocused: {
       borderColor: colors.primary,
@@ -323,9 +316,6 @@ const createStyles = (colors: ColorPalette) =>
       borderColor: colors.border,
       ...plateShadow(colors),
       elevation: 0,
-    },
-    inputWrapSm: {
-      height: 44,
     },
     inputWrapFlex: {
       flexGrow: 1,
@@ -353,8 +343,11 @@ const createStyles = (colors: ColorPalette) =>
       elevation: 0,
     },
     inputInnerSm: {
-      paddingHorizontal: 0,
       fontSize: 14,
+    },
+    inputInnerFlex: {
+      flexGrow: 1,
+      flexShrink: 1,
     },
     unitSuffix: {
       flexShrink: 0,

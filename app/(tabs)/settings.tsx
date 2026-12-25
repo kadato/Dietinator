@@ -127,7 +127,7 @@ function SettingsRow({
   const iconBox = <IconWell icon={icon} accent={tint} size={40} plated />
   const titleBox = (
     <Box className="min-w-0 flex-1">
-      <Text size="sm" className="" style={{ color: colors.text, fontWeight: "700" }}>
+      <Text size="sm" style={{ color: colors.text, fontWeight: "700" }}>
         {title}
       </Text>
       {subtitle ? (
@@ -318,24 +318,16 @@ const SETTINGS_SECTIONS = [
     id: "goals",
     label: "Goals and nutrition",
     icon: "flag" as const,
-    getSubtitleParts: (s: AppSettings) => [
-      `${Math.round(s.calorie_goal)} kcal`,
-      `${Math.round(s.protein_goal)}g P`,
-      `${Math.round(s.carbs_goal)}g C`,
-      `${Math.round(s.fat_goal)}g F`,
-    ],
   },
   {
     id: "device",
     label: "Device and preferences",
     icon: "sliders" as const,
     getSubtitleParts: (s: AppSettings, country: string) => {
-      const pref = s.theme_preference ?? "system"
-      const label = pref === "system" ? "System" : (getTheme(pref)?.label ?? pref)
       return [
         `Database: ${getFoodDatabaseCountryLabel(country)}`,
         s.units === "imperial" ? "Units: imperial" : "Units: metric",
-        `Theme: ${label}`,
+        `Theme: ${resolveThemePreference(s.theme_preference).label}`,
       ]
     },
   },
@@ -361,6 +353,29 @@ const SETTINGS_SECTIONS = [
 ] as const
 
 type SettingsSectionId = (typeof SETTINGS_SECTIONS)[number]["id"]
+
+function resolveThemePreference(preference: string | null | undefined) {
+  const pref = preference ?? "system"
+  if (pref === "system") return { pref, label: "System", group: null }
+  const def = getTheme(pref)
+  return { pref, label: def?.label ?? pref, group: def?.group ?? null }
+}
+
+function sectionAccent(
+  id: SettingsSectionId,
+  colors: ReturnType<typeof useTheme>["colors"],
+): string {
+  switch (id) {
+    case "goals":
+      return colors.breakfast
+    case "device":
+      return colors.weight ?? colors.primary
+    case "data":
+      return colors.warning
+    default:
+      return colors.dinner
+  }
+}
 
 /**
  * Goals tab owns its own form state so typing in one field never re-renders
@@ -497,6 +512,7 @@ function GoalsSettings({
 
   useEffect(() => {
     onDirtyChange?.(isDirty)
+    return () => onDirtyChange?.(false)
   }, [isDirty, onDirtyChange])
 
   const hasFieldErrors = Object.keys(fieldErrors).length > 0
@@ -560,7 +576,7 @@ function GoalsSettings({
 
         <View className="border-t border-outline-100 p-4">
           <View className="mb-2 flex-row items-center justify-between">
-            <Text size="xs" className="" style={{ color: colors.textMuted }}>
+            <Text size="xs" style={{ color: colors.textMuted }}>
               Macro ratio
             </Text>
           </View>
@@ -602,7 +618,7 @@ function GoalsSettings({
               />
             ) : null}
           </View>
-          <View className="mt-2 flex-row items-center justify-between text-xs">
+          <View className="mt-2 flex-row items-center justify-between">
             <Text size="xs" bold style={{ color: colors.breakfast }}>
               Protein {pPct}%
             </Text>
@@ -721,18 +737,7 @@ function SettingsField({
   return (
     <View className="border-b border-outline-100 px-4 py-3.5">
       <Box className="mb-2 flex-row items-center gap-2">
-        {icon ? (
-          <Box
-            className="h-6 w-6 items-center justify-center rounded-none border"
-            style={{
-              backgroundColor: tint,
-              borderWidth: borders.width,
-              borderColor: colors.border,
-            }}
-          >
-            <Feather name={icon} size={13} color={colors.onPrimary} />
-          </Box>
-        ) : null}
+        {icon ? <IconWell icon={icon} accent={tint} size={24} /> : null}
         <Text
           size="xs"
           className="uppercase tracking-widest"
@@ -751,14 +756,7 @@ function SettingsField({
   )
 }
 
-/** AI settings form. Provider chips, model list and save actions. */
-function AiSettingsForm({
-  settings,
-  onDirtyChange,
-}: {
-  settings: AppSettings
-  onDirtyChange?: (dirty: boolean) => void
-}) {
+function AiSettingsForm({ onDirtyChange }: { onDirtyChange?: (dirty: boolean) => void }) {
   const router = useRouter()
   const { updateSettings } = useApp()
   const { showError, showSuccess } = useToast()
@@ -809,6 +807,7 @@ function AiSettingsForm({
 
   useEffect(() => {
     onDirtyChange?.(isAiDirty)
+    return () => onDirtyChange?.(false)
   }, [isAiDirty, onDirtyChange])
 
   const aiSettingsForTest = (apiKey: string): AiProviderSettings => ({
@@ -903,15 +902,16 @@ function AiSettingsForm({
     setAiError(null)
     setAiSaving(true)
     try {
-      await Promise.all([
+      const writes: Promise<unknown>[] = [
         updateSettings({
           ai_provider: aiProvider,
           ai_base_url: aiBaseUrl.trim(),
           ai_model: aiModel.trim(),
           ai_system_prompt: aiSystemPrompt.trim(),
         }),
-        saveAiApiKey(aiApiKey),
-      ])
+      ]
+      if (aiApiKey.trim()) writes.push(saveAiApiKey(aiApiKey))
+      await Promise.all(writes)
       setInitialAiKey(`${aiProvider}|${aiBaseUrl}|${aiModel}|${aiSystemPrompt}`)
       setAiApiKey("")
       setTestResult(null)
@@ -1239,7 +1239,6 @@ function AiSettingsForm({
       ) : null}
 
       <View className="gap-3 p-4">
-        {/* Test button. Distinct style and padding. */}
         <Pressable
           onPress={() => void testAiConnection()}
           disabled={testingConnection}
@@ -1375,6 +1374,7 @@ export default function SettingsScreen() {
   const scrollRef = useRef<ScrollView>(null)
   const [profileCountry, setProfileCountry] = useState<string | null>(null)
   const [activeSection, setActiveSection] = useState<SettingsSectionId | null>(null)
+  const [formResetKey, setFormResetKey] = useState(0)
   // Dirty flags only gate navigation, so they live in refs: the first
   // keystroke in a form must not re-render the whole settings tree.
   const goalsDirtyRef = useRef(false)
@@ -1410,7 +1410,7 @@ export default function SettingsScreen() {
 
   const openSection = useCallback(
     (id: SettingsSectionId) => {
-      if (hasUnsaved() && id !== activeSection) {
+      if (hasUnsaved() && id !== effectiveSectionId) {
         confirmAction({
           title: "Discard changes?",
           message: "This section has unsaved edits. Discard them and continue?",
@@ -1429,7 +1429,7 @@ export default function SettingsScreen() {
       scrollRef.current?.scrollTo({ y: 0, animated: false })
       router.setParams({ section: id } as never)
     },
-    [router, hasUnsaved, activeSection],
+    [router, hasUnsaved, effectiveSectionId],
   )
 
   // One shared pop-to-hub for the header button, hardware Back and a tab press.
@@ -1439,6 +1439,7 @@ export default function SettingsScreen() {
     aiDirtyRef.current = false
     if (isWide) {
       const first = SETTINGS_SECTIONS[0].id
+      setFormResetKey((key) => key + 1)
       setActiveSection(first)
       scrollRef.current?.scrollTo({ y: 0, animated: false })
       router.setParams({ section: first } as never)
@@ -1470,12 +1471,12 @@ export default function SettingsScreen() {
   // already visible. On wide the hub does not exist, so keep the section.
   useEffect(() => {
     const unsubscribe = navigation.addListener("tabPress", (event) => {
-      if (!hasUnsaved() || activeSection === null) return
+      if (!hasUnsaved() || effectiveSectionId === null) return
       event.preventDefault()
       if (!isFocused) {
         router.navigate({
           pathname: "/(tabs)/settings",
-          params: { section: activeSection },
+          params: { section: effectiveSectionId },
         })
         return
       }
@@ -1491,7 +1492,7 @@ export default function SettingsScreen() {
       })
     })
     return unsubscribe
-  }, [navigation, hasUnsaved, activeSection, isFocused, isWide, router, popToHub])
+  }, [navigation, hasUnsaved, effectiveSectionId, isFocused, isWide, router, popToHub])
 
   // The drilldown lives in component state, invisible to the navigation
   // stack. Without this handler, system Back from any subsection exits the
@@ -1558,9 +1559,6 @@ export default function SettingsScreen() {
           contentStyle={{ padding: spacing.lg }}
         >
           {effectiveSectionId === null ? (
-            /* ========================================================== */
-            /* 1. MASTER SETTINGS HUB OVERVIEW                            */
-            /* ========================================================== */
             <>
               <ScreenHeader
                 icon="sliders"
@@ -1594,24 +1592,12 @@ export default function SettingsScreen() {
                       >
                         <IconWell
                           icon={section.icon}
-                          accent={
-                            section.id === "goals"
-                              ? colors.breakfast
-                              : section.id === "device"
-                                ? (colors.weight ?? colors.primary)
-                                : section.id === "data"
-                                  ? colors.warning
-                                  : colors.dinner
-                          }
+                          accent={sectionAccent(section.id, colors)}
                           size={44}
                           plated
                         />
                         <Box className="min-w-0 flex-1">
-                          <Text
-                            size="md"
-                            className=""
-                            style={{ color: colors.text, fontWeight: "700" }}
-                          >
+                          <Text size="md" style={{ color: colors.text, fontWeight: "700" }}>
                             {section.label}
                           </Text>
                           {section.id === "goals" ? (
@@ -1634,9 +1620,6 @@ export default function SettingsScreen() {
               </Plate>
             </>
           ) : (
-            /* ========================================================== */
-            /* 2. SECTION DRILLDOWN VIEW                                  */
-            /* ========================================================== */
             <>
               <Box className="mb-3 flex-row items-center gap-3 pt-1">
                 {!isWide ? (
@@ -1660,15 +1643,7 @@ export default function SettingsScreen() {
                 {currentSection ? (
                   <IconWell
                     icon={currentSection.icon}
-                    accent={
-                      currentSection.id === "goals"
-                        ? colors.breakfast
-                        : currentSection.id === "device"
-                          ? (colors.weight ?? colors.primary)
-                          : currentSection.id === "data"
-                            ? colors.warning
-                            : colors.dinner
-                    }
+                    accent={sectionAccent(currentSection.id, colors)}
                     size={40}
                     plated
                   />
@@ -1750,22 +1725,22 @@ export default function SettingsScreen() {
                 </View>
               ) : null}
 
-              {/* Goals and Nutrition */}
               {effectiveSectionId === "goals" ? (
-                <GoalsSection settings={settings} onDirtyChange={handleGoalsDirty} />
+                <GoalsSection
+                  key={`goals-${formResetKey}`}
+                  settings={settings}
+                  onDirtyChange={handleGoalsDirty}
+                />
               ) : null}
 
-              {/* Device and Preferences */}
               {effectiveSectionId === "device" ? (
                 <DeviceSettings profileCountry={profileCountry} />
               ) : null}
 
-              {/* YAZIO sync and local data, both under Data and Sync */}
               {effectiveSectionId === "data" ? <DataSettings /> : null}
 
-              {/* Account and About, includes AI config, previously its own tile */}
               {effectiveSectionId === "account" ? (
-                <AccountSettings onDirtyChange={handleAiDirty} />
+                <AccountSettings key={`account-${formResetKey}`} onDirtyChange={handleAiDirty} />
               ) : null}
             </>
           )}
@@ -1799,6 +1774,7 @@ const DeviceSettings = memo(function DeviceSettings({
     profileCountry,
   )
   const countryUsesProfileDefault = !settings.food_database_country?.trim()
+  const themePreference = resolveThemePreference(settings.theme_preference)
 
   return (
     <>
@@ -1839,12 +1815,13 @@ const DeviceSettings = memo(function DeviceSettings({
         <SettingsRow
           icon="sun"
           title="Theme"
-          subtitle={(() => {
-            const pref = settings.theme_preference ?? "system"
-            if (pref === "system") return "Follow your device setting"
-            const def = getTheme(pref)
-            return def ? `${def.label} (${def.group})` : pref
-          })()}
+          subtitle={
+            themePreference.pref === "system"
+              ? "Follow your device setting"
+              : themePreference.group
+                ? `${themePreference.label} (${themePreference.group})`
+                : themePreference.label
+          }
           last
           stackOnNarrow
           right={
@@ -1883,11 +1860,7 @@ const DeviceSettings = memo(function DeviceSettings({
                   letterSpacing: 0.04,
                 }}
               >
-                {(() => {
-                  const pref = settings.theme_preference ?? "system"
-                  if (pref === "system") return "System"
-                  return getTheme(pref)?.label ?? pref
-                })()}
+                {themePreference.label}
               </Text>
               <Feather name="chevron-down" size={12} color={colors.textMuted} />
             </Pressable>
@@ -1983,36 +1956,52 @@ const DataSettings = memo(function DataSettings() {
   // logging an entry. Refresh the queue count instead of polling.
   useEffect(() => subscribeToSyncQueue(() => void refreshPendingSync()), [refreshPendingSync])
 
-  const handleExport = async (format: "json" | "csv") => {
+  const saveExport = async ({
+    fileName,
+    loadContent,
+    mimeType,
+    dialogTitle,
+    successTitle,
+    errorMessage,
+  }: {
+    fileName: string
+    loadContent: () => Promise<string>
+    mimeType: string
+    dialogTitle: string
+    successTitle: string
+    errorMessage: string
+  }) => {
     try {
-      const content = format === "json" ? await exportDiaryJson() : await exportDiaryCsv()
-      const fileName = `dietinator-diary-${toDateKey()}.${format}`
-      await saveTextFile({
-        fileName,
-        content,
-        mimeType: format === "json" ? "application/json" : "text/csv",
-        dialogTitle: "Export diary",
-      })
-      showSuccess(`Exported ${fileName}.`, "Diary export")
+      const content = await loadContent()
+      await saveTextFile({ fileName, content, mimeType, dialogTitle })
+      showSuccess(`Exported ${fileName}.`, successTitle)
     } catch (error) {
-      showError(error, "Could not export diary.")
+      showError(error, errorMessage)
     }
   }
 
-  const handleHealthExport = async (kind: "weight" | "water") => {
-    try {
-      const content = kind === "weight" ? await exportWeightCsv() : await exportWaterCsv()
-      const fileName = `dietinator-${kind}-${toDateKey()}.csv`
-      await saveTextFile({
-        fileName,
-        content,
-        mimeType: "text/csv",
-        dialogTitle: kind === "weight" ? "Export weight" : "Export water",
-      })
-      showSuccess(`Exported ${fileName}.`, kind === "weight" ? "Weight export" : "Water export")
-    } catch (error) {
-      showError(error, kind === "weight" ? "Could not export weight." : "Could not export water.")
-    }
+  const handleExport = (format: "json" | "csv") => {
+    const isJson = format === "json"
+    void saveExport({
+      fileName: `dietinator-diary-${toDateKey()}.${format}`,
+      loadContent: isJson ? exportDiaryJson : exportDiaryCsv,
+      mimeType: isJson ? "application/json" : "text/csv",
+      dialogTitle: "Export diary",
+      successTitle: "Diary export",
+      errorMessage: "Could not export diary.",
+    })
+  }
+
+  const handleHealthExport = (kind: "weight" | "water") => {
+    const isWeight = kind === "weight"
+    void saveExport({
+      fileName: `dietinator-${kind}-${toDateKey()}.csv`,
+      loadContent: isWeight ? exportWeightCsv : exportWaterCsv,
+      mimeType: "text/csv",
+      dialogTitle: isWeight ? "Export weight" : "Export water",
+      successTitle: isWeight ? "Weight export" : "Water export",
+      errorMessage: isWeight ? "Could not export weight." : "Could not export water.",
+    })
   }
 
   const handleBackup = async () => {
@@ -2048,7 +2037,6 @@ const DataSettings = memo(function DataSettings() {
   return (
     <>
       <SettingsSection title="YAZIO cloud sync" icon="cloud" accent={colors.primary}>
-        {/* Connectivity Status Banner */}
         <View
           className="flex-row items-center gap-2.5 border-b px-4 py-3"
           style={{
@@ -2395,9 +2383,7 @@ const AccountSettings = memo(function AccountSettings({
             )
           }}
         />
-        {settings.ai_enabled === 1 ? (
-          <AiSettingsForm settings={settings} onDirtyChange={onDirtyChange} />
-        ) : null}
+        {settings.ai_enabled === 1 ? <AiSettingsForm onDirtyChange={onDirtyChange} /> : null}
       </SettingsSection>
 
       {Platform.OS === "web" ? (
@@ -2421,7 +2407,7 @@ const AccountSettings = memo(function AccountSettings({
             <View className="gap-1 border-t border-outline-100 p-4">
               <Text size="sm" className="leading-5" style={{ color: colors.textMuted }}>
                 Point Claude Desktop, Cursor or any MCP client at{" "}
-                <Text size="sm" className="" style={{ color: colors.text }}>
+                <Text size="sm" style={{ color: colors.text }}>
                   {getMcpOrigin()}/mcp
                 </Text>{" "}
                 to work with your diary.

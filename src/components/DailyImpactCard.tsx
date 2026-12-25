@@ -8,8 +8,32 @@ import { usePressedState } from "@/hooks/usePressedState"
 import { formatThousands } from "@/utils/format"
 import { DAILY_RECOMMENDED_INTAKE } from "@/utils/nutrients"
 import type { AppSettings, FoodNutrients } from "@/types"
-import { spacing, fonts, type ColorPalette, borders, radii, voltOf, onVoltOf } from "@/theme"
+import {
+  spacing,
+  fonts,
+  type ColorPalette,
+  borders,
+  radii,
+  voltOf,
+  onVoltOf,
+  barTrackStyle,
+  barHighlight,
+} from "@/theme"
 import { Plate } from "@/components/Plate"
+
+type MicroKey =
+  "fiber" | "sugar" | "saturated_fat" | "sodium" | "potassium" | "calcium" | "iron" | "vitamin_c"
+
+const MICRO_ROWS: { key: MicroKey; label: string }[] = [
+  { key: "fiber", label: "Dietary Fiber" },
+  { key: "sugar", label: "Sugars" },
+  { key: "saturated_fat", label: "Saturated Fat" },
+  { key: "sodium", label: "Sodium" },
+  { key: "potassium", label: "Potassium" },
+  { key: "calcium", label: "Calcium" },
+  { key: "iron", label: "Iron" },
+  { key: "vitamin_c", label: "Vitamin C" },
+]
 
 type Props = {
   currentDayNutrients: FoodNutrients
@@ -95,8 +119,6 @@ const MacroCompareRow = memo(function MacroCompareRow({
               {
                 width: `${addedPct}%`,
                 backgroundColor: over > 0 ? colors.danger : color,
-                borderTopWidth: 1.5,
-                borderTopColor: "rgba(255,255,255,0.22)",
               },
             ]}
           />
@@ -208,16 +230,7 @@ export const DailyImpactCard = memo(function DailyImpactCard({
   const addedKcalPct =
     goalKcal > 0 ? Math.min((addedKcal / goalKcal) * 100, Math.max(100 - currentKcalPct, 0)) : 0
 
-  const hasMicros = Boolean(
-    itemNutrients.fiber ||
-    itemNutrients.sugar ||
-    itemNutrients.saturated_fat ||
-    itemNutrients.sodium ||
-    itemNutrients.potassium ||
-    itemNutrients.calcium ||
-    itemNutrients.iron ||
-    itemNutrients.vitamin_c,
-  )
+  const hasMicros = MICRO_ROWS.some(({ key }) => Boolean(itemNutrients[key]))
 
   return (
     <Plate>
@@ -356,94 +369,23 @@ export const DailyImpactCard = memo(function DailyImpactCard({
 
             {showMicros ? (
               <View style={styles.microsList}>
-                {itemNutrients.fiber !== undefined ? (
-                  <MicroCompareRow
-                    label="Dietary Fiber"
-                    current={currentDayNutrients.fiber ?? 0}
-                    added={itemNutrients.fiber}
-                    unit="g"
-                    rdi={DAILY_RECOMMENDED_INTAKE.fiber.value}
-                    styles={styles}
-                    colors={colors}
-                  />
-                ) : null}
-                {itemNutrients.sugar !== undefined ? (
-                  <MicroCompareRow
-                    label="Sugars"
-                    current={currentDayNutrients.sugar ?? 0}
-                    added={itemNutrients.sugar}
-                    unit="g"
-                    rdi={DAILY_RECOMMENDED_INTAKE.sugar.value}
-                    styles={styles}
-                    colors={colors}
-                  />
-                ) : null}
-                {itemNutrients.saturated_fat !== undefined ? (
-                  <MicroCompareRow
-                    label="Saturated Fat"
-                    current={currentDayNutrients.saturated_fat ?? 0}
-                    added={itemNutrients.saturated_fat}
-                    unit="g"
-                    rdi={DAILY_RECOMMENDED_INTAKE.saturated_fat.value}
-                    styles={styles}
-                    colors={colors}
-                  />
-                ) : null}
-                {itemNutrients.sodium !== undefined ? (
-                  <MicroCompareRow
-                    label="Sodium"
-                    current={currentDayNutrients.sodium ?? 0}
-                    added={itemNutrients.sodium}
-                    unit="mg"
-                    rdi={DAILY_RECOMMENDED_INTAKE.sodium.value}
-                    styles={styles}
-                    colors={colors}
-                  />
-                ) : null}
-                {itemNutrients.potassium !== undefined ? (
-                  <MicroCompareRow
-                    label="Potassium"
-                    current={currentDayNutrients.potassium ?? 0}
-                    added={itemNutrients.potassium}
-                    unit="mg"
-                    rdi={DAILY_RECOMMENDED_INTAKE.potassium.value}
-                    styles={styles}
-                    colors={colors}
-                  />
-                ) : null}
-                {itemNutrients.calcium !== undefined ? (
-                  <MicroCompareRow
-                    label="Calcium"
-                    current={currentDayNutrients.calcium ?? 0}
-                    added={itemNutrients.calcium}
-                    unit="mg"
-                    rdi={DAILY_RECOMMENDED_INTAKE.calcium.value}
-                    styles={styles}
-                    colors={colors}
-                  />
-                ) : null}
-                {itemNutrients.iron !== undefined ? (
-                  <MicroCompareRow
-                    label="Iron"
-                    current={currentDayNutrients.iron ?? 0}
-                    added={itemNutrients.iron}
-                    unit="mg"
-                    rdi={DAILY_RECOMMENDED_INTAKE.iron.value}
-                    styles={styles}
-                    colors={colors}
-                  />
-                ) : null}
-                {itemNutrients.vitamin_c !== undefined ? (
-                  <MicroCompareRow
-                    label="Vitamin C"
-                    current={currentDayNutrients.vitamin_c ?? 0}
-                    added={itemNutrients.vitamin_c}
-                    unit="mg"
-                    rdi={DAILY_RECOMMENDED_INTAKE.vitamin_c.value}
-                    styles={styles}
-                    colors={colors}
-                  />
-                ) : null}
+                {MICRO_ROWS.map(({ key, label }) => {
+                  const added = itemNutrients[key]
+                  if (added === undefined) return null
+                  const rdi = DAILY_RECOMMENDED_INTAKE[key]
+                  return (
+                    <MicroCompareRow
+                      key={key}
+                      label={label}
+                      current={currentDayNutrients[key] ?? 0}
+                      added={added}
+                      unit={rdi.unit}
+                      rdi={rdi.value}
+                      styles={styles}
+                      colors={colors}
+                    />
+                  )
+                })}
               </View>
             ) : null}
           </View>
@@ -558,21 +500,15 @@ const createStyles = (colors: ColorPalette) =>
     },
     heroBarTrack: {
       height: 14,
-      backgroundColor: colors.surface,
-      borderRadius: radii.none,
-      borderWidth: borders.width,
-      borderColor: colors.border,
-      overflow: "hidden",
       flexDirection: "row",
       marginTop: 8,
-      boxShadow: "none",
-      elevation: 0,
+      ...barTrackStyle(colors),
+      backgroundColor: colors.surface,
     },
     heroBarSegment: {
       height: "100%",
       borderRadius: radii.none,
-      borderTopWidth: 1.5,
-      borderTopColor: "rgba(255,255,255,0.22)",
+      ...barHighlight,
     },
     macrosSection: {
       gap: spacing.sm,
@@ -658,20 +594,13 @@ const createStyles = (colors: ColorPalette) =>
     },
     barTrack: {
       height: 12,
-      backgroundColor: colors.surfaceAlt,
-      borderRadius: radii.none,
-      borderWidth: borders.width,
-      borderColor: colors.border,
-      overflow: "hidden",
       flexDirection: "row",
-      boxShadow: "none",
-      elevation: 0,
+      ...barTrackStyle(colors),
     },
     barSegment: {
       height: "100%",
       borderRadius: radii.none,
-      borderTopWidth: 1.5,
-      borderTopColor: "rgba(255,255,255,0.22)",
+      ...barHighlight,
     },
     microsAccordion: {
       marginTop: spacing.sm,
@@ -746,21 +675,14 @@ const createStyles = (colors: ColorPalette) =>
     },
     microBarTrack: {
       height: 8,
-      backgroundColor: colors.surfaceAlt,
-      borderRadius: radii.none,
-      borderWidth: borders.width,
-      borderColor: colors.border,
-      overflow: "hidden",
       flexDirection: "row",
       marginTop: 4,
-      boxShadow: "none",
-      elevation: 0,
+      ...barTrackStyle(colors),
     },
     microBarSegment: {
       height: "100%",
       borderRadius: radii.none,
-      borderTopWidth: 1.5,
-      borderTopColor: "rgba(255,255,255,0.22)",
+      ...barHighlight,
     },
     rdiSub: {
       fontSize: 11,

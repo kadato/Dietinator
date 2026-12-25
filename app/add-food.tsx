@@ -17,7 +17,6 @@ import {
 import { getDiaryEntryById } from "@/db/diary"
 import type { DiaryEntry, FoodServing, MealType, SearchFoodResult } from "@/types"
 import {
-  isBaseUnitServingLabel,
   isPerGramNutrients,
   normalizePerGramFood,
   nutrientsForAmount,
@@ -34,6 +33,7 @@ import {
   resolveServingOption,
   servingOptionKey,
   servingOptionsFor,
+  stepperStepForServing,
 } from "@/utils/food-display"
 import { routeParam } from "@/utils/route"
 import { formatDisplayDate, toDateKey } from "@/utils/date"
@@ -65,6 +65,32 @@ import { Plate } from "@/components/Plate"
 import { MEAL_LABELS, MEAL_TYPES, MEAL_ICONS } from "@/utils/meals"
 import { IconWell } from "@/components/IconWell"
 
+function withInitialServing(food: SearchFoodResult): SearchFoodResult {
+  const initialServing = food.servings?.[0] ?? food.serving
+  return {
+    ...food,
+    serving: resolveServingOption(
+      food.nutrients,
+      food.serving,
+      food.base_unit || "g",
+      initialServing,
+    ),
+  }
+}
+
+function withPreservedServing(
+  fresh: SearchFoodResult,
+  previous: SearchFoodResult,
+): SearchFoodResult {
+  const chosen = previous.serving
+  const key = servingOptionKey(chosen)
+  const match = fresh.servings?.find((option) => servingOptionKey(option) === key) ?? chosen
+  return {
+    ...fresh,
+    serving: resolveServingOption(fresh.nutrients, fresh.serving, fresh.base_unit || "g", match),
+  }
+}
+
 /**
  * Resolve a product for the add-food screen. Renders instantly from any
  * cached row, with per-gram search rows normalized for display, and patches
@@ -78,7 +104,7 @@ import { IconWell } from "@/components/IconWell"
  */
 async function resolveFoodForDisplay(
   productId: string,
-  cancelled: boolean,
+  isCancelled: () => boolean,
 ): Promise<{
   food: SearchFoodResult
   favorite: boolean
@@ -87,7 +113,8 @@ async function resolveFoodForDisplay(
   lastAmount: number | null
 } | null> {
   const cachedRow = await getCachedFoodById(productId)
-  if (!cancelled && cachedRow) {
+  if (isCancelled()) return null
+  if (cachedRow) {
     const cachedFood = cachedToSearchResult(cachedRow)
     if (cachedFood) {
       // Search rows written before the per-100 normalization are still per
@@ -112,18 +139,9 @@ async function resolveFoodForDisplay(
   }
 
   const resolved = (await getFoodRemote(productId)) ?? (await getFoodById(productId))
-  if (!resolved) return null
-  const initialServing = resolved.servings?.[0] ?? resolved.serving
+  if (isCancelled() || !resolved) return null
   return {
-    food: {
-      ...resolved,
-      serving: resolveServingOption(
-        resolved.nutrients,
-        resolved.serving,
-        resolved.base_unit || "g",
-        initialServing,
-      ),
-    },
+    food: withInitialServing(resolved),
     favorite: await getIsFavorite(resolved.product_id),
     needsRefresh: false,
     lastAmount: null,
@@ -133,20 +151,11 @@ async function resolveFoodForDisplay(
 /** Fresh product detail (with named serving options) for the background patch-in. */
 async function resolveFoodFresh(
   productId: string,
-  cancelled: boolean,
+  isCancelled: () => boolean,
 ): Promise<SearchFoodResult | null> {
   const fresh = await getFoodRemote(productId)
-  if (!fresh || cancelled) return null
-  const initialServing = fresh.servings?.[0] ?? fresh.serving
-  return {
-    ...fresh,
-    serving: resolveServingOption(
-      fresh.nutrients,
-      fresh.serving,
-      fresh.base_unit || "g",
-      initialServing,
-    ),
-  }
+  if (!fresh || isCancelled()) return null
+  return withInitialServing(fresh)
 }
 
 export default function AddFoodScreen() {
@@ -185,9 +194,10 @@ export default function AddFoodScreen() {
   const [datePickerOpen, setDatePickerOpen] = useState(false)
   const [note, setNote] = useState("")
   const [dayEntries, setDayEntries] = useState<DiaryEntry[]>([])
-  // True once the user edits the amount. Background detail patches must not
-  // clobber a typed or history-prefilled portion.
+  // True once the user edits the amount or picks a serving. Background detail
+  // patches must not clobber a typed or history-prefilled portion.
   const amountTouched = useRef(false)
+  const servingTouched = useRef(false)
   // Synchronous save flag, same as manual-entry. Route removal during save
   // must bypass the discard guard.
   const savingRef = useRef(false)
@@ -220,7 +230,12 @@ export default function AddFoodScreen() {
           setDayEntries(entryId ? entries.filter((e) => e.id !== entryId) : entries)
         }
       })
-      .catch(() => undefined)
+      .catch((error) => {
+        if (!cancelled) {
+          setDayEntries([])
+          console.error("Could not load diary entries for the day preview", error)
+        }
+      })
     return () => {
       cancelled = true
     }
@@ -234,106 +249,94 @@ export default function AddFoodScreen() {
     }
   }, [productId, entryId, safeBack])
 
-  // Edit mode: load the existing entry and resolve its food (cache, then remote).
   useEffect(() => {
-    if (!entryId) return
+    if (!entryId && !productId) return
     let cancelled = false
+    const isCancelled = () => cancelled
     ;(async () => {
       setLoadingFood(true)
       try {
-        const entry = await getDiaryEntryById(entryId)
-        if (!entry) {
-          showError(new Error("Entry not found."), "Entry not found. It may have been deleted.")
-          safeBack()
-          return
-        }
-        setSelectedMeal(entry.meal_type)
-        setEntryDate(entry.date)
-        setAmount(String(entry.amount))
-        setNote(entry.note ?? "")
-        if (!entry.food_id) {
-          // Manual entries have no product, so treat stored totals as the base.
-          const nutrients = {
-            kcal: entry.kcal,
-            protein: entry.protein,
-            carbs: entry.carbs,
-            fat: entry.fat,
+        if (entryId) {
+          const entry = await getDiaryEntryById(entryId)
+          if (cancelled) return
+          if (!entry) {
+            showError(new Error("Entry not found."), "Entry not found. It may have been deleted.")
+            safeBack()
+            return
           }
-          const ref = entry.amount > 0 ? entry.amount : 1
-          setFood({
-            product_id: `manual-${entryId}`,
-            name: entry.food_name,
-            producer: "",
-            nutrients,
-            serving: { serving: entry.unit, amount: ref, serving_quantity: ref },
-            base_unit: entry.unit,
-            is_verified: false,
-          })
-          setLoadingFood(false)
-          return
-        }
-        const resolved = await resolveFoodForDisplay(entry.food_id, cancelled)
-        if (!cancelled && resolved) {
+          setSelectedMeal(entry.meal_type)
+          setEntryDate(entry.date)
+          setAmount(String(entry.amount))
+          setNote(entry.note ?? "")
+          if (!entry.food_id) {
+            // Manual entries have no product, so treat stored totals as the base.
+            const nutrients = {
+              kcal: entry.kcal,
+              protein: entry.protein,
+              carbs: entry.carbs,
+              fat: entry.fat,
+            }
+            const ref = entry.amount > 0 ? entry.amount : 1
+            setFood({
+              product_id: `manual-${entryId}`,
+              name: entry.food_name,
+              producer: "",
+              nutrients,
+              serving: { serving: entry.unit, amount: ref, serving_quantity: ref },
+              base_unit: entry.unit,
+              is_verified: false,
+            })
+            return
+          }
+          const resolved = await resolveFoodForDisplay(entry.food_id, isCancelled)
+          if (cancelled || !resolved) return
           setFood(resolved.food)
-          setIsFavorite(resolved.favorite)
           // Show the cached or search result now. Load full detail in the background.
           setLoadingFood(false)
           if (resolved.needsRefresh) {
-            void resolveFoodFresh(entry.food_id, cancelled)
-              .then((fresh) => {
-                if (!cancelled && fresh) setFood(fresh)
-              })
-              .catch(() => undefined)
-          }
-        }
-      } catch {
-        if (!cancelled) {
-          showError(
-            new Error("Could not load food details"),
-            "Could not load food details. Try again or pick another item.",
-          )
-        }
-      } finally {
-        if (!cancelled) setLoadingFood(false)
-      }
-    })()
-    return () => {
-      cancelled = true
-    }
-  }, [entryId, safeBack, showError])
-
-  // New-entry mode: load product details.
-  useEffect(() => {
-    if (!productId || entryId) return
-    let cancelled = false
-    ;(async () => {
-      setLoadingFood(true)
-      try {
-        const resolved = await resolveFoodForDisplay(productId, cancelled)
-        if (!cancelled && resolved) {
-          setFood(resolved.food)
-          // Remember the portion used last time; fall back to the serving default.
-          setAmount(
-            resolved.lastAmount != null
-              ? String(resolved.lastAmount)
-              : String(resolved.food.serving.amount),
-          )
-          setIsFavorite(resolved.favorite)
-          // Show the cached or search result now. Load full serving presets in the background.
-          setLoadingFood(false)
-          if (resolved.needsRefresh) {
-            void resolveFoodFresh(productId, cancelled)
+            void resolveFoodFresh(entry.food_id, isCancelled)
               .then((fresh) => {
                 if (!cancelled && fresh) {
-                  setFood(fresh)
-                  // Adopt the detail default only when nothing was prefilled or typed.
-                  if (!amountTouched.current && resolved.lastAmount == null) {
-                    setAmount(String(fresh.serving.amount))
-                  }
+                  setFood((previous) =>
+                    previous && servingTouched.current
+                      ? withPreservedServing(fresh, previous)
+                      : fresh,
+                  )
                 }
               })
               .catch(() => undefined)
           }
+          return
+        }
+        if (!productId) return
+        const resolved = await resolveFoodForDisplay(productId, isCancelled)
+        if (cancelled || !resolved) return
+        setFood(resolved.food)
+        // Remember the portion used last time; fall back to the serving default.
+        setAmount(
+          resolved.lastAmount != null
+            ? String(resolved.lastAmount)
+            : String(resolved.food.serving.amount),
+        )
+        setIsFavorite(resolved.favorite)
+        // Show the cached or search result now. Load full serving presets in the background.
+        setLoadingFood(false)
+        if (resolved.needsRefresh) {
+          void resolveFoodFresh(productId, isCancelled)
+            .then((fresh) => {
+              if (!cancelled && fresh) {
+                setFood((previous) =>
+                  previous && servingTouched.current
+                    ? withPreservedServing(fresh, previous)
+                    : fresh,
+                )
+                // Adopt the detail default only when nothing was prefilled or typed.
+                if (!amountTouched.current && resolved.lastAmount == null) {
+                  setAmount(String(fresh.serving.amount))
+                }
+              }
+            })
+            .catch(() => undefined)
         }
       } catch {
         if (!cancelled) {
@@ -346,11 +349,10 @@ export default function AddFoodScreen() {
         if (!cancelled) setLoadingFood(false)
       }
     })()
-
     return () => {
       cancelled = true
     }
-  }, [productId, entryId, showError])
+  }, [entryId, productId, safeBack, showError])
 
   const servingOptions = useMemo((): FoodServing[] => {
     if (!food) return []
@@ -373,21 +375,10 @@ export default function AddFoodScreen() {
     return getPortionSummary(food, Number(amount) || 0)
   }, [food, amount])
 
-  /**
-   * Stepper step follows the selected serving. A named portion such as
-   * "1 medium (118g)" steps whole portions, so every press adds the same
-   * per-portion value, 118, 236, 354. Plain g or ml servings step 10,
-   * countable base units such as each step 1.
-   */
-  const stepperStep = useMemo(() => {
-    const baseUnit = food?.base_unit || "g"
-    if (!(baseUnit === "g" || baseUnit === "ml")) return 1
-    const name = food?.serving.serving ?? ""
-    if (name && !isBaseUnitServingLabel(name, baseUnit)) {
-      return food?.serving.amount || 10
-    }
-    return 10
-  }, [food])
+  const stepperStep = useMemo(
+    () => stepperStepForServing(food?.serving, food?.base_unit || "g"),
+    [food],
+  )
 
   const selectServing = useCallback(
     (option: FoodServing) => {
@@ -401,6 +392,8 @@ export default function AddFoodScreen() {
       const changed =
         servingOptionKey(food.serving) !== servingOptionKey(nextServing) ||
         String(option.amount) !== amount
+      servingTouched.current = true
+      amountTouched.current = true
       setFood({ ...food, serving: nextServing })
       setAmount(String(option.amount))
       if (changed) setDraftDirty(true)
@@ -443,7 +436,7 @@ export default function AddFoodScreen() {
         })
       } else {
         let resolved = food
-        if (!resolved.nutrients.kcal && productId) {
+        if (!Number.isFinite(resolved.nutrients.kcal) && productId) {
           const remote = await getFoodRemote(productId)
           if (remote) resolved = remote
         }
@@ -494,6 +487,9 @@ export default function AddFoodScreen() {
 
   const unit = food.base_unit || "g"
   const selectedServingKey = servingOptionKey(food.serving)
+  const portionLabel = portionSummary?.countText ?? formatFoodAmount(Number(amount) || 0, unit)
+  const saveLabel = saving ? "Saving…" : isEditing ? `Save ${portionLabel}` : `Log ${portionLabel}`
+  const saveAccessibilityLabel = saving || isEditing ? saveLabel : `${saveLabel} to diary`
 
   const TOP_OFFSET = 24
   const safeBottom = insets.bottom
@@ -516,7 +512,6 @@ export default function AddFoodScreen() {
             variant={isWide ? "wide" : "default"}
             contentStyle={isWide ? [styles.page, { maxWidth: 520 }] : styles.page}
           >
-            {/* Header: Title, Producer, Date, Favorite, Close */}
             <View style={styles.headerBlock}>
               <View style={styles.titleRow}>
                 <IconWell
@@ -578,7 +573,6 @@ export default function AddFoodScreen() {
               </View>
             </View>
 
-            {/* Meal and date selectors (Edit Mode) */}
             {isEditing ? (
               <>
                 <View style={styles.mealSection}>
@@ -648,7 +642,7 @@ export default function AddFoodScreen() {
               </View>
             )}
 
-            <View style={styles.noteSection}>
+            <View>
               <Text style={styles.sectionLabel}>Note</Text>
               <Plate>
                 <TextInput
@@ -703,7 +697,6 @@ export default function AddFoodScreen() {
                 </View>
               </View>
 
-              {/* Serving Unit Chips */}
               {servingOptions.length > 0 ? (
                 <View style={styles.servingBlock}>
                   <View style={styles.servingRow}>
@@ -729,7 +722,6 @@ export default function AddFoodScreen() {
                 </View>
               ) : null}
 
-              {/* Amount Stepper Control */}
               <View style={[styles.stepperContainer, isKeyboardVisible && { marginVertical: 0 }]}>
                 <View style={styles.stepperWrapper}>
                   <NumberStepper
@@ -762,7 +754,6 @@ export default function AddFoodScreen() {
                 ) : null}
               </View>
 
-              {/* Quick Multiplier Chips */}
               {!isKeyboardVisible && (
                 <View style={styles.multiplierRow}>
                   {[0.5, 1, 1.5, 2, 3].map((mult) => (
@@ -823,22 +814,12 @@ export default function AddFoodScreen() {
                   dockSavePress.pressed && { transform: [{ translateX: 3 }, { translateY: 3 }] },
                 ]}
                 accessibilityRole="button"
-                accessibilityLabel={
-                  saving
-                    ? "Saving…"
-                    : isEditing
-                      ? `Save ${portionSummary?.countText ?? formatFoodAmount(Number(amount) || 0, unit)}`
-                      : `Log ${portionSummary?.countText ?? formatFoodAmount(Number(amount) || 0, unit)} to diary`
-                }
+                accessibilityLabel={saveAccessibilityLabel}
                 accessibilityState={{ disabled: saving }}
               >
                 <Feather name="check" size={20} color={onVoltOf(colors)} aria-hidden />
                 <Text style={styles.dockSaveText} numberOfLines={1}>
-                  {saving
-                    ? "Saving…"
-                    : isEditing
-                      ? `Save ${portionSummary?.countText ?? formatFoodAmount(Number(amount) || 0, unit)}`
-                      : `Log ${portionSummary?.countText ?? formatFoodAmount(Number(amount) || 0, unit)}`}
+                  {saveLabel}
                 </Text>
               </Pressable>
             </Plate>
@@ -997,9 +978,6 @@ const createStyles = (colors: ColorPalette) =>
     nutritionSection: {
       gap: spacing.md,
     },
-    noteSection: {
-      marginTop: 0,
-    },
     noteInput: {
       minHeight: 64,
       // Positioned so the field paints above the Plate sheet behind it on
@@ -1100,20 +1078,6 @@ const createStyles = (colors: ColorPalette) =>
       fontFamily: fonts.mono,
       textTransform: "uppercase",
     },
-    unitBadge: {
-      backgroundColor: colors.surfaceAlt,
-      borderWidth: borders.width,
-      borderColor: colors.border,
-      paddingHorizontal: 6,
-      paddingVertical: 2,
-      borderRadius: radii.none,
-    },
-    unitBadgeText: {
-      fontSize: 11,
-      fontWeight: "600",
-      color: colors.textMuted,
-      fontFamily: fonts.mono,
-    },
     servingBlock: {
       marginBottom: 2,
     },
@@ -1157,22 +1121,6 @@ const createStyles = (colors: ColorPalette) =>
       flexShrink: 1,
       justifyContent: "flex-end",
     },
-    pieceCountBadge: {
-      backgroundColor: `${colors.primary}18`,
-      borderWidth: borders.width,
-      borderColor: colors.primary,
-      paddingHorizontal: 6,
-      paddingVertical: 2,
-      borderRadius: radii.none,
-      maxWidth: 160,
-    },
-    pieceCountBadgeText: {
-      fontSize: 11,
-      fontWeight: "700",
-      color: colors.primary,
-      fontFamily: fonts.mono,
-      textTransform: "uppercase",
-    },
     keyboardDismissBtn: {
       backgroundColor: colors.surfaceAlt,
       borderWidth: borders.width,
@@ -1211,12 +1159,6 @@ const createStyles = (colors: ColorPalette) =>
       fontSize: 13,
       fontWeight: "800",
       color: colors.primary,
-      fontFamily: fonts.mono,
-    },
-    glanceableCalloutSub: {
-      fontSize: 13,
-      fontWeight: "500",
-      color: colors.textMuted,
       fontFamily: fonts.mono,
     },
     multiplierRow: {

@@ -1,8 +1,8 @@
 import { Pressable, ScrollView, View } from "react-native"
-import { useRouter } from "expo-router"
 import { Box } from "@ui/box"
 import { Text } from "@ui/text"
 import { PageContainer } from "@/components/PageContainer"
+import { useSafeBack } from "@/hooks/useSafeBack"
 import { useTheme } from "@/hooks/useTheme"
 import { borders, fonts, radii } from "@/theme"
 import { Plate } from "@/components/Plate"
@@ -29,7 +29,7 @@ const SECTIONS: { heading: string; body: string }[] = [
 ]
 
 export default function PrivacyScreen() {
-  const router = useRouter()
+  const safeBack = useSafeBack()
   const { colors } = useTheme()
 
   return (
@@ -84,7 +84,7 @@ export default function PrivacyScreen() {
           <Box className="mt-6">
             <Plate>
               <Pressable
-                onPress={() => router.replace("/")}
+                onPress={safeBack}
                 accessibilityRole="button"
                 accessibilityLabel="Back to tracker"
                 style={{

@@ -71,7 +71,7 @@ export function SegmentedControl<T extends string>({
                   textAlign: "center",
                   // No explicit lineHeight: numeric values serialize as CSS
                   // multipliers on web (12 => 144px box). Normal metrics
-                  // center cleanly inside the fixed 44 segment.
+                  // center cleanly inside the fixed 48 segment.
                 }}
               >
                 {option.label}
