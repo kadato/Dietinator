@@ -2,9 +2,9 @@ import * as diaryDb from "@/db/diary"
 import * as foodCacheDb from "@/db/food-cache"
 import { getSettings } from "@/db/settings"
 import type { DiaryEntry, FoodNutrients, MealType, SearchFoodResult } from "@/types"
-import { isPerGramNutrients, nutrientsForAmount, sumNutrients } from "@/utils/nutrients"
+import { isPerGramNutrients, nutrientsForAmount, scaleNutrients } from "@/utils/nutrients"
 import { generateId } from "@/utils/id"
-import { schedulePushSnapshot } from "./agent-bridge"
+import { schedulePushSnapshot } from "./agent-snapshot"
 import { getFoodRemote } from "./yazio/foods"
 import { removeEntryFromYazio, syncEntryToYazio } from "./yazio/sync"
 
@@ -285,13 +285,7 @@ function scaleFromStored(entry: DiaryEntry, amount: number): FoodNutrients {
   if (entry.amount <= 0) {
     return { kcal: 0, protein: 0, carbs: 0, fat: 0 }
   }
-  const factor = amount / entry.amount
-  return {
-    kcal: Math.round(entry.kcal * factor),
-    protein: Math.round(entry.protein * factor * 10) / 10,
-    carbs: Math.round(entry.carbs * factor * 10) / 10,
-    fat: Math.round(entry.fat * factor * 10) / 10,
-  }
+  return scaleNutrients(entry, entry.amount, amount)
 }
 
 /** Re-push an edited entry by overwriting the same YAZIO item id. */
@@ -382,46 +376,6 @@ export async function copyDiaryEntries(entries: DiaryEntry[], targetDate: string
     schedulePushSnapshot()
   }
   return count
-}
-
-export async function getNutritionBreakdownForEntries(
-  entries: DiaryEntry[],
-): Promise<FoodNutrients> {
-  const foodIds = entries.map((e) => e.food_id).filter((id): id is string => Boolean(id))
-  const cached = await foodCacheDb.getFoodsByIds(foodIds)
-
-  const nutrientsList: FoodNutrients[] = entries.map((entry) => {
-    if (entry.food_id) {
-      const food = cached.get(entry.food_id)
-      if (food) {
-        return nutrientsForAmount(food.nutrients, food.serving, entry.amount, food.base_unit)
-      }
-    }
-    return {
-      kcal: entry.kcal,
-      protein: entry.protein,
-      carbs: entry.carbs,
-      fat: entry.fat,
-    }
-  })
-
-  return sumNutrients(nutrientsList)
-}
-
-export async function getNutritionBreakdownForEntry(entry: DiaryEntry): Promise<FoodNutrients> {
-  if (entry.food_id) {
-    const row = await foodCacheDb.getCachedFoodById(entry.food_id)
-    const food = row ? foodCacheDb.cachedToSearchResult(row) : null
-    if (food) {
-      return nutrientsForAmount(food.nutrients, food.serving, entry.amount, food.base_unit)
-    }
-  }
-  return {
-    kcal: entry.kcal,
-    protein: entry.protein,
-    carbs: entry.carbs,
-    fat: entry.fat,
-  }
 }
 
 export { exportDiaryJson, exportDiaryCsv } from "@/db/diary"

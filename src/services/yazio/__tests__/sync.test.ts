@@ -29,7 +29,6 @@ jest.mock("@/db/diary", () => ({
   getYazioItemIdsForDate: jest.fn().mockResolvedValue(new Set()),
   getDeletedYazioItemIds: jest.fn().mockResolvedValue(new Set()),
   filterDeletedYazioItemIds: jest.fn().mockResolvedValue(new Set()),
-  isDeletedYazioItemId: jest.fn().mockResolvedValue(false),
   addDiaryEntry: jest.fn().mockResolvedValue(undefined),
 }))
 

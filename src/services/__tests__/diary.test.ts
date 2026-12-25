@@ -49,7 +49,7 @@ jest.mock("../yazio/sync", () => ({
   removeEntryFromYazio: jest.fn().mockResolvedValue(undefined),
 }))
 
-jest.mock("../agent-bridge", () => ({
+jest.mock("../agent-snapshot", () => ({
   pushSnapshot: jest.fn().mockResolvedValue(undefined),
   schedulePushSnapshot: jest.fn(),
 }))
@@ -231,7 +231,17 @@ describe("updateDiaryEntry", () => {
       food({ nutrients: { kcal: 100, protein: 1, carbs: 2, fat: 3 } }),
     )
     await updateDiaryEntry({ id: current.id, amount: 100, mealType: "lunch" })
-    expect(diaryDb.updateDiaryEntryDetails).toHaveBeenCalled()
+
+    expect(mockGetFoodById).toHaveBeenCalledWith("food-1")
+    expect(mockGetFoodRemote).toHaveBeenCalledWith("food-1")
+    expect(diaryDb.updateDiaryEntryDetails).toHaveBeenCalledWith(
+      current.id,
+      expect.objectContaining({
+        amount: 100,
+        meal_type: "lunch",
+        nutrients: expect.objectContaining({ kcal: 100, protein: 1, carbs: 2, fat: 3 }),
+      }),
+    )
   })
 })
 

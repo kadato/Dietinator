@@ -10,6 +10,41 @@ type DiaryEntryInput = Omit<DiaryEntry, "yazio_synced" | "yazio_item_id" | "note
   yazio_item_id?: string | null
 }
 
+type Database = Awaited<ReturnType<typeof getDatabase>>
+
+function normalizeDiaryEntry(entry: DiaryEntryInput): DiaryEntry {
+  return {
+    ...entry,
+    note: entry.note?.trim() || null,
+    yazio_synced: entry.yazio_synced ?? 0,
+    yazio_item_id: entry.yazio_item_id ?? null,
+  }
+}
+
+async function insertDiaryEntry(db: Database, entry: DiaryEntry): Promise<void> {
+  await db.runAsync(
+    `INSERT INTO diary_entries (
+      id, date, meal_type, food_id, food_name, amount, unit,
+      kcal, protein, carbs, fat, note, created_at, yazio_synced, yazio_item_id
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    entry.id,
+    entry.date,
+    entry.meal_type,
+    entry.food_id,
+    entry.food_name,
+    entry.amount,
+    entry.unit,
+    entry.kcal,
+    entry.protein,
+    entry.carbs,
+    entry.fat,
+    entry.note,
+    entry.created_at,
+    entry.yazio_synced,
+    entry.yazio_item_id,
+  )
+}
+
 function rowToEntry(row: Record<string, unknown>): DiaryEntry {
   const serving = row.serving_json ? parseJson<FoodServing>(String(row.serving_json)) : null
   const servings = row.servings_json ? parseJson<FoodServing[]>(String(row.servings_json)) : null
@@ -40,8 +75,7 @@ export async function getDiaryEntriesForDate(date: string): Promise<DiaryEntry[]
     `SELECT
       d.*,
       c.serving_json,
-      c.servings_json,
-      c.base_unit AS cache_base_unit
+      c.servings_json
     FROM diary_entries d
     LEFT JOIN food_cache c ON d.food_id = c.yazio_product_id
     WHERE date = ?
@@ -60,8 +94,7 @@ export async function getDiaryEntriesInRange(
     `SELECT
       d.*,
       c.serving_json,
-      c.servings_json,
-      c.base_unit AS cache_base_unit
+      c.servings_json
     FROM diary_entries d
     LEFT JOIN food_cache c ON d.food_id = c.yazio_product_id
     WHERE d.date >= ? AND d.date <= ?
@@ -86,8 +119,7 @@ export async function getDiaryEntryById(id: string): Promise<DiaryEntry | null> 
     `SELECT
       d.*,
       c.serving_json,
-      c.servings_json,
-      c.base_unit AS cache_base_unit
+      c.servings_json
     FROM diary_entries d
     LEFT JOIN food_cache c ON d.food_id = c.yazio_product_id
     WHERE d.id = ?`,
@@ -98,33 +130,8 @@ export async function getDiaryEntryById(id: string): Promise<DiaryEntry | null> 
 
 export async function addDiaryEntry(entry: DiaryEntryInput): Promise<DiaryEntry> {
   const db = await getDatabase()
-  const full: DiaryEntry = {
-    ...entry,
-    note: entry.note?.trim() || null,
-    yazio_synced: entry.yazio_synced ?? 0,
-    yazio_item_id: entry.yazio_item_id ?? null,
-  }
-  await db.runAsync(
-    `INSERT INTO diary_entries (
-      id, date, meal_type, food_id, food_name, amount, unit,
-      kcal, protein, carbs, fat, note, created_at, yazio_synced, yazio_item_id
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    full.id,
-    full.date,
-    full.meal_type,
-    full.food_id,
-    full.food_name,
-    full.amount,
-    full.unit,
-    full.kcal,
-    full.protein,
-    full.carbs,
-    full.fat,
-    full.note,
-    full.created_at,
-    full.yazio_synced,
-    full.yazio_item_id,
-  )
+  const full = normalizeDiaryEntry(entry)
+  await insertDiaryEntry(db, full)
   return full
 }
 
@@ -192,10 +199,6 @@ export async function updateDiaryEntryDetails(
       details.nutrients.fat,
     )
   }
-  if (sets.length === 1) {
-    await db.runAsync("UPDATE diary_entries SET amount = ? WHERE id = ?", details.amount, id)
-    return
-  }
   args.push(id)
   await db.runAsync(`UPDATE diary_entries SET ${sets.join(", ")} WHERE id = ?`, ...args)
 }
@@ -209,35 +212,10 @@ export async function markDiaryEntryUnsynced(id: string): Promise<void> {
 /** Bulk insert inside one transaction for copy-yesterday and meal logging. */
 export async function bulkAddDiaryEntries(entries: DiaryEntryInput[]): Promise<DiaryEntry[]> {
   const db = await getDatabase()
-  const full = entries.map((entry) => ({
-    ...entry,
-    note: entry.note?.trim() || null,
-    yazio_synced: entry.yazio_synced ?? 0,
-    yazio_item_id: entry.yazio_item_id ?? null,
-  }))
+  const full = entries.map((entry) => normalizeDiaryEntry(entry))
   await db.withTransactionAsync(async () => {
     for (const item of full) {
-      await db.runAsync(
-        `INSERT INTO diary_entries (
-          id, date, meal_type, food_id, food_name, amount, unit,
-          kcal, protein, carbs, fat, note, created_at, yazio_synced, yazio_item_id
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        item.id,
-        item.date,
-        item.meal_type,
-        item.food_id,
-        item.food_name,
-        item.amount,
-        item.unit,
-        item.kcal,
-        item.protein,
-        item.carbs,
-        item.fat,
-        item.note,
-        item.created_at,
-        item.yazio_synced,
-        item.yazio_item_id,
-      )
+      await insertDiaryEntry(db, item)
     }
   })
   return full
@@ -293,15 +271,6 @@ export async function getDeletedYazioItemIds(): Promise<Set<string>> {
   const db = await getDatabase()
   const rows = await db.getAllAsync<{ id: string }>("SELECT id FROM deleted_yazio_items")
   return new Set(rows.map((row) => row.id))
-}
-
-export async function isDeletedYazioItemId(id: string): Promise<boolean> {
-  const db = await getDatabase()
-  const row = await db.getFirstAsync<{ id: string }>(
-    "SELECT id FROM deleted_yazio_items WHERE id = ?",
-    id,
-  )
-  return row !== null
 }
 
 /** Batch tombstone lookup to avoid per-item queries during diary imports. */

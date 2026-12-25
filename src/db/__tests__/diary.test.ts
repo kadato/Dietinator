@@ -12,7 +12,6 @@ import {
   getDiaryEntryCount,
   getUnsyncedEntries,
   getYazioItemIdsForDate,
-  isDeletedYazioItemId,
   markDiaryEntrySynced,
   markDiaryEntryUnsynced,
   pruneDeletedYazioItems,
@@ -132,9 +131,18 @@ describe("diary db reads", () => {
     })
     const ids = await getYazioItemIdsForDate("2026-08-08")
     expect(ids.has("y1")).toBe(true)
-    expect(db.getAllAsync).toHaveBeenCalled()
-    mockDb({ getAllAsync: jest.fn().mockResolvedValue([row()]) })
+    expect(ids.size).toBe(1)
+    expect(db.getAllAsync).toHaveBeenCalledWith(
+      expect.stringContaining("WHERE date = ? AND yazio_item_id IS NOT NULL"),
+      "2026-08-08",
+    )
+
+    const unsyncedDb = mockDb({ getAllAsync: jest.fn().mockResolvedValue([row()]) })
     await expect(getUnsyncedEntries(5)).resolves.toHaveLength(1)
+    expect(unsyncedDb.getAllAsync).toHaveBeenCalledWith(
+      expect.stringContaining("WHERE yazio_synced = 0 AND food_id IS NOT NULL"),
+      5,
+    )
   })
 
   it("counts rows still waiting for a push", async () => {
@@ -220,15 +228,11 @@ describe("diary db writes", () => {
 })
 
 describe("deleted yazio ids", () => {
-  it("lists, checks, adds, removes and prunes", async () => {
+  it("lists, adds, removes and prunes", async () => {
     mockDb({ getAllAsync: jest.fn().mockResolvedValue([{ id: "y1" }, { id: "y2" }]) })
     const ids = await getDeletedYazioItemIds()
     expect(ids.has("y1")).toBe(true)
-
-    mockDb({ getFirstAsync: jest.fn().mockResolvedValue({ id: "y1" }) })
-    await expect(isDeletedYazioItemId("y1")).resolves.toBe(true)
-    mockDb({ getFirstAsync: jest.fn().mockResolvedValue(null) })
-    await expect(isDeletedYazioItemId("missing")).resolves.toBe(false)
+    expect(ids.size).toBe(2)
 
     const db = mockDb()
     await addDeletedYazioItemId("y1")

@@ -30,10 +30,19 @@ jest.mock("@/db/food-cache", () => ({
   getFavoriteFoods: jest.fn().mockResolvedValue([]),
 }))
 
+jest.mock("@/db/meals", () => ({
+  getMeals: jest.fn().mockResolvedValue([]),
+}))
+
 jest.mock("@/services/meals", () => ({
   listMeals: jest.fn().mockResolvedValue([]),
   mealTotals: jest.fn(() => ({ kcal: 0, protein: 0, carbs: 0, fat: 0 })),
   logMealToDiary: jest.fn().mockResolvedValue({ logged: 1, skipped: [] }),
+  saveMeal: jest.fn().mockResolvedValue(undefined),
+}))
+
+jest.mock("@/services/diary", () => ({
+  updateDiaryEntry: jest.fn().mockResolvedValue(undefined),
 }))
 
 const mockGetEntriesInRange = diaryDb.getDiaryEntriesInRange as jest.MockedFunction<

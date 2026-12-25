@@ -5,6 +5,7 @@ import * as weightDb from "@/db/weight"
 import * as mealsDb from "@/db/meals"
 import * as foodCacheDb from "@/db/food-cache"
 import * as mealsService from "@/services/meals"
+import { updateDiaryEntry } from "@/services/diary"
 import { applyChange, type AgentChange } from "../agent-bridge"
 import type { DiaryEntry } from "@/types"
 
@@ -50,6 +51,11 @@ jest.mock("@/services/meals", () => ({
   listMeals: jest.fn().mockResolvedValue([]),
   mealTotals: jest.fn(() => ({ kcal: 0, protein: 0, carbs: 0, fat: 0 })),
   logMealToDiary: jest.fn().mockResolvedValue({ logged: 1, skipped: [] }),
+  saveMeal: jest.fn().mockResolvedValue(undefined),
+}))
+
+jest.mock("@/services/diary", () => ({
+  updateDiaryEntry: jest.fn().mockResolvedValue(undefined),
 }))
 
 const mockGetEntryById = diaryDb.getDiaryEntryById as jest.MockedFunction<
@@ -59,9 +65,6 @@ const mockAddEntry = diaryDb.addDiaryEntry as jest.MockedFunction<typeof diaryDb
 const mockRemoveEntry = diaryDb.removeDiaryEntry as jest.MockedFunction<
   typeof diaryDb.removeDiaryEntry
 >
-const mockUpdateEntryDetails = diaryDb.updateDiaryEntryDetails as jest.MockedFunction<
-  typeof diaryDb.updateDiaryEntryDetails
->
 const mockUpdateSettings = settingsDb.updateSettings as jest.MockedFunction<
   typeof settingsDb.updateSettings
 >
@@ -69,6 +72,8 @@ const mockListMeals = mealsService.listMeals as jest.MockedFunction<typeof meals
 const mockLogMeal = mealsService.logMealToDiary as jest.MockedFunction<
   typeof mealsService.logMealToDiary
 >
+const mockSaveMeal = mealsService.saveMeal as jest.MockedFunction<typeof mealsService.saveMeal>
+const mockUpdateDiaryEntry = updateDiaryEntry as jest.MockedFunction<typeof updateDiaryEntry>
 
 const existingEntry = (overrides: Partial<DiaryEntry> = {}): DiaryEntry => ({
   id: "e1",
@@ -189,7 +194,7 @@ describe("applyChange", () => {
     expect(mockUpdateSettings).not.toHaveBeenCalled()
   })
 
-  it("applies update_food_entry by scaling stored nutrients", async () => {
+  it("applies update_food_entry through the diary service", async () => {
     mockGetEntryById.mockResolvedValue(existingEntry({ amount: 100, kcal: 200 }))
     await applyChange(
       change({
@@ -197,14 +202,11 @@ describe("applyChange", () => {
         payload: { id: "e1", amount: 50, meal_type: "dinner" },
       }),
     )
-    expect(mockUpdateEntryDetails).toHaveBeenCalledWith(
-      "e1",
-      expect.objectContaining({
-        amount: 50,
-        meal_type: "dinner",
-        nutrients: { kcal: 100, protein: 5, carbs: 20, fat: 2.5 },
-      }),
-    )
+    expect(mockUpdateDiaryEntry).toHaveBeenCalledWith({
+      id: "e1",
+      amount: 50,
+      mealType: "dinner",
+    })
   })
 
   it("ignores invalid update_food_entry payloads", async () => {
@@ -212,7 +214,7 @@ describe("applyChange", () => {
     await applyChange(change({ op: "update_food_entry", payload: { amount: 10 } }))
     mockGetEntryById.mockResolvedValue(null)
     await applyChange(change({ op: "update_food_entry", payload: { id: "gone", amount: 10 } }))
-    expect(mockUpdateEntryDetails).not.toHaveBeenCalled()
+    expect(mockUpdateDiaryEntry).not.toHaveBeenCalled()
   })
 
   it("applies set_units changes with validation", async () => {
@@ -261,7 +263,7 @@ describe("applyChange", () => {
         },
       }),
     )
-    expect(mealsDb.saveMeal).toHaveBeenCalledWith(
+    expect(mockSaveMeal).toHaveBeenCalledWith(
       expect.objectContaining({ id: "m-new", name: "Lunch Bowl" }),
     )
 

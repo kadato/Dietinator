@@ -4,6 +4,7 @@ import * as foodCacheDb from "@/db/food-cache"
 import * as mealDb from "@/db/meals"
 import { generateId } from "@/utils/id"
 import { nutrientsForAmount, sumNutrients } from "@/utils/nutrients"
+import { schedulePushSnapshot } from "./agent-snapshot"
 import { getFoodRemote } from "./yazio/foods"
 import { syncEntryToYazio } from "./yazio/sync"
 
@@ -40,11 +41,13 @@ export async function saveMeal(params: {
 
   const saved = await mealDb.getMealById(id)
   if (!saved) throw new Error("Could not save meal.")
+  schedulePushSnapshot()
   return saved
 }
 
-export function deleteMeal(id: string): Promise<void> {
-  return mealDb.deleteMeal(id)
+export async function deleteMeal(id: string): Promise<void> {
+  await mealDb.deleteMeal(id)
+  schedulePushSnapshot()
 }
 
 export async function duplicateMeal(
@@ -79,6 +82,7 @@ export async function duplicateMeal(
   }
   const saved = await mealDb.getMealById(newId)
   if (!saved) throw new Error("Could not duplicate meal.")
+  schedulePushSnapshot()
   return saved
 }
 
@@ -107,8 +111,8 @@ function itemToFood(item: MealItem): SearchFoodResult {
 /**
  * Log every item of a meal as a diary entry for the given day/meal slot.
  * Each entry keeps its product id so editing and optional YAZIO sync work
- * exactly like individually logged foods. Items whose product cannot be
- * resolved are skipped (offline first-use of a cleared cache).
+ * exactly like individually logged foods. Items with a non-positive amount
+ * are skipped; unresolved products fall back to the item's stored nutrients.
  */
 export async function logMealToDiary(params: {
   date: string
@@ -157,6 +161,7 @@ export async function logMealToDiary(params: {
 
   if (logged > 0) {
     mealDb.touchMealUsed(meal.id).catch(() => undefined)
+    schedulePushSnapshot()
   }
 
   return { logged, skipped }

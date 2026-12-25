@@ -40,11 +40,11 @@ describe("updateDiaryEntryDetails", () => {
 })
 
 describe("bulkAddDiaryEntries", () => {
-  it("inserts every copy in one transaction", async () => {
+  it("normalizes and inserts every copy inside one transaction", async () => {
     const runAsync = jest.fn().mockResolvedValue(undefined)
     const withTransactionAsync = jest.fn(async (fn: () => Promise<void>) => fn())
     ;(getDatabase as jest.Mock).mockResolvedValue({ runAsync, withTransactionAsync })
-    const rows = [
+    const rows: Parameters<typeof bulkAddDiaryEntries>[0] = [
       {
         id: "c1",
         date: "2026-08-09",
@@ -57,6 +57,7 @@ describe("bulkAddDiaryEntries", () => {
         protein: 1,
         carbs: 23,
         fat: 0,
+        note: "  copied  ",
         created_at: "2026-08-09T10:00:00.000Z",
       },
       {
@@ -74,9 +75,47 @@ describe("bulkAddDiaryEntries", () => {
         created_at: "2026-08-09T11:00:00.000Z",
       },
     ]
-    const created = await bulkAddDiaryEntries(rows as never)
+    const created = await bulkAddDiaryEntries(rows)
     expect(withTransactionAsync).toHaveBeenCalledTimes(1)
     expect(runAsync).toHaveBeenCalledTimes(2)
+    expect(runAsync.mock.calls[0]).toEqual([
+      expect.stringContaining("INSERT INTO diary_entries"),
+      "c1",
+      "2026-08-09",
+      "lunch",
+      "p1",
+      "Banana",
+      100,
+      "g",
+      89,
+      1,
+      23,
+      0,
+      "copied",
+      "2026-08-09T10:00:00.000Z",
+      0,
+      null,
+    ])
+    expect(runAsync.mock.calls[1]).toEqual([
+      expect.stringContaining("INSERT INTO diary_entries"),
+      "c2",
+      "2026-08-09",
+      "snack",
+      null,
+      "Pie",
+      1,
+      "serving",
+      300,
+      4,
+      40,
+      12,
+      null,
+      "2026-08-09T11:00:00.000Z",
+      0,
+      null,
+    ])
     expect(created).toHaveLength(2)
+    expect(created[0]).toMatchObject({ note: "copied", yazio_synced: 0, yazio_item_id: null })
+    expect(created[1]).toMatchObject({ note: null, yazio_synced: 0, yazio_item_id: null })
   })
 })

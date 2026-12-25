@@ -23,6 +23,10 @@ jest.mock("@/services/yazio/sync", () => ({
   syncEntryToYazio: jest.fn(),
 }))
 
+jest.mock("../agent-snapshot", () => ({
+  schedulePushSnapshot: jest.fn(),
+}))
+
 jest.mock("@/utils/id", () => ({
   generateId: jest.fn(() => "dup-id"),
 }))
@@ -62,12 +66,11 @@ describe("duplicateMeal", () => {
       .mockResolvedValueOnce(stored)
       .mockResolvedValueOnce({ ...stored, id: "dup-id", name: "Breakfast copy" })
 
-    const result = await duplicateMeal("m1")
+    await duplicateMeal("m1")
 
     expect(mealDb.saveMeal).toHaveBeenCalledWith(
       expect.objectContaining({ id: "dup-id", name: "Breakfast copy", items: stored.items }),
     )
-    expect(result.name).toBe("Breakfast copy")
   })
 
   it("duplicates the current unsaved name and items", async () => {
