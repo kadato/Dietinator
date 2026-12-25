@@ -83,7 +83,6 @@ describe("withRetry", () => {
     jest.useRealTimers()
     const fn = jest.fn(() => new Promise(() => {}))
     await expect(withRetry(fn, 1, 10, { timeoutMs: 20 })).rejects.toThrow("Timed out")
-    jest.useFakeTimers()
   })
 
   it("aborts immediately when signal is already aborted", async () => {
@@ -103,6 +102,5 @@ describe("withRetry", () => {
     controller.abort()
     await expect(promise).rejects.toThrow("Aborted")
     expect(fn).toHaveBeenCalledTimes(1)
-    jest.useFakeTimers()
   })
 })

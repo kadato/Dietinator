@@ -29,7 +29,7 @@ export function toDateKey(date: Date = new Date()): string {
   return `${y}-${m}-${d}`
 }
 
-const MONTHS_SHORT = [
+export const MONTHS_SHORT = [
   "Jan",
   "Feb",
   "Mar",
@@ -45,7 +45,15 @@ const MONTHS_SHORT = [
 ] as const
 const WEEKDAYS_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const
 
-function shortMonthDay(dateKey: string): string {
+export const DAY_MS = 86_400_000
+
+export function daysBetween(fromDateKey: string, toDateKeyValue: string): number {
+  return Math.round(
+    (parseDateKey(toDateKeyValue).getTime() - parseDateKey(fromDateKey).getTime()) / DAY_MS,
+  )
+}
+
+export function shortMonthDay(dateKey: string): string {
   const [, m, d] = dateKey.split("-").map(Number)
   return `${MONTHS_SHORT[m - 1]} ${d}`
 }

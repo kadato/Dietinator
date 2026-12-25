@@ -10,9 +10,13 @@ export function formatNumber(value: number, maxDecimals = 2): string {
   return fixed.replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "")
 }
 
+export function roundTenth(value: number): number {
+  return Math.round(value * 10) / 10
+}
+
 /** One-decimal gram formatting used by macro pills and accessible names. */
 export function formatMacro(value: number): string {
-  const rounded = Math.round(value * 10) / 10
+  const rounded = roundTenth(value)
   return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1)
 }
 
@@ -21,16 +25,6 @@ export function formatThousands(value: number): string {
   if (!Number.isFinite(value)) return "0"
   const int = String(Math.round(value))
   return int.replace(/\B(?=(\d{3})+(?!\d))/g, ",")
-}
-
-/**
- * Short measurement units attach directly to the number ("10g", "250ml",
- * "72kg", "312kcal", "2pcs"), word units keep their internal spacing
- * ("8fl oz" stays two words). Single place that owns the rule so every
- * screen formats amounts the same way.
- */
-export function joinAmountUnit(amount: string, unit: string): string {
-  return `${amount}${unit}`
 }
 
 /** Format an ISO date as HH:MM (24h) without Intl. */

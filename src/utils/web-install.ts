@@ -1,4 +1,5 @@
 import { Platform } from "react-native"
+import { isAbortError } from "@/utils/retry"
 
 /**
  * Web Install API store with a `beforeinstallprompt` fallback.
@@ -96,23 +97,19 @@ function notify(): void {
   for (const listener of [...listeners]) listener()
 }
 
-function earlyPromptWindow(): (Window & Record<string, unknown>) | undefined {
-  return typeof window === "undefined"
-    ? undefined
-    : (window as unknown as Window & Record<string, unknown>)
+function earlyPromptWindow(): Window & Record<string, unknown> {
+  return window as unknown as Window & Record<string, unknown>
 }
 
 function adoptEarlyPrompt(): void {
-  const win = earlyPromptWindow()
-  const early = win?.[EARLY_PROMPT_KEY] as BeforeInstallPromptEvent | undefined
+  const early = earlyPromptWindow()[EARLY_PROMPT_KEY] as BeforeInstallPromptEvent | undefined
   if (early && !deferredPrompt) {
     deferredPrompt = early
   }
 }
 
 function clearEarlyPrompt(): void {
-  const win = earlyPromptWindow()
-  if (win) delete win[EARLY_PROMPT_KEY]
+  delete earlyPromptWindow()[EARLY_PROMPT_KEY]
 }
 
 function handleBeforeInstallPrompt(event: Event): void {
@@ -143,12 +140,17 @@ export function initWebInstall(): void {
 
   standalone = readStandalone()
   try {
-    const query = window.matchMedia("(display-mode: standalone)")
-    if (typeof query.addEventListener === "function") {
-      query.addEventListener("change", () => {
-        standalone = readStandalone()
-        notify()
-      })
+    for (const queryText of [
+      "(display-mode: standalone)",
+      "(display-mode: window-controls-overlay)",
+    ]) {
+      const query = window.matchMedia(queryText)
+      if (typeof query.addEventListener === "function") {
+        query.addEventListener("change", () => {
+          standalone = readStandalone()
+          notify()
+        })
+      }
     }
   } catch {
     // Standalone state stays at its initial read.
@@ -175,14 +177,6 @@ export const SERVER_WEB_INSTALL_SNAPSHOT: WebInstallState = {
   canInstall: false,
   isStandalone: false,
   supportsNavigatorInstall: false,
-}
-
-function isAbortError(error: unknown): boolean {
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    (error as { name?: unknown }).name === "AbortError"
-  )
 }
 
 /**

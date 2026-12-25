@@ -85,7 +85,7 @@ describe("secure storage", () => {
   it("falls back to null when SecureStore is unavailable", async () => {
     setOS("ios")
     mockIsAvailable.mockRejectedValue(new Error("no"))
-    await expect(getSecureItem("k")).resolves.toBe("secret".slice(0, 0) || null)
+    await expect(getSecureItem("k")).resolves.toBeNull()
   })
 
   it("returns null when a native read fails", async () => {

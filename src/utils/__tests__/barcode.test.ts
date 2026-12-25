@@ -37,7 +37,7 @@ describe("pickBestBarcodeMatch", () => {
   it("ignores non-digit characters in the barcode", () => {
     const generic = food({ name: "Generic" })
     const b = food({ product_id: "4000539115511", name: "Oat Drink" })
-    expect(pickBestBarcodeMatch([generic], " 4000539115511 ")?.product_id).toBe(generic.product_id)
+    expect(pickBestBarcodeMatch([generic, b], " 4000539115511 ")).toBe(b)
     expect(pickBestBarcodeMatch([generic, b], "4000-5391-1551-1")).toBe(b)
   })
 })

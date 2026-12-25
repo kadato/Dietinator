@@ -13,7 +13,7 @@ export function hideWebShell(): void {
  * in every session; the browser performs the work asynchronously.
  */
 export function registerWebServiceWorker(): void {
-  if (Platform.OS !== "web" || typeof navigator === "undefined" || typeof window === "undefined") {
+  if (Platform.OS !== "web" || typeof navigator === "undefined") {
     return
   }
   if (__DEV__) {
@@ -35,5 +35,5 @@ export function registerWebServiceWorker(): void {
     }
     return
   }
-  navigator.serviceWorker.register("/sw.js").catch(() => undefined)
+  navigator.serviceWorker?.register("/sw.js").catch(() => undefined)
 }

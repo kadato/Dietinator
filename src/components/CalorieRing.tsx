@@ -5,9 +5,9 @@ import Svg, { Rect } from "react-native-svg"
 import { useTheme } from "@/hooks/useTheme"
 import { useThemedStyles } from "@/hooks/useThemedStyles"
 import { formatThousands } from "@/utils/format"
-import { getSwipeDirection } from "@/utils/swipe"
+import { getSwipeDirection, SWIPE_THRESHOLD_PX } from "@/utils/swipe"
 import { computeMacroRatios } from "@/utils/nutrients"
-import { spacing, fonts, borders, type ColorPalette, radii } from "@/theme"
+import { spacing, fonts, borders, type ColorPalette } from "@/theme"
 
 type Props = {
   consumed: number
@@ -24,7 +24,7 @@ type Props = {
 export function createSwipeGesture(onSwipeLeft?: () => void, onSwipeRight?: () => void) {
   return Gesture.Pan()
     .runOnJS(true)
-    .activeOffsetX([-24, 24])
+    .activeOffsetX([-SWIPE_THRESHOLD_PX, SWIPE_THRESHOLD_PX])
     .failOffsetY([-12, 12])
     .onEnd((event) => {
       const direction = getSwipeDirection(event.translationX, event.translationY)
@@ -258,10 +258,6 @@ const createStyles = (colors: ColorPalette) =>
       paddingTop: spacing.md,
       paddingBottom: spacing.sm,
       alignItems: "center",
-      borderRadius: radii.none,
-      borderWidth: 0,
-      boxShadow: "none",
-      elevation: 0,
       minHeight: 44,
     },
     ringWrap: {

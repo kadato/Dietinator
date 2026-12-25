@@ -1,11 +1,9 @@
 import {
   displayUnit,
   formatEntryAmount,
-  formatListNutrientLine,
   formatNutrientsServingLabel,
   formatServingLabel,
   formatServingOption,
-  formatUsageAmountLine,
   resolveServingOption,
   servingOptionKey,
   servingOptionsFor,
@@ -76,21 +74,6 @@ describe("food display labels", () => {
     expect(
       formatNutrientsServingLabel({ ...food, serving: serving({ serving: "whole.regular" }) }, 150),
     ).toContain("Whole Regular")
-  })
-
-  it("renders list and usage lines", () => {
-    const food = {
-      product_id: "p1",
-      name: "Banana",
-      producer: "Dole",
-      nutrients: { kcal: 0.89, protein: 0.011, carbs: 0.228, fat: 0.003 },
-      serving: serving({ serving: "100 g", amount: 100, serving_quantity: 100 }),
-      base_unit: "g",
-      is_verified: true,
-    }
-    expect(formatListNutrientLine(food)).toContain("kcal")
-    expect(formatListNutrientLine({ ...food, producer: "" })).toContain("kcal")
-    expect(formatUsageAmountLine(food, 120)).toContain("120")
   })
 
   it("handles countable piece units like eggs and portions", () => {

@@ -54,5 +54,3 @@ export const FOOD_DATABASE_COUNTRY_CODES = [
   "VN",
   "ZA",
 ] as const
-
-export type FoodDatabaseCountryCode = (typeof FOOD_DATABASE_COUNTRY_CODES)[number]

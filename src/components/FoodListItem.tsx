@@ -1,15 +1,13 @@
 import { memo, useEffect, useRef, useState } from "react"
 import { ActivityIndicator, Pressable, View } from "react-native"
-import { Feather, MaterialCommunityIcons } from "@expo/vector-icons"
+import { Feather } from "@expo/vector-icons"
 import type { SearchFoodResult } from "@/types"
-import { displayUnit } from "@/utils/food-display"
-import { formatNumber, joinAmountUnit } from "@/utils/format"
-import { isPerGramNutrients, nutrientsForAmount } from "@/utils/nutrients"
-import { getFoodIcon } from "@/utils/food-icon"
+import { formatNumber } from "@/utils/format"
 import { useTheme } from "@/hooks/useTheme"
 import { useLayout } from "@/hooks/useLayout"
 import { MacroPills } from "@/components/MacroPills"
 import { Plate } from "@/components/Plate"
+import { FoodIconBox, FoodMoveButton, foodRowModel } from "@/components/food-row-parts"
 import { fonts, borders, radii } from "@/theme"
 import { cardStyle } from "@/theme/helpers"
 import { Box } from "@ui/box"
@@ -58,7 +56,6 @@ export const FoodListItem = memo(function FoodListItem({
   const { width } = useLayout()
   const narrow = width < 360
   const accent = accentColor ?? colors.primary
-  const unit = food.base_unit || "g"
 
   // Receipt flash: when this row's quick-add resolves, the pill shows a
   // check for a beat so the commit is confirmed at the finger, not only in
@@ -75,32 +72,7 @@ export const FoodListItem = memo(function FoodListItem({
     }
   }, [quickAdding])
 
-  const perGram = isPerGramNutrients(food.nutrients, unit, food.serving.serving_quantity)
-  const effectiveAmount =
-    amount !== undefined
-      ? amount
-      : food.last_amount && food.last_amount > 0
-        ? food.last_amount
-        : undefined
-
-  const nutrients =
-    effectiveAmount !== undefined
-      ? nutrientsForAmount(food.nutrients, food.serving, effectiveAmount, unit)
-      : {
-          kcal: perGram ? Math.round(food.nutrients.kcal * 100) : Math.round(food.nutrients.kcal),
-          protein: perGram ? food.nutrients.protein * 100 : food.nutrients.protein,
-          carbs: perGram ? food.nutrients.carbs * 100 : food.nutrients.carbs,
-          fat: perGram ? food.nutrients.fat * 100 : food.nutrients.fat,
-        }
-
-  const portion =
-    effectiveAmount !== undefined
-      ? joinAmountUnit(formatNumber(effectiveAmount), displayUnit(unit))
-      : perGram
-        ? joinAmountUnit("100", displayUnit(unit))
-        : joinAmountUnit(formatNumber(food.serving.amount), displayUnit(unit))
-
-  const prefix = food.producer?.trim() ? `${food.producer.trim()}, ` : ""
+  const { nutrients, portion, prefix } = foodRowModel(food, amount)
 
   // Accessible name: the exact visible row text (2.5.3 label-in-name), then
   // the calorie figure as data after a comma.
@@ -126,23 +98,7 @@ export const FoodListItem = memo(function FoodListItem({
           accessibilityRole="button"
           accessibilityLabel={`${rowText}, ${kcalText}`}
         >
-          <Box
-            className="mr-3 h-10 w-10 shrink-0 items-center justify-center rounded-none"
-            style={{
-              borderWidth: borders.width,
-              borderColor: colors.border,
-              borderRadius: radii.none,
-              backgroundColor: accent,
-              boxShadow: "none",
-              elevation: 0,
-            }}
-          >
-            <MaterialCommunityIcons
-              name={getFoodIcon(food.name, food.nutrients)}
-              size={24}
-              color={colors.onPrimary}
-            />
-          </Box>
+          <FoodIconBox food={food} accent={accent} />
           <Box className="min-w-0 flex-1 gap-1">
             <Text
               size="md"
@@ -216,52 +172,20 @@ export const FoodListItem = memo(function FoodListItem({
         </Pressable>
         {isReordering ? (
           <Box className="ml-2 flex-row items-center gap-1.5">
-            <Pressable
-              onPress={onMoveUp}
+            <FoodMoveButton
+              name={food.name}
+              direction="up"
               disabled={!canMoveUp}
-              hitSlop={6}
-              className="h-9 w-9 items-center justify-center rounded-none active:bg-background-200"
-              style={{
-                borderWidth: borders.width,
-                borderColor: colors.border,
-                borderRadius: radii.none,
-                backgroundColor: colors.surfaceAlt,
-                boxShadow: "none",
-                elevation: 0,
-                opacity: canMoveUp ? 1 : 0.3,
-              }}
-              accessibilityRole="button"
-              accessibilityLabel={`Move ${food.name} up`}
-            >
-              <Feather
-                name="chevron-up"
-                size={18}
-                color={canMoveUp ? colors.text : colors.textMuted}
-              />
-            </Pressable>
-            <Pressable
-              onPress={onMoveDown}
+              onPress={onMoveUp}
+              size={36}
+            />
+            <FoodMoveButton
+              name={food.name}
+              direction="down"
               disabled={!canMoveDown}
-              hitSlop={6}
-              className="h-9 w-9 items-center justify-center rounded-none active:bg-background-200"
-              style={{
-                borderWidth: borders.width,
-                borderColor: colors.border,
-                borderRadius: radii.none,
-                backgroundColor: colors.surfaceAlt,
-                boxShadow: "none",
-                elevation: 0,
-                opacity: canMoveDown ? 1 : 0.3,
-              }}
-              accessibilityRole="button"
-              accessibilityLabel={`Move ${food.name} down`}
-            >
-              <Feather
-                name="chevron-down"
-                size={18}
-                color={canMoveDown ? colors.text : colors.textMuted}
-              />
-            </Pressable>
+              onPress={onMoveDown}
+              size={36}
+            />
           </Box>
         ) : onQuickAdd ? (
           quickAddVariant === "pill" ? (
@@ -289,27 +213,13 @@ export const FoodListItem = memo(function FoodListItem({
                   <ActivityIndicator size="small" color={colors.onPrimary} />
                 ) : narrow ? (
                   <Feather name={justAdded ? "check" : "plus"} size={18} color={colors.onPrimary} />
-                ) : justAdded ? (
-                  <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
-                    <Feather name="check" size={16} color={colors.onPrimary} />
-                    <Text
-                      size="xs"
-                      bold
-                      className="text-[12px] leading-4"
-                      style={{
-                        color: colors.onPrimary,
-                        fontFamily: fonts.mono,
-                        fontVariant: ["tabular-nums"],
-                        textTransform: "uppercase",
-                        letterSpacing: 0.4,
-                      }}
-                    >
-                      {portion}
-                    </Text>
-                  </View>
                 ) : (
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
-                    <Feather name="plus" size={16} color={colors.onPrimary} />
+                    <Feather
+                      name={justAdded ? "check" : "plus"}
+                      size={16}
+                      color={colors.onPrimary}
+                    />
                     <Text
                       size="xs"
                       bold
@@ -352,9 +262,9 @@ export const FoodListItem = memo(function FoodListItem({
               )}
             </Pressable>
           )
-        ) : !isReordering && !onQuickAdd ? (
+        ) : (
           <Feather name="chevron-right" size={18} color={colors.textMuted} />
-        ) : null}
+        )}
       </Box>
     </Plate>
   )

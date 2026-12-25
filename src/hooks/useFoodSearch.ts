@@ -239,7 +239,6 @@ export function useFoodSearch<T = SearchFoodResult>(
           setLoading(false)
           if (exactRemote) {
             startTransition(() => setFoods(mergeFoodResults(cached, exactRemote, trimmed) as T[]))
-            setYazioAvailable(true)
           } else if (!remoteResolved) {
             const next = prefixRemote ? mergeFoodResults(cached, prefixRemote, trimmed) : cached
             startTransition(() => setFoods(next as T[]))
@@ -273,7 +272,6 @@ export function useFoodSearch<T = SearchFoodResult>(
             setYazioAvailable(true)
           } catch (error) {
             if (isAbortError(error) || !isCurrent()) return
-            remoteResolved = true
             setRemoteLoading(false)
             setYazioAvailable(false)
           }

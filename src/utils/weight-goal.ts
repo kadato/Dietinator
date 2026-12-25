@@ -1,20 +1,11 @@
-import { parseDateKey, shiftDateKey, toDateKey } from "@/utils/date"
+import { daysBetween, shiftDateKey, toDateKey } from "@/utils/date"
+import { roundTenth } from "@/utils/format"
 
 export type WeightEta = {
   /** Least-squares rate in kilograms per week. */
   weeklyRateKg: number
-  /** Whole days from the latest weigh-in to the projected target date. */
+  /** Whole days from today to the projected target date. */
   daysRemaining: number
-  /** Projected target date as a `YYYY-MM-DD` key. */
-  targetDate: string
-}
-
-const DAY_MS = 86_400_000
-
-function daysBetween(fromDateKey: string, toDateKeyValue: string): number {
-  return Math.round(
-    (parseDateKey(toDateKeyValue).getTime() - parseDateKey(fromDateKey).getTime()) / DAY_MS,
-  )
 }
 
 /**
@@ -66,17 +57,17 @@ export function estimateTargetWeightEta(
 
   // Project from the fitted line at the last weigh-in, not the raw reading,
   // so the estimate starts where the trend is.
-  const fittedLast = meanY + slope * (daysBetween(firstDate, lastDate) - meanX)
+  const fittedLast = meanY + slope * (spanDays - meanX)
   const remaining = targetKg - fittedLast
   if (remaining === 0) return null
   if (Math.sign(remaining) !== Math.sign(slope)) return null
 
-  const daysRemaining = Math.round(remaining / slope)
+  const daysFromLast = Math.round(remaining / slope)
+  const daysRemaining = daysFromLast - daysBetween(lastDate, todayKey)
   if (daysRemaining <= 0 || daysRemaining > maxDays) return null
 
-  return {
-    weeklyRateKg: Math.round(slope * 7 * 10) / 10,
-    daysRemaining,
-    targetDate: shiftDateKey(lastDate, daysRemaining),
-  }
+  const weeklyRateKg = roundTenth(slope * 7)
+  if (weeklyRateKg === 0) return null
+
+  return { weeklyRateKg, daysRemaining }
 }

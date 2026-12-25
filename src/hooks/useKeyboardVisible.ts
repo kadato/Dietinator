@@ -70,10 +70,6 @@ export function useKeyboardHeight(options?: { enabled?: boolean }): KeyboardStat
   }
 }
 
-export function useKeyboardVisible(): boolean {
-  return useKeyboardHeight().isKeyboardVisible
-}
-
 export interface KeyboardInset {
   /**
    * Distance from the bottom of the screen to the top of the software

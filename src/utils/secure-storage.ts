@@ -1,22 +1,8 @@
 import { Platform } from "react-native"
 import * as SecureStore from "expo-secure-store"
+import { withTimeout } from "@/utils/retry"
 
 const WEB_PREFIX = "calorie_tracker_"
-
-function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    const t = setTimeout(() => reject(new Error(`SecureStore timed out after ${ms}ms`)), ms)
-    promise
-      .then((v) => {
-        clearTimeout(t)
-        resolve(v)
-      })
-      .catch((e) => {
-        clearTimeout(t)
-        reject(e)
-      })
-  })
-}
 
 // Availability cannot change during a native session, and boot reads several
 // keys in parallel. Share one check and remember a positive answer so each

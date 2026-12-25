@@ -9,14 +9,11 @@ import Animated, {
   type SharedValue,
 } from "react-native-reanimated"
 import { Gesture, GestureDetector } from "react-native-gesture-handler"
-import { Feather, MaterialCommunityIcons } from "@expo/vector-icons"
+import { Feather } from "@expo/vector-icons"
 import type { SearchFoodResult } from "@/types"
-import { displayUnit } from "@/utils/food-display"
-import { formatNumber } from "@/utils/format"
-import { isPerGramNutrients, nutrientsForAmount } from "@/utils/nutrients"
-import { getFoodIcon } from "@/utils/food-icon"
 import { useTheme } from "@/hooks/useTheme"
 import { MacroPills } from "@/components/MacroPills"
+import { FoodIconBox, FoodMoveButton, foodRowModel } from "@/components/food-row-parts"
 import { spacing, fonts, borders, radii } from "@/theme"
 import { Plate } from "@/components/Plate"
 import { Box } from "@ui/box"
@@ -68,29 +65,7 @@ const SortableItem = memo(function SortableItem({
   accentColor: string
 }) {
   const { colors } = useTheme()
-  const isDragging = useSharedValue(false)
-  const unit = item.base_unit || "g"
-  const perGram = isPerGramNutrients(item.nutrients, unit, item.serving.serving_quantity)
-  const effectiveAmount = item.last_amount && item.last_amount > 0 ? item.last_amount : undefined
-
-  const nutrients =
-    effectiveAmount !== undefined
-      ? nutrientsForAmount(item.nutrients, item.serving, effectiveAmount, unit)
-      : {
-          kcal: perGram ? Math.round(item.nutrients.kcal * 100) : Math.round(item.nutrients.kcal),
-          protein: perGram ? item.nutrients.protein * 100 : item.nutrients.protein,
-          carbs: perGram ? item.nutrients.carbs * 100 : item.nutrients.carbs,
-          fat: perGram ? item.nutrients.fat * 100 : item.nutrients.fat,
-        }
-
-  const portion =
-    effectiveAmount !== undefined
-      ? `${formatNumber(effectiveAmount)} ${displayUnit(unit)}`
-      : perGram
-        ? `100 ${displayUnit(unit)}`
-        : `${formatNumber(item.serving.amount)} ${displayUnit(unit)}`
-
-  const prefix = item.producer?.trim() ? `${item.producer.trim()}, ` : ""
+  const { nutrients, portion, prefix } = foodRowModel(item)
 
   const panGesture = useMemo(
     () =>
@@ -99,7 +74,6 @@ const SortableItem = memo(function SortableItem({
         .onStart(() => {
           activeId.value = item.product_id
           activeIndex.value = index
-          isDragging.value = true
           hoverIndex.value = index
           dragY.value = 0
         })
@@ -116,7 +90,6 @@ const SortableItem = memo(function SortableItem({
           const target = hoverIndex.value
           activeId.value = null
           activeIndex.value = -1
-          isDragging.value = false
           dragY.value = 0
           if (target !== index) {
             runOnJS(onDragEnd)(index, target)
@@ -125,20 +98,9 @@ const SortableItem = memo(function SortableItem({
         .onFinalize(() => {
           activeId.value = null
           activeIndex.value = -1
-          isDragging.value = false
           dragY.value = 0
         }),
-    [
-      activeId,
-      activeIndex,
-      dragY,
-      hoverIndex,
-      index,
-      isDragging,
-      item.product_id,
-      onDragEnd,
-      totalItems,
-    ],
+    [activeId, activeIndex, dragY, hoverIndex, index, item.product_id, onDragEnd, totalItems],
   )
 
   const animatedStyle = useAnimatedStyle(() => {
@@ -201,22 +163,7 @@ const SortableItem = memo(function SortableItem({
             onPress={() => onOpenFood(item)}
             accessibilityRole="button"
           >
-            <Box
-              className="mr-3 h-10 w-10 shrink-0 items-center justify-center"
-              style={{
-                borderWidth: borders.width,
-                borderColor: colors.border,
-                borderRadius: radii.none,
-                backgroundColor: accentColor,
-                elevation: 0,
-              }}
-            >
-              <MaterialCommunityIcons
-                name={getFoodIcon(item.name, item.nutrients)}
-                size={24}
-                color={colors.onPrimary}
-              />
-            </Box>
+            <FoodIconBox food={item} accent={accentColor} />
             <Box className="min-w-0 flex-1">
               <Text
                 size="md"
@@ -259,42 +206,24 @@ const SortableItem = memo(function SortableItem({
           </Pressable>
 
           <View style={styles.quickButtons}>
-            <Pressable
-              onPress={() => onMoveOne(index, -1)}
+            <FoodMoveButton
+              name={item.name}
+              direction="up"
               disabled={index === 0}
-              hitSlop={6}
-              style={[
-                styles.moveBtn,
-                { borderColor: colors.border, backgroundColor: colors.surfaceAlt },
-                index === 0 && styles.disabledBtn,
-              ]}
-              accessibilityRole="button"
-              accessibilityLabel={`Move ${item.name} up`}
-            >
-              <Feather
-                name="chevron-up"
-                size={16}
-                color={index === 0 ? colors.textMuted : colors.text}
-              />
-            </Pressable>
-            <Pressable
-              onPress={() => onMoveOne(index, 1)}
+              onPress={() => onMoveOne(index, -1)}
+              iconSize={16}
+              disabledOpacity={0.25}
+              activeClassName=""
+            />
+            <FoodMoveButton
+              name={item.name}
+              direction="down"
               disabled={index === totalItems - 1}
-              hitSlop={6}
-              style={[
-                styles.moveBtn,
-                { borderColor: colors.border, backgroundColor: colors.surfaceAlt },
-                index === totalItems - 1 && styles.disabledBtn,
-              ]}
-              accessibilityRole="button"
-              accessibilityLabel={`Move ${item.name} down`}
-            >
-              <Feather
-                name="chevron-down"
-                size={16}
-                color={index === totalItems - 1 ? colors.textMuted : colors.text}
-              />
-            </Pressable>
+              onPress={() => onMoveOne(index, 1)}
+              iconSize={16}
+              disabledOpacity={0.25}
+              activeClassName=""
+            />
           </View>
         </Box>
       </Plate>
@@ -368,21 +297,5 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 4,
     marginLeft: spacing.xs,
-  },
-  moveBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: radii.none,
-    borderWidth: borders.width,
-    alignItems: "center",
-    justifyContent: "center",
-    boxShadow: "none",
-    elevation: 0,
-  },
-  moveBtnPressed: {
-    opacity: 0.7,
-  },
-  disabledBtn: {
-    opacity: 0.25,
   },
 })

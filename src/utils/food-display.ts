@@ -1,10 +1,6 @@
 import type { FoodNutrients, FoodServing, SearchFoodResult } from "@/types"
-import {
-  isPerGramNutrients,
-  nutrientsForAmount,
-  resolveNutrientsRefAmount,
-} from "@/utils/nutrients"
-import { formatNumber, joinAmountUnit } from "@/utils/format"
+import { isBaseUnitServingLabel, resolveNutrientsRefAmount } from "@/utils/nutrients"
+import { formatNumber, roundTenth } from "@/utils/format"
 
 /** YAZIO serving keys are dotted ids, such as whole.regular and small.piece. Show readable labels. */
 export function formatServingLabel(label: string): string {
@@ -104,6 +100,26 @@ export function resolveServingOption(
   }
 }
 
+/**
+ * Stepper step follows the selected serving. A named portion such as
+ * "1 medium (118g)" steps whole portions, so every press adds the same
+ * per-portion value. Plain g or ml servings and the 100 g/ml baseline step 10,
+ * countable base units such as each step 1.
+ */
+export function stepperStepForServing(
+  serving: Pick<FoodServing, "serving" | "amount"> | undefined,
+  baseUnit = "g",
+): number {
+  const unit = baseUnit || "g"
+  if (unit !== "g" && unit !== "ml") return 1
+  const name = serving?.serving ?? ""
+  const baseline = `100 ${unit}`
+  if (name && !isBaseUnitServingLabel(name, unit) && name.trim().toLowerCase() !== baseline) {
+    return serving?.amount || 10
+  }
+  return 10
+}
+
 export function formatServingOption(serving: FoodServing, baseUnit: string): string {
   const label = serving.serving || baseUnit
   const unit = displayUnit(baseUnit)
@@ -118,14 +134,81 @@ export function formatServingOption(serving: FoodServing, baseUnit: string): str
     label.endsWith(` ${baseUnit}`) ||
     pretty.toLowerCase() === unit
   ) {
-    return joinAmountUnit(formatNumber(serving.amount), unit)
+    return `${formatNumber(serving.amount)}${unit}`
   }
   // Names like "1 medium (118g)" already carry the amount. Appending it again
   // would read "1 medium (118g) (118 g)".
   if (new RegExp(`\\b${serving.amount}\\s*${unit}\\b`, "i").test(label)) {
     return pretty
   }
-  return `${pretty} (${joinAmountUnit(formatNumber(serving.amount), unit)})`
+  return `${pretty} (${formatNumber(serving.amount)}${unit})`
+}
+
+type UnitForms = { single: string; plural: string }
+
+const COUNTABLE_UNIT_FORMS: Record<string, UnitForms> = {
+  stück: { single: "pc", plural: "pcs" },
+  stk: { single: "pc", plural: "pcs" },
+  stueck: { single: "pc", plural: "pcs" },
+  piece: { single: "pc", plural: "pcs" },
+  pieces: { single: "pc", plural: "pcs" },
+  pc: { single: "pc", plural: "pcs" },
+  pcs: { single: "pc", plural: "pcs" },
+  each: { single: "pc", plural: "pcs" },
+  item: { single: "pc", plural: "pcs" },
+  items: { single: "pc", plural: "pcs" },
+  unit: { single: "pc", plural: "pcs" },
+  units: { single: "pc", plural: "pcs" },
+  whole: { single: "pc", plural: "pcs" },
+  portion: { single: "serving", plural: "servings" },
+  portions: { single: "serving", plural: "servings" },
+  serving: { single: "serving", plural: "servings" },
+  servings: { single: "serving", plural: "servings" },
+  slice: { single: "slice", plural: "slices" },
+  slices: { single: "slice", plural: "slices" },
+  egg: { single: "egg", plural: "eggs" },
+  eggs: { single: "egg", plural: "eggs" },
+  can: { single: "can", plural: "cans" },
+  cans: { single: "can", plural: "cans" },
+  bottle: { single: "bottle", plural: "bottles" },
+  bottles: { single: "bottle", plural: "bottles" },
+}
+
+const PIECE_KEYWORD_FORMS: { keywords: string[]; forms: UnitForms }[] = [
+  {
+    keywords: ["egg", "piece", "stück", "stk", "each", "whole", "item"],
+    forms: { single: "pc", plural: "pcs" },
+  },
+  { keywords: ["slice", "scheibe"], forms: { single: "slice", plural: "slices" } },
+  { keywords: ["bar", "riegel"], forms: { single: "bar", plural: "bars" } },
+  { keywords: ["can", "dose"], forms: { single: "can", plural: "cans" } },
+  { keywords: ["bottle", "flasche"], forms: { single: "bottle", plural: "bottles" } },
+  { keywords: ["portion", "serving"], forms: { single: "serving", plural: "servings" } },
+]
+
+function pieceFormsForName(name: string): UnitForms | null {
+  const lower = name.toLowerCase()
+  return (
+    PIECE_KEYWORD_FORMS.find((entry) => entry.keywords.some((kw) => lower.includes(kw)))?.forms ??
+    null
+  )
+}
+
+function cleanServingRatio(
+  amount: number,
+  servingAmount: number,
+  requireHalfStep = false,
+): number | null {
+  if (servingAmount <= 0) return null
+  const ratio = roundTenth(amount / servingAmount)
+  if (ratio <= 0) return null
+  if (Math.abs(ratio * servingAmount - amount) > 1) return null
+  if (requireHalfStep) {
+    const isWhole = Math.abs(ratio - Math.round(ratio)) < 0.05
+    const isHalf = Math.abs(ratio * 2 - Math.round(ratio * 2)) < 0.05
+    if (!isWhole && !isHalf) return null
+  }
+  return ratio
 }
 
 /**
@@ -133,34 +216,7 @@ export function formatServingOption(serving: FoodServing, baseUnit: string): str
  */
 export function isCountableUnit(unit?: string | null): boolean {
   if (!unit) return false
-  const lower = unit.toLowerCase().trim()
-  return (
-    lower === "stück" ||
-    lower === "stk" ||
-    lower === "stueck" ||
-    lower === "piece" ||
-    lower === "pieces" ||
-    lower === "pc" ||
-    lower === "pcs" ||
-    lower === "each" ||
-    lower === "item" ||
-    lower === "items" ||
-    lower === "portion" ||
-    lower === "portions" ||
-    lower === "serving" ||
-    lower === "servings" ||
-    lower === "egg" ||
-    lower === "eggs" ||
-    lower === "whole" ||
-    lower === "slice" ||
-    lower === "slices" ||
-    lower === "can" ||
-    lower === "cans" ||
-    lower === "bottle" ||
-    lower === "bottles" ||
-    lower === "unit" ||
-    lower === "units"
-  )
+  return Object.hasOwn(COUNTABLE_UNIT_FORMS, unit.toLowerCase().trim())
 }
 
 /**
@@ -169,45 +225,8 @@ export function isCountableUnit(unit?: string | null): boolean {
 export function formatUnitName(unit: string, amount: number = 1): string {
   const lower = (unit || "g").toLowerCase().trim()
   if (lower === "g" || lower === "ml") return lower
-  const isSingle = Math.abs(amount - 1) < 0.001
-
-  if (
-    lower === "stück" ||
-    lower === "stk" ||
-    lower === "stueck" ||
-    lower === "piece" ||
-    lower === "pieces" ||
-    lower === "pc" ||
-    lower === "pcs" ||
-    lower === "each" ||
-    lower === "item" ||
-    lower === "items" ||
-    lower === "unit" ||
-    lower === "units"
-  ) {
-    return isSingle ? "pc" : "pcs"
-  }
-
-  if (lower === "portion" || lower === "portions" || lower === "serving" || lower === "servings") {
-    return isSingle ? "serving" : "servings"
-  }
-
-  if (lower === "slice" || lower === "slices") {
-    return isSingle ? "slice" : "slices"
-  }
-
-  if (lower === "egg" || lower === "eggs") {
-    return isSingle ? "egg" : "eggs"
-  }
-
-  if (lower === "can" || lower === "cans") {
-    return isSingle ? "can" : "cans"
-  }
-
-  if (lower === "bottle" || lower === "bottles") {
-    return isSingle ? "bottle" : "bottles"
-  }
-
+  const forms = COUNTABLE_UNIT_FORMS[lower]
+  if (forms) return Math.abs(amount - 1) < 0.001 ? forms.single : forms.plural
   return displayUnit(unit)
 }
 
@@ -217,9 +236,9 @@ export function formatUnitName(unit: string, amount: number = 1): string {
 export function formatFoodAmount(amount: number, unit: string): string {
   const cleanAmt = formatNumber(amount)
   if (isCountableUnit(unit)) {
-    return joinAmountUnit(cleanAmt, formatUnitName(unit, amount))
+    return `${cleanAmt}${formatUnitName(unit, amount)}`
   }
-  return joinAmountUnit(cleanAmt, displayUnit(unit))
+  return `${cleanAmt}${displayUnit(unit)}`
 }
 
 function isPieceServingCandidate(serving: FoodServing, baseUnit: string): boolean {
@@ -289,61 +308,38 @@ export function getEntryPieceSummary(entry: {
     if (sLower.includes("bottle") || sLower.includes("flasche")) score += 8
     if (sLower.includes("portion") || sLower.includes("serving")) score += 6
 
-    const ratio = amt / s.amount
-    const rounded = Math.round(ratio * 10) / 10
-    const diff = Math.abs(rounded * s.amount - amt)
-    const isCleanMultiplier =
-      rounded > 0 &&
-      diff <= 1 &&
-      (Math.abs(rounded - Math.round(rounded)) < 0.05 ||
-        Math.abs(rounded * 2 - Math.round(rounded * 2)) < 0.05)
+    const rounded = cleanServingRatio(amt, s.amount, true)
+    const isCleanMultiplier = rounded !== null
     if (isCleanMultiplier) score += 20
     else score -= 50
 
-    return { serving: s, score, rounded, diff, isCleanMultiplier }
+    return { serving: s, score, rounded, isCleanMultiplier }
   })
 
   scored.sort((a, b) => b.score - a.score)
   const best = scored[0]
-  if (!best || !best.isCleanMultiplier) return null
+  if (!best || !best.isCleanMultiplier || best.rounded === null) return null
 
   const sLower = best.serving.serving.toLowerCase()
   const rounded = best.rounded
   const isSingle = Math.abs(rounded - 1) < 0.05
+  const amountSuffix = `(${formatNumber(amt)}${entry.unit})`
+  const forms = pieceFormsForName(sLower) ?? (isEggFood ? { single: "pc", plural: "pcs" } : null)
 
-  let unitWord = ""
-  if (
-    sLower.includes("egg") ||
-    sLower.includes("piece") ||
-    sLower.includes("stück") ||
-    sLower.includes("stk") ||
-    sLower.includes("each") ||
-    sLower.includes("whole") ||
-    sLower.includes("item") ||
-    isEggFood
-  ) {
-    unitWord = isSingle ? "pc" : "pcs"
-  } else if (sLower.includes("slice") || sLower.includes("scheibe")) {
-    unitWord = isSingle ? "slice" : "slices"
-  } else if (sLower.includes("bar") || sLower.includes("riegel")) {
-    unitWord = isSingle ? "bar" : "bars"
-  } else if (sLower.includes("can") || sLower.includes("dose")) {
-    unitWord = isSingle ? "can" : "cans"
-  } else if (sLower.includes("bottle") || sLower.includes("flasche")) {
-    unitWord = isSingle ? "bottle" : "bottles"
-  } else if (sLower.includes("portion") || sLower.includes("serving")) {
-    unitWord = isSingle ? "serving" : "servings"
-    return `${formatNumber(rounded)} ${unitWord} (${joinAmountUnit(formatNumber(amt), entry.unit)})`
-  } else {
-    const pretty = formatServingLabel(best.serving.serving)
-      .replace(/\s*\(\d+.*?\)/, "")
-      .replace(/^\s*\d+(?:[.,]\d+)?\s+/, "")
-      .trim()
-    unitWord = pretty || (isSingle ? "portion" : "portions")
-    return `${formatNumber(rounded)} ${unitWord} (${joinAmountUnit(formatNumber(amt), entry.unit)})`
+  if (forms) {
+    const unitWord = isSingle ? forms.single : forms.plural
+    if (forms.single === "serving") {
+      return `${formatNumber(rounded)} ${unitWord} ${amountSuffix}`
+    }
+    return `${formatNumber(rounded)}${unitWord} ${amountSuffix}`
   }
 
-  return `${formatNumber(rounded)}${unitWord} (${joinAmountUnit(formatNumber(amt), entry.unit)})`
+  const pretty = formatServingLabel(best.serving.serving)
+    .replace(/\s*\(\d+.*?\)/, "")
+    .replace(/^\s*\d+(?:[.,]\d+)?\s+/, "")
+    .trim()
+  const unitWord = pretty || (isSingle ? "portion" : "portions")
+  return `${formatNumber(rounded)} ${unitWord} ${amountSuffix}`
 }
 
 /**
@@ -384,9 +380,7 @@ export function getPortionSummary(
     const countText = formatFoodAmount(amt, baseUnit)
     const servingWeight = food.serving?.amount
     const subText =
-      servingWeight && servingWeight > 1
-        ? joinAmountUnit(formatNumber(amt * servingWeight), "g")
-        : undefined
+      servingWeight && servingWeight > 1 ? `${formatNumber(amt * servingWeight)}g` : undefined
     return { countText, subText, isPiece: true }
   }
 
@@ -400,17 +394,10 @@ export function getPortionSummary(
     servingName.endsWith(` ${baseUnit}`)
 
   if (servingAmt > 0 && !isGramOrMlServing) {
-    const ratio = amt / servingAmt
-    const roundedRatio = Math.round(ratio * 10) / 10
+    const roundedRatio = cleanServingRatio(amt, servingAmt)
     // If the amount is a multiple of the serving (e.g. 1x, 2x, 3x, or 0.5x, 1.5x)
-    if (roundedRatio > 0 && Math.abs(roundedRatio * servingAmt - amt) <= 1) {
-      const isEggOrPiece =
-        servingName.toLowerCase().includes("egg") ||
-        servingName.toLowerCase().includes("piece") ||
-        servingName.toLowerCase().includes("stück") ||
-        servingName.toLowerCase().includes("whole") ||
-        servingName.toLowerCase().includes("each")
-
+    if (roundedRatio !== null) {
+      const isEggOrPiece = pieceFormsForName(servingName)?.single === "pc"
       const pieceWord = roundedRatio === 1 ? "pc" : "pcs"
       const label = isEggOrPiece
         ? `${formatNumber(roundedRatio)}${pieceWord}`
@@ -418,14 +405,14 @@ export function getPortionSummary(
 
       return {
         countText: label,
-        subText: joinAmountUnit(formatNumber(amt), baseUnit),
+        subText: `${formatNumber(amt)}${baseUnit}`,
         isPiece: true,
       }
     }
   }
 
   return {
-    countText: joinAmountUnit(formatNumber(amt), baseUnit),
+    countText: `${formatNumber(amt)}${baseUnit}`,
     isPiece: false,
   }
 }
@@ -437,7 +424,7 @@ export function formatNutrientsServingLabel(
   const unit = food.base_unit || "g"
   const ref = resolveNutrientsRefAmount(food.nutrients, food.serving, unit)
   const amt = Number(amount) || 0
-  if (amt <= 0) return `per ${joinAmountUnit(formatNumber(ref), displayUnit(unit))}`
+  if (amt <= 0) return `per ${formatNumber(ref)}${displayUnit(unit)}`
 
   if (isCountableUnit(unit)) {
     return `for ${formatFoodAmount(amt, unit)}`
@@ -456,41 +443,12 @@ export function formatNutrientsServingLabel(
     name.toLowerCase() === `1${unit}`
   if (!isBaseLabel) {
     if (servingAmt > 0 && Math.abs(servingAmt - amt) > 0.01) {
-      const ratio = Math.round((amt / servingAmt) * 10) / 10
-      if (ratio > 0 && Math.abs(ratio * servingAmt - amt) <= 1) {
-        return `for ${joinAmountUnit(formatNumber(amt), unit)} (${formatNumber(ratio)} × ${formatServingLabel(name)})`
+      const ratio = cleanServingRatio(amt, servingAmt)
+      if (ratio !== null) {
+        return `for ${formatNumber(amt)}${unit} (${formatNumber(ratio)} × ${formatServingLabel(name)})`
       }
     }
-    return `for ${joinAmountUnit(formatNumber(amt), unit)}, ${formatServingLabel(name)}`
+    return `for ${formatNumber(amt)}${unit}, ${formatServingLabel(name)}`
   }
-  return `for ${joinAmountUnit(formatNumber(amt), unit)}`
-}
-
-export function formatListNutrientLine(food: SearchFoodResult): string {
-  const unit = food.base_unit || "g"
-  const perGram = isPerGramNutrients(food.nutrients, unit, food.serving.serving_quantity)
-  const scale = perGram ? 100 : 1
-  const kcal = Math.round(food.nutrients.kcal * scale)
-  const p = Math.round(food.nutrients.protein * scale * 10) / 10
-  const c = Math.round(food.nutrients.carbs * scale * 10) / 10
-  const f = Math.round(food.nutrients.fat * scale * 10) / 10
-
-  const prefix = food.producer?.trim() ? `${food.producer.trim()}, ` : ""
-  const portion = perGram
-    ? joinAmountUnit("100", unit)
-    : joinAmountUnit(formatNumber(food.serving.amount), displayUnit(unit))
-
-  return `${prefix}${kcal} kcal, ${p}g P, ${c}g C, ${f}g F, ${portion}`
-}
-
-/** Subtitle for a recents usage row. Shows the logged amount with its calories and macros, for example 92 kcal, 15g P, 4g C, 2g F, 120 g. */
-export function formatUsageAmountLine(food: SearchFoodResult, amount: number): string {
-  const unit = displayUnit(food.base_unit || "g")
-  const nutrients = nutrientsForAmount(food.nutrients, food.serving, amount, food.base_unit || "g")
-  const kcal = Math.round(nutrients.kcal)
-  const p = Math.round(nutrients.protein * 10) / 10
-  const c = Math.round(nutrients.carbs * 10) / 10
-  const f = Math.round(nutrients.fat * 10) / 10
-  const prefix = food.producer?.trim() ? `${food.producer.trim()}, ` : ""
-  return `${prefix}${kcal} kcal, ${p}g P, ${c}g C, ${f}g F, ${joinAmountUnit(formatNumber(amount), unit)}`
+  return `for ${formatNumber(amt)}${unit}`
 }

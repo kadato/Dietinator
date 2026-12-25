@@ -1,4 +1,5 @@
 import type { FoodNutrients, FoodServing, SearchFoodResult } from "@/types"
+import { roundTenth } from "@/utils/format"
 
 /** Convert YAZIO energy to kcal using the account `unit_energy`, either kcal or kj. */
 export function toKcal(energy: number, unitEnergy = "kcal"): number {
@@ -66,14 +67,14 @@ export function nutrientsFromYazio(
   const extract = (key: string, conversion = 1) => {
     const val = nutrients[key]
     if (val === undefined || val === null || Number.isNaN(val)) return undefined
-    return roundNutrient(val * scale * conversion)
+    return roundTenth(val * scale * conversion)
   }
 
   return {
     kcal: toKcal((nutrients["energy.energy"] ?? 0) * scale, unitEnergy),
-    protein: roundMacro((nutrients["nutrient.protein"] ?? 0) * scale),
-    carbs: roundMacro((nutrients["nutrient.carb"] ?? 0) * scale),
-    fat: roundMacro((nutrients["nutrient.fat"] ?? 0) * scale),
+    protein: roundTenth((nutrients["nutrient.protein"] ?? 0) * scale),
+    carbs: roundTenth((nutrients["nutrient.carb"] ?? 0) * scale),
+    fat: roundTenth((nutrients["nutrient.fat"] ?? 0) * scale),
     fiber: extract("nutrient.fiber"),
     sugar: extract("nutrient.sugar"),
     saturated_fat:
@@ -123,16 +124,11 @@ export const DAILY_RECOMMENDED_INTAKE = {
  * YAZIO search can use `serving_quantity` when it differs from `amount`.
  * Full product payloads are usually per 100 g per ml.
  */
-function isBaseUnitServingLabelForRef(servingName: string, baseUnit: string): boolean {
-  const label = servingName.trim().toLowerCase()
-  return (
-    label === "g" || label === "ml" || label === "gram" || label === "grams" || label === baseUnit
-  )
-}
-
 /** True when the serving name is the plain base unit, such as "g" or "ml", not a named portion like "1 medium". */
 export function isBaseUnitServingLabel(servingName: string, baseUnit = "g"): boolean {
-  return isBaseUnitServingLabelForRef(servingName, baseUnit)
+  const label = servingName.trim().toLowerCase()
+  const unit = baseUnit.trim().toLowerCase()
+  return label === "g" || label === "ml" || label === "gram" || label === "grams" || label === unit
 }
 
 /**
@@ -165,7 +161,7 @@ export function nutrientsReferenceAmount(
   // Search gram rows: nutrients are per serving_quantity, often 1 g, not default amount
   if (
     (baseUnit === "g" || baseUnit === "ml") &&
-    isBaseUnitServingLabelForRef(serving.serving ?? "", baseUnit)
+    isBaseUnitServingLabel(serving.serving ?? "", baseUnit)
   ) {
     // API often returns amount=100 with serving_quantity=1 while nutrients are per 100 g per ml
     if (qty === 1 && amount >= 100) return 100
@@ -217,13 +213,13 @@ export function scaleNutrients(
   }
   const factor = targetAmount / baseAmount
   const scaleOpt = (val?: number) =>
-    val !== undefined && Number.isFinite(val) ? roundNutrient(val * factor) : undefined
+    val !== undefined && Number.isFinite(val) ? roundTenth(val * factor) : undefined
 
   return {
     kcal: Math.round((base.kcal || 0) * factor),
-    protein: roundMacro((base.protein || 0) * factor),
-    carbs: roundMacro((base.carbs || 0) * factor),
-    fat: roundMacro((base.fat || 0) * factor),
+    protein: roundTenth((base.protein || 0) * factor),
+    carbs: roundTenth((base.carbs || 0) * factor),
+    fat: roundTenth((base.fat || 0) * factor),
     fiber: scaleOpt(base.fiber),
     sugar: scaleOpt(base.sugar),
     saturated_fat: scaleOpt(base.saturated_fat),
@@ -252,19 +248,34 @@ export type MacroRatios = {
 /**
  * Compute the energy contribution and percentage ratios of protein, carbs, and fat.
  */
-export function computeMacroRatios(protein: number, carbs: number, fat: number): MacroRatios {
+export function macroEnergyShares(
+  protein: number,
+  carbs: number,
+  fat: number,
+): { protein: number; carbs: number; fat: number; totalKcal: number } {
   const pKcal = Math.max(0, protein || 0) * 4
   const cKcal = Math.max(0, carbs || 0) * 4
   const fKcal = Math.max(0, fat || 0) * 9
-  const macroKcal = pKcal + cKcal + fKcal
-  if (macroKcal <= 0) {
+  const totalKcal = pKcal + cKcal + fKcal
+  if (totalKcal <= 0) return { protein: 0, carbs: 0, fat: 0, totalKcal: 0 }
+  return {
+    protein: pKcal / totalKcal,
+    carbs: cKcal / totalKcal,
+    fat: fKcal / totalKcal,
+    totalKcal,
+  }
+}
+
+export function computeMacroRatios(protein: number, carbs: number, fat: number): MacroRatios {
+  const shares = macroEnergyShares(protein, carbs, fat)
+  if (shares.totalKcal <= 0) {
     return { macroKcal: 0, proteinPct: 0, carbsPct: 0, fatPct: 0 }
   }
   return {
-    macroKcal: Math.round(macroKcal),
-    proteinPct: Math.round((pKcal / macroKcal) * 100),
-    carbsPct: Math.round((cKcal / macroKcal) * 100),
-    fatPct: Math.round((fKcal / macroKcal) * 100),
+    macroKcal: Math.round(shares.totalKcal),
+    proteinPct: Math.round(shares.protein * 100),
+    carbsPct: Math.round(shares.carbs * 100),
+    fatPct: Math.round(shares.fat * 100),
   }
 }
 
@@ -287,31 +298,10 @@ export function nutrientsForAmount(
  * per-item nutrients and must not be multiplied.
  */
 export function normalizePerGramFood(food: SearchFoodResult): SearchFoodResult {
-  const scale100 = (val?: number) => (val !== undefined ? roundNutrient(val * 100) : undefined)
   const isGramMl = food.base_unit === "g" || food.base_unit === "ml"
   return {
     ...food,
-    nutrients: {
-      kcal: food.nutrients.kcal * 100,
-      protein: food.nutrients.protein * 100,
-      carbs: food.nutrients.carbs * 100,
-      fat: food.nutrients.fat * 100,
-      fiber: scale100(food.nutrients.fiber),
-      sugar: scale100(food.nutrients.sugar),
-      saturated_fat: scale100(food.nutrients.saturated_fat),
-      unsaturated_fat: scale100(food.nutrients.unsaturated_fat),
-      sodium: scale100(food.nutrients.sodium),
-      potassium: scale100(food.nutrients.potassium),
-      cholesterol: scale100(food.nutrients.cholesterol),
-      calcium: scale100(food.nutrients.calcium),
-      iron: scale100(food.nutrients.iron),
-      magnesium: scale100(food.nutrients.magnesium),
-      zinc: scale100(food.nutrients.zinc),
-      vitamin_a: scale100(food.nutrients.vitamin_a),
-      vitamin_c: scale100(food.nutrients.vitamin_c),
-      vitamin_d: scale100(food.nutrients.vitamin_d),
-      vitamin_b12: scale100(food.nutrients.vitamin_b12),
-    },
+    nutrients: scaleNutrients(food.nutrients, 1, 100),
     serving: {
       serving: food.base_unit === "ml" ? "100 ml" : "100 g",
       amount: 100,
@@ -322,14 +312,6 @@ export function normalizePerGramFood(food: SearchFoodResult): SearchFoodResult {
       ? food.servings?.map((s) => ({ ...s, serving_quantity: 100 }))
       : food.servings,
   }
-}
-
-function roundMacro(value: number): number {
-  return Math.round(value * 10) / 10
-}
-
-function roundNutrient(value: number): number {
-  return Math.round(value * 10) / 10
 }
 
 export function sumNutrients(entries: FoodNutrients[]): FoodNutrients {
@@ -343,14 +325,14 @@ export function sumNutrients(entries: FoodNutrients[]): FoodNutrients {
         hasAny = true
       }
     }
-    return hasAny ? roundNutrient(sum) : undefined
+    return hasAny ? roundTenth(sum) : undefined
   }
 
   return {
     kcal: entries.reduce((acc, n) => acc + (n.kcal || 0), 0),
-    protein: roundMacro(entries.reduce((acc, n) => acc + (n.protein || 0), 0)),
-    carbs: roundMacro(entries.reduce((acc, n) => acc + (n.carbs || 0), 0)),
-    fat: roundMacro(entries.reduce((acc, n) => acc + (n.fat || 0), 0)),
+    protein: roundTenth(entries.reduce((acc, n) => acc + (n.protein || 0), 0)),
+    carbs: roundTenth(entries.reduce((acc, n) => acc + (n.carbs || 0), 0)),
+    fat: roundTenth(entries.reduce((acc, n) => acc + (n.fat || 0), 0)),
     fiber: sumField("fiber"),
     sugar: sumField("sugar"),
     saturated_fat: sumField("saturated_fat"),

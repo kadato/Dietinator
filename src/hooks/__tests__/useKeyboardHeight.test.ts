@@ -2,7 +2,7 @@ import { renderHook, act } from "@testing-library/react-native"
 import { Keyboard } from "react-native"
 import { useKeyboardHeight } from "@/hooks/useKeyboardVisible"
 
-describe("useKeyboardHeight and useKeyboardVisible", () => {
+describe("useKeyboardHeight", () => {
   it("initializes with height 0 and visibility false", async () => {
     const { result } = await renderHook(() => useKeyboardHeight())
     expect(result.current.keyboardHeight).toBe(0)

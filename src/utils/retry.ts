@@ -71,7 +71,7 @@ export async function withRetry<T>(
   throw lastError
 }
 
-function withTimeout<T>(promise: Promise<T>, ms: number, signal?: AbortSignal): Promise<T> {
+export function withTimeout<T>(promise: Promise<T>, ms: number, signal?: AbortSignal): Promise<T> {
   if (signal?.aborted) return Promise.reject(createAbortError())
   let timer: ReturnType<typeof setTimeout> | null = null
   let onAbort: (() => void) | null = null

@@ -53,15 +53,3 @@ export function computeLogStreakFromDates(
   }
   return streak
 }
-
-/**
- * Consecutive days with a logged entry, counted backwards from today. A day
- * without any entry breaks the streak; an unlogged today still counts the run
- * that ends yesterday (the streak is not dead until today is over).
- */
-export function computeLogStreak(history: DailyTotal[], todayKey: string = toDateKey()): number {
-  return computeLogStreakFromDates(
-    history.filter((day) => day.kcal > 0).map((day) => day.date),
-    todayKey,
-  )
-}

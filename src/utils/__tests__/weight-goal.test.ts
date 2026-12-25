@@ -18,7 +18,6 @@ describe("estimateTargetWeightEta", () => {
     expect(eta).not.toBeNull()
     expect(eta?.weeklyRateKg).toBe(-0.5)
     expect(eta?.daysRemaining).toBe(42)
-    expect(eta?.targetDate).toBe("2027-01-12")
   })
 
   it("returns null when the trend moves away from the target", () => {

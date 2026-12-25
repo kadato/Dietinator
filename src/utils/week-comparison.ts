@@ -1,4 +1,5 @@
 import { shiftDateKey } from "@/utils/date"
+import { roundTenth } from "@/utils/format"
 
 export type WeekWindow = {
   from: string
@@ -34,10 +35,6 @@ export type WeekComparison = {
 export function weekWindow(todayKey: string, weeksAgo = 0): WeekWindow {
   const to = shiftDateKey(todayKey, -7 * weeksAgo)
   return { from: shiftDateKey(to, -6), to }
-}
-
-function roundTenth(value: number): number {
-  return Math.round(value * 10) / 10
 }
 
 function average(values: number[]): number | null {
@@ -97,6 +94,7 @@ export function compareWeeks(
     kcalDelta !== null && lastWeek.avgKcal !== null && lastWeek.avgKcal > 0
       ? Math.round((kcalDelta / lastWeek.avgKcal) * 100)
       : null
+  const weightChangeDelta = delta(thisWeek.weightChangeKg, lastWeek.weightChangeKg)
 
   return {
     thisWeek,
@@ -104,9 +102,6 @@ export function compareWeeks(
     kcalDelta,
     kcalDeltaPct,
     waterDeltaMl: delta(thisWeek.avgWaterMl, lastWeek.avgWaterMl),
-    weightChangeDeltaKg:
-      thisWeek.weightChangeKg !== null && lastWeek.weightChangeKg !== null
-        ? roundTenth(thisWeek.weightChangeKg - lastWeek.weightChangeKg)
-        : null,
+    weightChangeDeltaKg: weightChangeDelta === null ? null : roundTenth(weightChangeDelta),
   }
 }

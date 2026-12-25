@@ -1,6 +1,7 @@
 import type { ComponentProps } from "react"
 import { MaterialCommunityIcons } from "@expo/vector-icons"
 import type { FoodNutrients } from "@/types"
+import { macroEnergyShares } from "@/utils/nutrients"
 
 export type MaterialIconName = ComponentProps<typeof MaterialCommunityIcons>["name"]
 
@@ -509,8 +510,8 @@ function matchKeywordRule(foodName: string): FoodIconDescriptor | null {
           break outer
         }
       } else {
-        // Longer words can match exact token, prefix, or compound inclusion
-        if (tokens.some((t) => t === kw.text || t.startsWith(kw.text) || t.includes(kw.text))) {
+        // Longer words can match any token containing the keyword
+        if (tokens.some((t) => t.includes(kw.text))) {
           matched = { name: rule.icon, category: rule.category }
           break outer
         }
@@ -536,23 +537,15 @@ export function getFoodIconDescriptor(
 
   // 2. Fallback heuristic based on macronutrient profile if available
   if (nutrients && nutrients.kcal > 0) {
-    const pKcal = nutrients.protein * 4
-    const cKcal = nutrients.carbs * 4
-    const fKcal = nutrients.fat * 9
-    const totalMacKcal = pKcal + cKcal + fKcal
-
-    if (totalMacKcal > 0) {
-      const pRatio = pKcal / totalMacKcal
-      const fRatio = fKcal / totalMacKcal
-      const cRatio = cKcal / totalMacKcal
-
-      if (pRatio >= 0.45) {
+    const shares = macroEnergyShares(nutrients.protein, nutrients.carbs, nutrients.fat)
+    if (shares.totalKcal > 0) {
+      if (shares.protein >= 0.45) {
         return { name: "food-steak", category: "meat" }
       }
-      if (fRatio >= 0.6) {
+      if (shares.fat >= 0.6) {
         return { name: "cheese", category: "dairy" }
       }
-      if (cRatio >= 0.7) {
+      if (shares.carbs >= 0.7) {
         return { name: "pasta", category: "grain" }
       }
     }
