@@ -1,3 +1,5 @@
+const path = require("path")
+const { FileStore } = require("metro-cache")
 const { getDefaultConfig } = require("expo/metro-config")
 const { withNativeWind } = require("nativewind/metro")
 
@@ -7,6 +9,12 @@ const { YAZIO_PROXY_PREFIX, proxyYazioRequest } = require("./scripts/yazio-proxy
 
 /** @type {import('expo/metro-config').MetroConfig} */
 const config = getDefaultConfig(__dirname)
+
+// Metro defaults to a cache in the OS temp directory, which every CI job
+// starts without. Keep it under node_modules so workflows can cache it.
+config.cacheStores = [
+  new FileStore({ root: path.join(__dirname, "node_modules", ".cache", "metro") }),
+]
 
 // The Node native watcher is slow on Windows with this repo's about 460k files.
 // Watch startup can outrun Metro's 4-minute timeout and the server crashes.
@@ -51,7 +59,6 @@ config.resolver.extraNodeModules = {
 config.server.enhanceMiddleware = (middleware) => {
   const agentMiddleware = createAgentMiddleware(createSnapshotStore())
   const fs = require("fs")
-  const path = require("path")
   const publicDir = path.join(__dirname, "public")
   return (req, res, next) => {
     res.setHeader("Cross-Origin-Embedder-Policy", "credentialless")

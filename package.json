@@ -76,12 +76,12 @@
     "web": "node scripts/expo-cli.cjs start --web --port 9082",
     "dev:web": "node scripts/expo-cli.cjs start --web --port 9082",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint --cache --cache-location .eslintcache .",
+    "lint": "eslint --cache --cache-strategy content --cache-location .eslintcache .",
     "format": "prettier --cache --write .",
     "format:check": "prettier --cache --check .",
     "prepare": "husky",
     "test": "jest",
-    "test:coverage": "jest --coverage --runInBand",
+    "test:coverage": "jest --coverage",
     "build:web": "node scripts/build-sqlite-worker.mjs && node scripts/expo-cli.cjs export --platform web && node scripts/fix-web-build.mjs",
     "build:web:dev": "node scripts/expo-cli.cjs export --platform web --dev --no-minify && node scripts/fix-web-build.mjs",
     "build:web:quick": "node scripts/build-sqlite-worker.mjs && node scripts/expo-cli.cjs export --platform web --dev --no-minify --no-bytecode && node scripts/fix-web-build.mjs",
@@ -106,6 +106,7 @@
   },
   "jest": {
     "preset": "jest-expo",
+    "cacheDirectory": "<rootDir>/node_modules/.cache/jest",
     "maxWorkers": "50%",
     "testMatch": [
       "**/__tests__/**/*.test.(ts|tsx|js|jsx)"
