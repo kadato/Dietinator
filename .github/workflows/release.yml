@@ -36,8 +36,7 @@ jobs:
   build-android:
     name: Build signed Android APK
     runs-on: ubuntu-latest
-    needs: [test]
-    timeout-minutes: 60
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -76,11 +75,16 @@ jobs:
         run: node scripts/ci-set-version.cjs ${{ steps.version.outputs.version }}
       - name: Generate Android project
         run: pnpm exec expo prebuild --platform android --no-install
-      - name: Raise Gradle JVM memory
-        # The prebuild template caps Metaspace at 512m, which first-time Expo
-        # builds exhaust. gradle.properties ends without a trailing newline, so
-        # the append must start with one or it merges into the last property.
-        run: printf '\norg.gradle.jvmargs=-Xmx3072m -XX:MaxMetaspaceSize=1024m\n' >> android/gradle.properties
+      - name: Configure Android release build
+        # Every native library is built once per ABI, so the template's four
+        # ABIs compile everything four times. Shipping arm64-v8a only makes each
+        # native build run once. The template also caps Metaspace at 512m, which
+        # first-time Expo builds exhaust, and gradle.properties ends without a
+        # trailing newline, so the append starts with one.
+        run: |
+          sed -i 's/^reactNativeArchitectures=.*/reactNativeArchitectures=arm64-v8a/' android/gradle.properties
+          grep -qx 'reactNativeArchitectures=arm64-v8a' android/gradle.properties
+          printf '\norg.gradle.jvmargs=-Xmx3072m -XX:MaxMetaspaceSize=1024m\norg.gradle.caching=true\n' >> android/gradle.properties
       - name: Decode signing keystore
         run: |
           mkdir -p keystore
@@ -109,7 +113,7 @@ jobs:
       - name: Wire release signing
         run: node scripts/inject-android-signing.cjs
       - name: Build release APK
-        run: cd android && ./gradlew assembleRelease --no-daemon
+        run: cd android && ./gradlew assembleRelease --no-daemon --build-cache
         env:
           DIETINATOR_KEYSTORE_FILE: ${{ github.workspace }}/keystore/dietinator-release.keystore
           DIETINATOR_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -125,7 +129,7 @@ jobs:
   create-release:
     name: Publish GitHub release
     runs-on: ubuntu-latest
-    needs: [build-android]
+    needs: [test, build-android]
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7

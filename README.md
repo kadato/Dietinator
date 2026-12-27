@@ -30,7 +30,7 @@ No install, no account. Tap **Try the demo** on the login screen.
 
 </div>
 
-Every `v*` tag builds a signed APK via `.github/workflows/release.yml`. On first install, allow **Install unknown apps** for your browser. Updates keep your local SQLite data. The app checks GitHub releases on start, verifies the published checksum before opening the installer, and shows an update prompt in Settings.
+Every `v*` tag builds a signed APK for 64-bit ARM devices via `.github/workflows/release.yml`. On first install, allow **Install unknown apps** for your browser. Updates keep your local SQLite data. The app checks GitHub releases on start, verifies the published checksum before opening the installer, and shows an update prompt in Settings.
 
 ## Preview
 
