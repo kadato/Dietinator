@@ -31,7 +31,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Restore ESLint cache
         id: eslint-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: .eslintcache
           key: eslint-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'package.json', 'eslint.config.js') }}-${{ github.sha }}
@@ -70,7 +70,7 @@ jobs:
           exit "$failed"
       - name: Save ESLint cache
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.eslint-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: .eslintcache
           key: ${{ steps.eslint-cache.outputs.cache-primary-key }}
@@ -91,7 +91,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Restore Jest cache
         id: jest-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: node_modules/.cache/jest
           key: jest-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'package.json') }}-${{ github.sha }}
@@ -100,7 +100,7 @@ jobs:
       - run: pnpm run test:coverage
       - name: Save Jest cache
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.jest-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: node_modules/.cache/jest
           key: ${{ steps.jest-cache.outputs.cache-primary-key }}
@@ -129,7 +129,7 @@ jobs:
           echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
       - name: Restore Playwright browser
         id: pw-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: ~/.cache/ms-playwright
           key: playwright-chromium-shell-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}
@@ -145,7 +145,7 @@ jobs:
           fi
       - name: Restore Metro cache
         id: metro-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: node_modules/.cache/metro
           key: metro-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
@@ -160,13 +160,13 @@ jobs:
           pnpm exec playwright test --shard=${{ matrix.shard }}/4
       - name: Save Playwright browser
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && matrix.shard == 1 && steps.pw-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: ~/.cache/ms-playwright
           key: ${{ steps.pw-cache.outputs.cache-primary-key }}
       - name: Save Metro cache
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && matrix.shard == 1 && steps.metro-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: node_modules/.cache/metro
           key: ${{ steps.metro-cache.outputs.cache-primary-key }}
