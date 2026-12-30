@@ -468,6 +468,36 @@ export default function ScanScreen() {
                     Search foods
                   </ButtonText>
                 </Button>
+                <Button
+                  size="md"
+                  plated
+                  variant="outline"
+                  action="secondary"
+                  className="mt-2 rounded-none border"
+                  style={{
+                    minHeight: 44,
+                    borderWidth: borders.width,
+                    borderColor: colors.primary,
+                    borderRadius: radii.none,
+                  }}
+                  onPress={() =>
+                    router.push({
+                      pathname: "/manual-entry",
+                      params: { meal: mealType, date: dateKey },
+                    })
+                  }
+                >
+                  <ButtonText
+                    style={{
+                      fontFamily: fonts.mono,
+                      textTransform: "uppercase",
+                      letterSpacing: 0.04,
+                      color: colors.primaryStrong,
+                    }}
+                  >
+                    Add manually
+                  </ButtonText>
+                </Button>
               </Box>
             ) : null}
 
@@ -588,6 +618,35 @@ export default function ScanScreen() {
               </ButtonText>
             </Button>
           )}
+          <Button
+            size="md"
+            plated
+            variant="outline"
+            action="secondary"
+            className="mt-3 rounded-none border"
+            style={{
+              minHeight: 44,
+              borderWidth: borders.width,
+              borderColor: colors.border,
+              borderRadius: radii.none,
+            }}
+            onPress={() =>
+              router.push({
+                pathname: "/manual-entry",
+                params: { meal: mealType, date: dateKey },
+              })
+            }
+          >
+            <ButtonText
+              style={{
+                fontFamily: fonts.mono,
+                textTransform: "uppercase",
+                letterSpacing: 0.04,
+              }}
+            >
+              Add manually
+            </ButtonText>
+          </Button>
         </PageContainer>
         <FabCluster
           bottomOffset={insets.bottom + 20}
@@ -759,6 +818,36 @@ export default function ScanScreen() {
                   }}
                 >
                   Search foods
+                </ButtonText>
+              </Button>
+              <Button
+                size="md"
+                plated
+                variant="outline"
+                action="secondary"
+                className="mt-2 rounded-none border"
+                style={{
+                  minHeight: 44,
+                  borderWidth: borders.width,
+                  borderColor: colors.primary,
+                  borderRadius: radii.none,
+                }}
+                onPress={() =>
+                  router.push({
+                    pathname: "/manual-entry",
+                    params: { meal: mealType, date: dateKey },
+                  })
+                }
+              >
+                <ButtonText
+                  style={{
+                    fontFamily: fonts.mono,
+                    textTransform: "uppercase",
+                    letterSpacing: 0.04,
+                    color: colors.primaryStrong,
+                  }}
+                >
+                  Add manually
                 </ButtonText>
               </Button>
               <Plate>
