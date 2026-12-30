@@ -431,7 +431,7 @@ export default function AiScreen() {
                 accessibilityRole="button"
                 accessibilityLabel="Clear chat history"
                 accessibilityState={{ disabled: messages.length === 0 || busy }}
-                className="h-10 w-10 items-center justify-center"
+                className="h-11 w-11 items-center justify-center"
                 style={[
                   plateShadow(colors),
                   {

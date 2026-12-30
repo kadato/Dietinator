@@ -82,6 +82,7 @@ export const MealSection = memo(function MealSection({
               else setExpanded((v) => !v)
             }}
             className="min-w-0 flex-1 cursor-pointer flex-row items-center gap-2.5"
+            style={{ minHeight: 44 }}
             accessibilityRole="button"
             accessibilityLabel={`${MEAL_LABELS[mealType]} ${Math.round(totalKcal)} kcal, ${entries.length} ${entries.length === 1 ? "item" : "items"}`}
             accessibilityState={entries.length > 0 ? { expanded } : undefined}

@@ -449,6 +449,7 @@ export default function ScanScreen() {
                   action="secondary"
                   className="mt-3 rounded-none border"
                   style={{
+                    minHeight: 44,
                     borderWidth: borders.width,
                     borderColor: colors.border,
                     borderRadius: radii.none,
@@ -801,6 +802,7 @@ export default function ScanScreen() {
                 action="secondary"
                 className="mt-4 rounded-none border"
                 style={{
+                  minHeight: 44,
                   borderWidth: borders.width,
                   borderColor: colors.border,
                   borderRadius: radii.none,

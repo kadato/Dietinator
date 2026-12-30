@@ -161,8 +161,7 @@ export const MealListItem = memo(function MealListItem({
           {onDelete ? (
             <Pressable
               onPress={onDelete}
-              hitSlop={6}
-              className="h-8 w-8 items-center justify-center rounded-none"
+              className="h-11 w-11 items-center justify-center rounded-none"
               style={{ backgroundColor: `${colors.danger}14` }}
               accessibilityRole="button"
               accessibilityLabel={`Delete ${meal.name}`}

@@ -593,8 +593,7 @@ export default function MealBuilderScreen() {
                           {options.length > 1 ? (
                             <Pressable
                               onPress={() => setServingPickerProductId(item.product_id)}
-                              hitSlop={6}
-                              className="mt-1.5 flex-row items-center gap-1 self-start border px-2 py-1"
+                              className="mt-1.5 min-h-[44px] flex-row items-center gap-1 self-start border px-3 py-2"
                               style={{
                                 borderWidth: borders.width,
                                 borderColor: colors.border,
@@ -641,8 +640,7 @@ export default function MealBuilderScreen() {
                         </Text>
                         <Pressable
                           onPress={() => removeItem(item.product_id)}
-                          hitSlop={6}
-                          className="h-8 w-8 items-center justify-center rounded-none border"
+                          className="h-11 w-11 items-center justify-center rounded-none border"
                           style={{
                             backgroundColor: `${colors.danger}14`,
                             borderWidth: borders.width,

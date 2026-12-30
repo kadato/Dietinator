@@ -1156,7 +1156,12 @@ export default function StatsScreen() {
                       title={`No weight logged ${range === "1w" ? "this week" : "in this range"} yet.`}
                       variant="compact"
                       action={
-                        <Button size="md" onPress={openLogWeight} accessibilityLabel="Log weight">
+                        <Button
+                          size="md"
+                          style={{ minHeight: 44 }}
+                          onPress={openLogWeight}
+                          accessibilityLabel="Log weight"
+                        >
                           <ButtonText>Log weight</ButtonText>
                         </Button>
                       }
@@ -1224,6 +1229,7 @@ export default function StatsScreen() {
                     <Button
                       size="md"
                       className="min-w-[130px] flex-1"
+                      style={{ minHeight: 44 }}
                       onPress={openLogWeight}
                       accessibilityLabel="Log weight"
                     >
@@ -1235,6 +1241,7 @@ export default function StatsScreen() {
                         variant="outline"
                         action="secondary"
                         className="shrink-0"
+                        style={{ minHeight: 44 }}
                         onPress={onDeleteLatest}
                         accessibilityLabel="Delete latest weight"
                       >
