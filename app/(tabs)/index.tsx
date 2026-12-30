@@ -28,8 +28,6 @@ import { LogWaterModal } from "@/components/LogWaterModal"
 import { MealSlotModal } from "@/components/MealSlotModal"
 import { Plate } from "@/components/Plate"
 import { mixColors } from "@/utils/color"
-import { Fab } from "@/components/Fab"
-import { FabCluster } from "@/components/FabCluster"
 import { useApp, useYazioAvailability } from "@/context/AppContext"
 import { useNetwork } from "@/context/NetworkContext"
 import { seedDemoSession } from "@/services/demo"
@@ -1562,13 +1560,79 @@ export default function TodayScreen() {
               />
             }
             contentContainerClassName={`w-full max-w-[720px] self-center p-3 ${
-              width < layout.breakpointMedium ? "pb-32" : "pb-56"
+              width < layout.breakpointMedium ? "pb-24" : "pb-56"
             }`}
             style={{ paddingTop: spacing.xs }}
           >
             {dateChrome}
             {summaryCard}
             {hydrationRow}
+            {!isWide ? (
+              <Plate style={{ marginBottom: 12 }}>
+                <Box
+                  className="flex-row"
+                  style={{
+                    borderWidth: borders.width,
+                    borderColor: colors.border,
+                    backgroundColor: colors.surface,
+                    borderRadius: radii.none,
+                  }}
+                >
+                  {(
+                    [
+                      {
+                        key: "search",
+                        icon: "search" as const,
+                        label: "Search",
+                        a11y: "Log food by searching",
+                        onPress: () => setLogSlotOpen(true),
+                      },
+                      {
+                        key: "scan",
+                        icon: "camera" as const,
+                        label: "Scan",
+                        a11y: "Scan a barcode",
+                        onPress: () => router.push("/scan"),
+                      },
+                      {
+                        key: "quick",
+                        icon: "zap" as const,
+                        label: "Quick kcal",
+                        a11y: "Quick add calories",
+                        onPress: () =>
+                          router.push({
+                            pathname: "/manual-entry",
+                            params: { date: dateKey },
+                          }),
+                      },
+                    ] as const
+                  ).map((item, idx) => (
+                    <Pressable
+                      key={item.key}
+                      onPress={item.onPress}
+                      accessibilityRole="button"
+                      accessibilityLabel={item.a11y}
+                      className="flex-1 flex-row items-center justify-center gap-2 px-2 py-3 active:bg-background-100"
+                      style={{
+                        minHeight: 48,
+                        borderLeftWidth: idx === 0 ? 0 : borders.width,
+                        borderLeftColor: colors.border,
+                      }}
+                    >
+                      <Feather name={item.icon} size={16} color={colors.primary} />
+                      <Text
+                        size="xs"
+                        bold
+                        className="font-mono uppercase"
+                        style={{ color: colors.text, fontFamily: fonts.mono, letterSpacing: 0.04 }}
+                      >
+                        {item.label}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </Box>
+              </Plate>
+            ) : null}
             {entries.length === 0 && !isInitialLoading ? emptyDiaryCard("arrow-down") : null}
             {/* Medium band (600-899): two meal columns fit, so sections
                 share rows instead of stacking full width. */}
@@ -1714,20 +1778,9 @@ export default function TodayScreen() {
         onClose={() => setLogSlotOpen(false)}
       />
 
-      {!keyboardVisible && !isWide ? (
-        <FabCluster
-          bottomOffset={20}
-          insetX={12}
-          right={
-            <Fab
-              size="md"
-              icon="plus"
-              onPress={() => setLogSlotOpen(true)}
-              accessibilityLabel="Log food into diary"
-            />
-          }
-        />
-      ) : null}
+      {/* Logging actions live in the in-flow Log pad above meals on phones
+          (no floating FAB covering the Weight card) and in the rail on wide
+          screens. */}
     </Box>
   )
 }
