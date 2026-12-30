@@ -57,12 +57,12 @@ describe("OfflineBanner", () => {
 
   it("explains a YAZIO failure while online", async () => {
     const screen = await render(<OfflineBanner visible />)
-    expect(screen.getByText("YAZIO offline - cached")).toBeTruthy()
+    expect(screen.getByText("YAZIO unreachable — local diary active")).toBeTruthy()
   })
 
   it("switches to the offline message when the device has no connection", async () => {
     mockUseNetwork.mockReturnValue({ isOnline: false })
     const screen = await render(<OfflineBanner visible />)
-    expect(screen.getByText("Offline - sync later")).toBeTruthy()
+    expect(screen.getByText("Device offline — logging locally, sync later")).toBeTruthy()
   })
 })

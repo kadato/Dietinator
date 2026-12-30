@@ -8,13 +8,16 @@ type Props = {
   message?: string
 }
 
-export function OfflineBanner({ visible, message = "YAZIO offline - cached" }: Props) {
+export function OfflineBanner({
+  visible,
+  message = "YAZIO unreachable — local diary active",
+}: Props) {
   const { isOnline } = useNetwork()
   const { colors } = useTheme()
 
   if (!visible) return null
 
-  const text = isOnline ? message : "Offline - sync later"
+  const text = isOnline ? message : "Device offline — logging locally, sync later"
 
   return (
     <BannerShell className="flex-row items-start justify-center bg-background-warning">
