@@ -233,12 +233,11 @@ export const MealSection = memo(function MealSection({
             accessibilityRole="button"
             accessibilityLabel={`Expand ${MEAL_LABELS[mealType]}`}
           >
-            {entries.slice(0, 2).map((entry) => (
+            {entries.slice(0, 3).map((entry) => (
               <Box key={entry.id} className="flex-row items-center justify-between">
                 <Box className="min-w-0 flex-1 flex-row items-center gap-2 pr-2">
                   <Text
                     size="xs"
-                    numberOfLines={1}
                     className="shrink font-mono"
                     style={{ color: colors.text, fontFamily: fonts.mono, fontSize: 13 }}
                   >
@@ -246,7 +245,6 @@ export const MealSection = memo(function MealSection({
                   </Text>
                   <Text
                     size="2xs"
-                    numberOfLines={1}
                     className="shrink-0 font-mono"
                     style={{
                       color: accent,
@@ -260,7 +258,6 @@ export const MealSection = memo(function MealSection({
                 </Box>
                 <Text
                   size="xs"
-                  numberOfLines={1}
                   className="ml-2 shrink-0 font-mono"
                   style={{
                     color: colors.textMuted,
@@ -273,7 +270,7 @@ export const MealSection = memo(function MealSection({
                 </Text>
               </Box>
             ))}
-            {entries.length > 2 ? (
+            {entries.length > 3 ? (
               <Text
                 size="2xs"
                 className="font-mono uppercase"
@@ -284,7 +281,7 @@ export const MealSection = memo(function MealSection({
                   letterSpacing: 0.04,
                 }}
               >
-                +{entries.length - 2} more
+                +{entries.length - 3} more
               </Text>
             ) : null}
           </Pressable>
