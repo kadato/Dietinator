@@ -106,10 +106,12 @@ describe("migrate", () => {
     expect(db.sql.join("\n")).toContain("CREATE INDEX IF NOT EXISTS idx_food_favorite_order")
   })
 
-  it("sets WAL journal mode on native platforms", async () => {
+  it("sets WAL journal mode and tuning PRAGMAs on native platforms", async () => {
     const db = createMockDb({ userVersion: 1 })
     await migrate(db as unknown as SQLiteDatabase)
     expect(db.sql[0]).toContain("PRAGMA journal_mode = WAL")
+    expect(db.sql[0]).toContain("PRAGMA synchronous = NORMAL")
+    expect(db.sql[0]).toContain("PRAGMA busy_timeout = 5000")
   })
 
   it("adds missing settings, food_cache, diary, meal_items and water_log columns", async () => {

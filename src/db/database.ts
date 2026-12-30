@@ -83,11 +83,19 @@ async function addMissingColumns(
 export async function migrate(database: SQLite.SQLiteDatabase): Promise<void> {
   // WAL uses extra OPFS files. Web OPFS allows only one sync handle per file,
   // so MEMORY journal mode avoids creating/locking -journal rollback files on web.
-  const journalMode = Platform.OS === "web" ? "MEMORY" : "WAL"
-  await database.execAsync(`
-    PRAGMA journal_mode = ${journalMode};
-    PRAGMA temp_store = MEMORY;
-  `)
+  if (Platform.OS === "web") {
+    await database.execAsync(`
+      PRAGMA journal_mode = MEMORY;
+      PRAGMA temp_store = MEMORY;
+    `)
+  } else {
+    await database.execAsync(`
+      PRAGMA journal_mode = WAL;
+      PRAGMA synchronous = NORMAL;
+      PRAGMA busy_timeout = 5000;
+      PRAGMA temp_store = MEMORY;
+    `)
+  }
 
   const versionRow = await database.getFirstAsync<{ user_version: number }>("PRAGMA user_version")
   const userVersion = versionRow?.user_version ?? 0
