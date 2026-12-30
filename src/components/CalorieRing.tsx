@@ -120,7 +120,8 @@ export const CalorieRing = memo(function CalorieRing({
   })
 
   const pct = goal > 0 ? Math.round(progress * 100) : 0
-  const frameColor = over > 0 ? colors.danger : colors.border
+  // Neutral over-goal framing: use warning tone, never danger red.
+  const frameColor = over > 0 ? colors.warning : colors.border
   const notchSize = Math.max(8, Math.round(9 * scale))
 
   const innerSize = Math.max(size - 2 * strokeWidth - 6, 0)
@@ -154,8 +155,24 @@ export const CalorieRing = memo(function CalorieRing({
       <GestureDetector gesture={swipePan}>
         <View
           style={[styles.ringWrap, { width: size, height: size, minWidth: 44, minHeight: 44 }]}
-          accessibilityLabel={`Daily calories. ${Math.round(consumed)} eaten of ${Math.round(goal)} goal${goal > 0 && over === 0 ? `, ${pct} percent` : ""}. Swipe left for next day, right for previous day.`}
-          accessibilityHint="Swipes left or right to change the selected day"
+          accessible={true}
+          accessibilityRole="adjustable"
+          accessibilityLabel={`Daily calories. ${Math.round(consumed)} eaten of ${Math.round(goal)} goal${
+            over > 0
+              ? `, ${Math.round(over)} over. One day is one data point.`
+              : goal > 0
+                ? `, ${Math.round(remaining)} left, ${pct} percent.`
+                : "."
+          }`}
+          accessibilityHint="Swipe left or use action for next day, swipe right for previous day"
+          accessibilityActions={[
+            { name: "decrement", label: "Previous day" },
+            { name: "increment", label: "Next day" },
+          ]}
+          onAccessibilityAction={(event) => {
+            if (event.nativeEvent.actionName === "increment") onSwipeLeft?.()
+            else if (event.nativeEvent.actionName === "decrement") onSwipeRight?.()
+          }}
         >
           <Svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} style={styles.gaugeSvg}>
             <Rect
@@ -229,7 +246,7 @@ export const CalorieRing = memo(function CalorieRing({
               minimumFontScale={0.7}
               style={[
                 styles.goalLine,
-                over > 0 && { color: colors.danger },
+                over > 0 && { color: colors.warning },
                 { fontSize: Math.max(Math.round(12 * scale), 12) },
               ]}
             >
@@ -241,7 +258,7 @@ export const CalorieRing = memo(function CalorieRing({
             </Text>
             {over > 0 ? (
               <Text numberOfLines={1} style={[styles.subLine, { fontSize: subFontSize }]}>
-                Adjust tomorrow
+                1 data point
               </Text>
             ) : null}
           </View>

@@ -190,7 +190,7 @@ export const MealSection = memo(function MealSection({
                 style={{
                   width: `${Math.min((totalKcal / goal) * 100, 100)}%`,
                   height: "100%",
-                  backgroundColor: overKcal ? colors.danger : accent,
+                  backgroundColor: overKcal ? colors.warning : accent,
                   ...barHighlight,
                 }}
               />
@@ -199,8 +199,8 @@ export const MealSection = memo(function MealSection({
               className="shrink-0 px-2.5 py-1"
               style={{
                 borderWidth: borders.width,
-                borderColor: overKcal ? colors.danger : accent,
-                backgroundColor: overKcal ? chipTint(colors.danger) : chipTint(accent),
+                borderColor: overKcal ? colors.warning : accent,
+                backgroundColor: overKcal ? chipTint(colors.warning) : chipTint(accent),
                 borderRadius: radii.none,
                 minHeight: 28,
                 alignItems: "center",
@@ -214,7 +214,7 @@ export const MealSection = memo(function MealSection({
                 style={{
                   fontSize: 12,
                   letterSpacing: 0.04,
-                  color: overKcal ? colors.danger : accent,
+                  color: overKcal ? colors.warning : accent,
                   fontFamily: fonts.mono,
                 }}
               >

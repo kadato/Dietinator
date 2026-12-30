@@ -3,6 +3,7 @@ import { View, Text, StyleSheet } from "react-native"
 import { Feather } from "@expo/vector-icons"
 import { useTheme } from "@/hooks/useTheme"
 import { useThemedStyles } from "@/hooks/useThemedStyles"
+import { classifyMacro } from "@/utils/goal-guardrails"
 import {
   spacing,
   fonts,
@@ -15,7 +16,7 @@ import {
 } from "@/theme"
 
 type MacroRowProps = {
-  label: string
+  label: "Protein" | "Carbs" | "Fat"
   icon: keyof typeof Feather.glyphMap
   value: number
   goal: number
@@ -27,9 +28,12 @@ type MacroRowProps = {
 function MacroRow({ label, icon, value, goal, color, styles, colors }: MacroRowProps) {
   const roundedValue = Math.round(value)
   const roundedGoal = Math.round(goal)
-  const remaining = goal > 0 ? Math.max(roundedGoal - roundedValue, 0) : 0
-  const over = goal > 0 && roundedValue > roundedGoal ? roundedValue - roundedGoal : 0
   const progress = goal > 0 ? Math.min(value / goal, 1) : 0
+  const classification = classifyMacro(label, roundedValue, roundedGoal)
+  const isWarning = classification.tone === "warning"
+  const badgeColor = isWarning ? colors.warning : color
+  const badgeBg = isWarning ? chipTint(colors.warning) : chipTint(color, 0.22)
+  const barColor = isWarning ? colors.warning : color
 
   return (
     <View style={styles.row}>
@@ -56,13 +60,13 @@ function MacroRow({ label, icon, value, goal, color, styles, colors }: MacroRowP
               style={[
                 styles.budgetBadge,
                 {
-                  backgroundColor: over > 0 ? chipTint(colors.danger) : chipTint(color, 0.22),
-                  borderColor: over > 0 ? colors.danger : color,
+                  backgroundColor: badgeBg,
+                  borderColor: badgeColor,
                 },
               ]}
             >
-              <Text style={[styles.budgetBadgeText, { color: over > 0 ? colors.danger : color }]}>
-                {over > 0 ? `+${over}g over` : `${remaining}g left`}
+              <Text style={[styles.budgetBadgeText, { color: badgeColor }]}>
+                {classification.badge}
               </Text>
             </View>
           ) : null}
@@ -82,22 +86,22 @@ function MacroRow({ label, icon, value, goal, color, styles, colors }: MacroRowP
             styles.barFill,
             {
               width: `${progress * 100}%`,
-              backgroundColor: over > 0 ? colors.danger : color,
+              backgroundColor: barColor,
             },
           ]}
         />
       </View>
-      {over > 0 ? (
+      {isWarning ? (
         <Text
           style={{
-            fontSize: 13,
+            fontSize: 12,
             fontFamily: fonts.mono,
-            letterSpacing: 0.3,
+            letterSpacing: 0.2,
             color: colors.textMuted,
             marginTop: 2,
           }}
         >
-          Adjust tomorrow
+          One day is one data point.
         </Text>
       ) : null}
     </View>
