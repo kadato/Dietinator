@@ -793,6 +793,9 @@ export default function TodayScreen() {
           onAdd={openAdd}
           onEdit={openEdit}
           onDelete={onDeleteEntry}
+          onSaveAsMeal={(slot) =>
+            router.push({ pathname: "/meal-builder", params: { meal: slot, date: dateKey } })
+          }
         />
       )
       if (mode === "wrap") {

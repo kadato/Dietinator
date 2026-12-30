@@ -22,6 +22,7 @@ type Props = {
   onAdd: (mealType: MealType) => void
   onEdit: (entryId: string) => void
   onDelete: (id: string) => void
+  onSaveAsMeal?: (mealType: MealType) => void
 }
 
 export const MealSection = memo(function MealSection({
@@ -32,6 +33,7 @@ export const MealSection = memo(function MealSection({
   onAdd,
   onEdit,
   onDelete,
+  onSaveAsMeal,
 }: Props) {
   const { colors } = useTheme()
   // Collapsed by default on all devices so the diary is scannable.
@@ -299,6 +301,31 @@ export const MealSection = memo(function MealSection({
                 onDelete={onDelete}
               />
             ))}
+            {onSaveAsMeal ? (
+              <Pressable
+                onPress={() => onSaveAsMeal(mealType)}
+                accessibilityRole="button"
+                accessibilityLabel={`Save ${MEAL_LABELS[mealType]} as a reusable meal`}
+                className="mx-1.5 mt-2 flex-row items-center justify-center gap-2 border px-3 py-2 active:bg-background-100"
+                style={{
+                  minHeight: 44,
+                  borderWidth: borders.width,
+                  borderColor: colors.border,
+                  backgroundColor: colors.surfaceAlt,
+                  borderRadius: radii.none,
+                }}
+              >
+                <Feather name="bookmark" size={14} color={colors.text} />
+                <Text
+                  size="xs"
+                  bold
+                  className="font-mono uppercase"
+                  style={{ color: colors.text, fontFamily: fonts.mono, letterSpacing: 0.05 }}
+                >
+                  Save as meal
+                </Text>
+              </Pressable>
+            ) : null}
           </Box>
         ) : null}
       </Box>

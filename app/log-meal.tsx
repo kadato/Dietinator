@@ -85,7 +85,7 @@ interface TabOption {
 const TABS: TabOption[] = [
   { id: "frequent", label: "Frequent", icon: "zap" },
   { id: "recent", label: "Recent", icon: "clock" },
-  { id: "favorites", label: "Favorites", icon: "star" },
+  { id: "favorites", label: "Saved", icon: "star" },
   { id: "meals", label: "Meals", icon: "shopping-bag" },
 ]
 
