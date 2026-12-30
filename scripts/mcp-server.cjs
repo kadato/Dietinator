@@ -34,6 +34,8 @@ const SERVER_VERSION = "1.0.0"
 const SUPPORTED_PROTOCOL_VERSIONS = new Set(["2025-06-18", "2025-03-26", "2024-11-05"])
 const DEFAULT_PROTOCOL_VERSION = "2025-06-18"
 const MAX_CHANGES = 500
+const RATE_LIMIT_WINDOW_MS = 60_000
+const RATE_LIMIT_MAX_REQUESTS = 120
 const MEAL_TYPES = new Set(["breakfast", "lunch", "dinner", "snack"])
 
 const INSTRUCTIONS =
@@ -1167,17 +1169,52 @@ function callTool(store, params) {
 
 // HTTP middleware
 
-function isSameOrigin(req) {
+const ALLOWED_LOOPBACK_HOSTNAMES = new Set(["localhost", "127.0.0.1", "[::1]", "::1"])
+
+function getConfiguredAllowedOrigins() {
+  const raw = `${process.env.AGENT_ALLOWED_ORIGINS || ""},${process.env.MCP_CORS_ORIGINS || ""}`
+  return new Set(
+    raw
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean),
+  )
+}
+
+/**
+ * Static Origin allowlist check. Never compare Origin == Host because DNS
+ * rebinding makes both headers match an attacker-controlled hostname.
+ */
+function isAllowedOrigin(req) {
   const origin = req.headers.origin
   if (!origin) return true // curl / server-to-server
-  const host = req.headers.host
-  if (!host) return false
+  const configured = getConfiguredAllowedOrigins()
+  if (configured.has(origin)) return true
   try {
-    const originHost = new URL(origin).host
-    return originHost === host
+    const parsed = new URL(origin)
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return false
+    return ALLOWED_LOOPBACK_HOSTNAMES.has(parsed.hostname)
   } catch {
     return false
   }
+}
+
+const rateBuckets = new Map()
+
+function isRateLimited(req) {
+  const ip = req.socket?.remoteAddress || "unknown"
+  const now = Date.now()
+  let bucket = rateBuckets.get(ip)
+  if (!bucket || now - bucket.start >= RATE_LIMIT_WINDOW_MS) {
+    bucket = { start: now, count: 0 }
+    rateBuckets.set(ip, bucket)
+    if (rateBuckets.size > 128) {
+      const oldest = rateBuckets.keys().next().value
+      if (oldest !== undefined) rateBuckets.delete(oldest)
+    }
+  }
+  bucket.count += 1
+  return bucket.count > RATE_LIMIT_MAX_REQUESTS
 }
 
 function mcpApiKeyRequired() {
@@ -1252,7 +1289,30 @@ function createAgentMiddleware(store) {
         res.end()
         return
       }
+      if (!isAllowedOrigin(req)) {
+        res.statusCode = 403
+        res.end("Forbidden")
+        return
+      }
+      if (isRateLimited(req)) {
+        res.statusCode = 429
+        res.setHeader("Retry-After", "60")
+        res.end("Too Many Requests")
+        return
+      }
       applyMcpCors(req, res)
+
+      if (mcpApiKeyRequired()) {
+        const provided =
+          req.headers["x-api-key"] ??
+          (req.headers.authorization?.startsWith("Bearer ")
+            ? req.headers.authorization.slice(7)
+            : null)
+        if (!isValidApiKey(provided)) {
+          rejectUnauthorized(res, "A valid MCP_API_KEY is required for the agent API.")
+          return
+        }
+      }
 
       if (req.method === "GET") {
         // Streamable HTTP spec: SSE handshake endpoint for GET clients.
@@ -1268,18 +1328,6 @@ function createAgentMiddleware(store) {
         res.statusCode = 405
         res.end("Method Not Allowed")
         return
-      }
-
-      if (mcpApiKeyRequired()) {
-        const provided =
-          req.headers["x-api-key"] ??
-          (req.headers.authorization?.startsWith("Bearer ")
-            ? req.headers.authorization.slice(7)
-            : null)
-        if (!isValidApiKey(provided)) {
-          rejectUnauthorized(res, "A valid MCP_API_KEY is required for the agent API.")
-          return
-        }
       }
 
       const contentType = req.headers["content-type"] || ""
@@ -1334,7 +1382,7 @@ function createAgentMiddleware(store) {
     // gateways cross-origin (CORS), so the web app forwards its AI requests
     // here and the server pipes them to the configured provider.
     if (path === "/api/ai/proxy" && (req.method === "POST" || req.method === "GET")) {
-      if (!isSameOrigin(req)) {
+      if (!isAllowedOrigin(req)) {
         res.statusCode = 403
         res.end("Forbidden")
         return
@@ -1397,7 +1445,7 @@ function createAgentMiddleware(store) {
     }
 
     if (path === "/api/agent/snapshot" && req.method === "POST") {
-      if (!isSameOrigin(req)) {
+      if (!isAllowedOrigin(req)) {
         res.statusCode = 403
         res.end("Forbidden")
         return
@@ -1416,7 +1464,7 @@ function createAgentMiddleware(store) {
     }
 
     if (path === "/api/agent/changes" && req.method === "GET") {
-      if (!isSameOrigin(req)) {
+      if (!isAllowedOrigin(req)) {
         res.statusCode = 403
         res.end("Forbidden")
         return
