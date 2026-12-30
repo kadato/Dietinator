@@ -76,6 +76,7 @@
     "web": "node scripts/expo-cli.cjs start --web --port 9082",
     "dev:web": "node scripts/expo-cli.cjs start --web --port 9082",
     "typecheck": "tsc --noEmit",
+    "check:cycles": "node scripts/check-cycles.mjs",
     "lint": "eslint --cache --cache-strategy content --cache-location .eslintcache .",
     "format": "prettier --cache --write .",
     "format:check": "prettier --cache --check .",

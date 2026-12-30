@@ -53,6 +53,7 @@ jobs:
             names+=("$name")
           }
           start Typecheck pnpm run typecheck
+          start Cycles pnpm run check:cycles
           start Lint pnpm run lint
           start Format pnpm run format:check
           failed=0
