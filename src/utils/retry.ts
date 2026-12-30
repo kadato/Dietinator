@@ -50,9 +50,10 @@ export async function withRetry<T>(
   fn: () => Promise<T>,
   maxAttempts = 3,
   baseDelayMs = 400,
-  options?: { timeoutMs?: number; signal?: AbortSignal },
+  options?: { timeoutMs?: number; maxDelayMs?: number; signal?: AbortSignal },
 ): Promise<T> {
   const timeoutMs = options?.timeoutMs ?? 15000
+  const maxDelayMs = options?.maxDelayMs ?? 10000
   const signal = options?.signal
   let lastError: unknown
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
@@ -63,8 +64,9 @@ export async function withRetry<T>(
       lastError = error
       if (signal?.aborted || !isRetriableError(error)) throw error
       if (attempt < maxAttempts - 1) {
-        const jitter = Math.random() * 100
-        await waitWithAbort(baseDelayMs * 2 ** attempt + jitter, signal)
+        // Marc Brooker Full Jitter: uniform [0, min(cap, base * 2^attempt)].
+        const cap = Math.min(maxDelayMs, baseDelayMs * 2 ** attempt)
+        await waitWithAbort(Math.random() * cap, signal)
       }
     }
   }
