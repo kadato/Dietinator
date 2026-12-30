@@ -22,6 +22,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { Feather } from "@expo/vector-icons"
 import { Fab } from "@/components/Fab"
 import { useTheme } from "@/hooks/useTheme"
+import { useReduceMotion } from "@/hooks/useReduceMotion"
+import { useKeyboardInset } from "@/hooks/useKeyboardVisible"
 import { getErrorMessage } from "@/utils/error-message"
 import { mixColors } from "@/utils/color"
 import { spacing, fonts, type ColorPalette, borders, radii, plateShadow, chipTint } from "@/theme"
@@ -59,13 +61,15 @@ const DEFAULT_DURATION: Record<ToastType, number> = {
   error: 4000,
 }
 
-const UNDO_TTL_MS = 6000
+const UNDO_TTL_MS = 8000
 const SWIPE_DISMISS_DX = 64
 const NATIVE_DRIVER = Platform.OS !== "web"
 
 function ToastHost({ toast, onDismiss }: { toast: ToastState | null; onDismiss: () => void }) {
   const insets = useSafeAreaInsets()
+  const { inset: keyboardInset } = useKeyboardInset()
   const { colors } = useTheme()
+  const reduceMotion = useReduceMotion()
   const styles = useMemo(() => createToastStyles(colors), [colors])
   const [opacity] = useState(() => new Animated.Value(0))
   const [translateY] = useState(() => new Animated.Value(-24))
@@ -85,6 +89,11 @@ function ToastHost({ toast, onDismiss }: { toast: ToastState | null; onDismiss: 
       clearTimeout(timerRef.current)
       timerRef.current = null
     }
+    if (reduceMotion) {
+      opacity.setValue(0)
+      onDismiss()
+      return
+    }
     Animated.timing(opacity, {
       toValue: 0,
       duration: 140,
@@ -92,7 +101,7 @@ function ToastHost({ toast, onDismiss }: { toast: ToastState | null; onDismiss: 
     }).start(({ finished }) => {
       if (finished) onDismiss()
     })
-  }, [opacity, onDismiss])
+  }, [opacity, onDismiss, reduceMotion])
 
   const panResponder = useMemo(
     () =>
@@ -133,46 +142,48 @@ function ToastHost({ toast, onDismiss }: { toast: ToastState | null; onDismiss: 
     if (!toast || dismissing) return
 
     translateX.setValue(0)
-    opacity.setValue(0)
-    // Android hosts feedback at the bottom (Material convention), so it
-    // rises into place. Other platforms drop from the top.
-    translateY.setValue(Platform.OS === "android" ? 24 : -24)
     progress.setValue(1)
-    Animated.parallel([
-      Animated.timing(opacity, { toValue: 1, duration: 160, useNativeDriver: NATIVE_DRIVER }),
-      Animated.timing(translateY, { toValue: 0, duration: 200, useNativeDriver: NATIVE_DRIVER }),
-    ]).start()
+    if (reduceMotion) {
+      opacity.setValue(1)
+      translateY.setValue(0)
+    } else {
+      opacity.setValue(0)
+      // Android hosts feedback at the bottom (Material convention), so it
+      // rises into place. Other platforms drop from the top.
+      translateY.setValue(Platform.OS === "android" ? 24 : -24)
+      Animated.parallel([
+        Animated.timing(opacity, { toValue: 1, duration: 160, useNativeDriver: NATIVE_DRIVER }),
+        Animated.timing(translateY, { toValue: 0, duration: 200, useNativeDriver: NATIVE_DRIVER }),
+      ]).start()
+    }
 
     const type = toast.type ?? "info"
     const duration = toast.duration ?? DEFAULT_DURATION[type]
     Animated.timing(progress, {
       toValue: 0,
       duration,
-      useNativeDriver: false,
+      useNativeDriver: NATIVE_DRIVER,
     }).start()
     timerRef.current = setTimeout(dismiss, duration)
 
     return () => {
       if (timerRef.current) clearTimeout(timerRef.current)
     }
-  }, [toast, dismissing, opacity, translateX, translateY, progress, dismiss])
+  }, [toast, dismissing, opacity, translateX, translateY, progress, dismiss, reduceMotion])
 
   if (!toast) return null
 
   const type = toast.type ?? "info"
   const palette = toastPalette(type, colors)
   const icon = toastIcon(type)
-  const barWidth = progress.interpolate({
-    inputRange: [0, 1],
-    outputRange: ["0%", "100%"],
-  })
+  const bottomOffset = Math.max(insets.bottom, keyboardInset)
 
   return (
     <View
       style={[
         styles.host,
         Platform.OS === "android"
-          ? { bottom: 0, paddingBottom: insets.bottom + spacing.md }
+          ? { bottom: 0, paddingBottom: bottomOffset + spacing.md }
           : { paddingTop: Platform.OS !== "web" ? insets.top + spacing.md : spacing.md },
         { paddingLeft: insets.left + spacing.md, paddingRight: insets.right + spacing.md },
         { pointerEvents: "box-none" as const },
@@ -205,7 +216,15 @@ function ToastHost({ toast, onDismiss }: { toast: ToastState | null; onDismiss: 
         </Pressable>
         <View style={styles.progressTrack}>
           <Animated.View
-            style={[styles.progressFill, { backgroundColor: palette.tint, width: barWidth }]}
+            style={[
+              styles.progressFill,
+              {
+                backgroundColor: palette.tint,
+                width: "100%",
+                transformOrigin: "left",
+                transform: [{ scaleX: progress }],
+              },
+            ]}
           />
         </View>
       </Animated.View>
@@ -215,6 +234,8 @@ function ToastHost({ toast, onDismiss }: { toast: ToastState | null; onDismiss: 
 
 function UndoFab({ undo, onDismiss }: { undo: UndoState; onDismiss: () => void }) {
   const insets = useSafeAreaInsets()
+  const { inset: keyboardInset } = useKeyboardInset()
+  const reduceMotion = useReduceMotion()
   const [opacity] = useState(() => new Animated.Value(0))
   const [translateY] = useState(() => new Animated.Value(12))
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -224,6 +245,11 @@ function UndoFab({ undo, onDismiss }: { undo: UndoState; onDismiss: () => void }
       clearTimeout(timerRef.current)
       timerRef.current = null
     }
+    if (reduceMotion) {
+      opacity.setValue(0)
+      onDismiss()
+      return
+    }
     Animated.timing(opacity, {
       toValue: 0,
       duration: 140,
@@ -231,7 +257,7 @@ function UndoFab({ undo, onDismiss }: { undo: UndoState; onDismiss: () => void }
     }).start(({ finished }) => {
       if (finished) onDismiss()
     })
-  }, [opacity, onDismiss])
+  }, [opacity, onDismiss, reduceMotion])
 
   useEffect(() => {
     Animated.parallel([
@@ -254,11 +280,13 @@ function UndoFab({ undo, onDismiss }: { undo: UndoState; onDismiss: () => void }
     dismiss()
   }
 
+  const bottomOffset = Math.max(insets.bottom, keyboardInset)
+
   return (
     <View
       style={[
         undoStyles.layer,
-        { bottom: insets.bottom + 88 },
+        { bottom: bottomOffset + 88 },
         { pointerEvents: "box-none" as const },
       ]}
     >
