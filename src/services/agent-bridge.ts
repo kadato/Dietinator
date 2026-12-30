@@ -94,16 +94,24 @@ async function doPullAgentChanges(): Promise<void> {
   }
   if (!Array.isArray(feed.changes)) return
 
-  for (const change of feed.changes) {
-    await applyChange(change)
-  }
-  const revision = Number(feed.revision)
-  if (
-    feed.changes.length > 0 &&
-    Number.isFinite(revision) &&
-    revision > settings.agent_bridge_rev
-  ) {
-    await updateSettings({ agent_bridge_rev: revision })
+  let appliedRev = settings.agent_bridge_rev
+  try {
+    for (const change of feed.changes) {
+      await applyChange(change)
+      if (Number.isFinite(change.seq) && change.seq > appliedRev) {
+        appliedRev = change.seq
+      }
+    }
+    const revision = Number(feed.revision)
+    if (feed.changes.length > 0 && Number.isFinite(revision) && revision > appliedRev) {
+      appliedRev = revision
+    }
+  } finally {
+    // Persist the highest sequence we actually finished applying so a
+    // mid-batch failure never replays earlier non-idempotent ops.
+    if (appliedRev > settings.agent_bridge_rev) {
+      await updateSettings({ agent_bridge_rev: appliedRev })
+    }
   }
 }
 
