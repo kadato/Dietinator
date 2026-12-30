@@ -220,6 +220,15 @@ export function LogWeightModal({ visible, initialDateKey, onClose, onSaved }: Pr
           </Text>
         </Box>
       ) : null}
+
+      <Text
+        size="xs"
+        className="mt-3 font-mono"
+        style={{ color: colors.textMuted, fontFamily: fonts.mono, lineHeight: 17 }}
+      >
+        Daily readings fluctuate around ±0.75% from water, sodium, glycogen, and food weight. Use
+        your multi-week trend in Stats to track real change.
+      </Text>
     </LogEntryModal>
   )
 }

@@ -35,7 +35,7 @@ import { computeAdherence, computeLogStreakFromDates } from "@/utils/adherence"
 import { computeBmi } from "@/utils/bmi"
 import { computeMacroRatios } from "@/utils/nutrients"
 import { compareWeeks } from "@/utils/week-comparison"
-import { estimateTargetWeightEta } from "@/utils/weight-goal"
+import { evaluateTargetWeightEta } from "@/utils/weight-goal"
 import { confirmAction } from "@/utils/confirm"
 import type { WeightEntry } from "@/types"
 import {
@@ -590,10 +590,11 @@ export default function StatsScreen() {
       ? computeGoalProgress(firstWeight, latest.weight_kg, targetKg)
       : null
 
-  const targetEta = useMemo(
-    () => estimateTargetWeightEta(trendWeights, targetKg, todayKey),
+  const targetEtaDiag = useMemo(
+    () => evaluateTargetWeightEta(trendWeights, targetKg, todayKey),
     [targetKg, todayKey, trendWeights],
   )
+  const targetEta = targetEtaDiag.eta
 
   const weekKcalDetail =
     weekComparison.kcalDelta === null
@@ -1115,7 +1116,7 @@ export default function StatsScreen() {
                     {targetEta ? (
                       <Box className="min-w-0 flex-1 flex-row flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
                         <Text size="2xs" className="font-mono" style={{ color: colors.textMuted }}>
-                          {`At this pace ${signedKg(targetEta.weeklyRateKg, settings.units)}/wk`}
+                          {`${targetEta.label}: ${signedKg(targetEta.weeklyRateKg, settings.units)}/wk`}
                         </Text>
                         <Text size="2xs" bold className="font-mono" style={{ color: colors.text }}>
                           {formatEtaDuration(targetEta.daysRemaining)}
@@ -1129,7 +1130,7 @@ export default function StatsScreen() {
                       >
                         {Math.abs(goalDelta ?? 1) <= 0.05
                           ? "Target reached"
-                          : "No steady trend toward the goal yet"}
+                          : (targetEtaDiag.reason ?? "No steady trend toward the goal yet")}
                       </Text>
                     )}
                   </Box>
