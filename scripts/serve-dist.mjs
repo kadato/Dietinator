@@ -21,6 +21,7 @@ const require = createRequire(import.meta.url)
 const { createSnapshotStore, createAgentMiddleware } = require("./mcp-server.cjs")
 const { YAZIO_PROXY_PREFIX, proxyYazioRequest } = require("./yazio-proxy.cjs")
 
+const HOST = process.env.HOST ?? "127.0.0.1"
 const PORT = Number(process.env.PORT ?? 8082)
 const ROOT = resolve(
   fileURLToPath(new URL(".", import.meta.url)),
@@ -298,8 +299,8 @@ const server = createServer((req, res) => {
       res.end("Agent API error")
     }
   })
-}).listen(PORT, () => {
-  console.log(`Dietinator web build served at http://localhost:${PORT}`)
+}).listen(PORT, HOST, () => {
+  console.log(`Dietinator web build served at http://${HOST}:${PORT}`)
   console.log(
     "E2E: npm run test:e2e  |  Dev loop: npm run dev:web  |  Iterate: npm run test:e2e:dev",
   )
