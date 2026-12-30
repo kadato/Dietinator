@@ -73,3 +73,6 @@ docs/screenshots/verification-*/
 # Generated expo-sqlite web worker (built on postinstall)
 public/worker.js
 public/wa-sqlite-*.wasm
+
+# Research notes
+research/
