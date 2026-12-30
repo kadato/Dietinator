@@ -178,6 +178,13 @@ export function LogWaterModal({ visible, initialDateKey, onClose, onSaved }: Pro
         >
           {goalMl > 0 ? `of ${formatWaterAmount(goalMl, settings.units)} goal` : "logged this day"}
         </Text>
+        <Text
+          size="2xs"
+          className="mt-0.5 font-mono"
+          style={{ color: colors.textMuted, fontFamily: fonts.mono }}
+        >
+          Drinks only · food supplies the rest
+        </Text>
         {goalMl > 0 ? (
           <View style={styles.progressBg}>
             <View

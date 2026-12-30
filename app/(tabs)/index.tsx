@@ -1304,30 +1304,16 @@ export default function TodayScreen() {
             ) : null}
           </Pressable>
           <View className="flex-row items-stretch" style={{ minHeight: 44 }}>
-            <Text
-              size="2xs"
-              bold
-              className="min-w-0 flex-1 px-2.5 py-3 font-mono uppercase"
-              numberOfLines={1}
-              style={{
-                color: colors.textMuted,
-                letterSpacing: 0.1,
-                backgroundColor: colors.surfaceAlt,
-              }}
-            >
-              Water
-            </Text>
             <Pressable
               onPress={() => void handleQuickWater(250)}
-              className="cursor-pointer items-center justify-center px-3 active:bg-background-100"
+              className="flex-1 cursor-pointer items-center justify-center px-2 active:bg-background-100"
               style={{
                 minHeight: 44,
                 backgroundColor: waterAccent,
                 borderRadius: radii.none,
-                borderLeftWidth: borders.width,
-                borderLeftColor: colors.border,
               }}
               accessibilityRole="button"
+              accessibilityLabel={`Add ${formatWaterAmount(250, settings.units)} water`}
               accessibilityHint={`Quick adds ${formatWaterAmount(250, settings.units)} of water`}
             >
               <Text
@@ -1335,9 +1321,33 @@ export default function TodayScreen() {
                 bold
                 numberOfLines={1}
                 className="font-mono uppercase leading-none"
-                style={{ color: colors.onPrimary, letterSpacing: 0.06 }}
+                style={{ color: colors.onPrimary, letterSpacing: 0.04 }}
               >
                 +{formatWaterAmount(250, settings.units)}
+              </Text>
+            </Pressable>
+            <Pressable
+              onPress={() => void handleQuickWater(500)}
+              className="flex-1 cursor-pointer items-center justify-center px-2 active:bg-background-100"
+              style={{
+                minHeight: 44,
+                backgroundColor: colors.surfaceAlt,
+                borderRadius: radii.none,
+                borderLeftWidth: borders.width,
+                borderLeftColor: colors.border,
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={`Add ${formatWaterAmount(500, settings.units)} water`}
+              accessibilityHint={`Quick adds ${formatWaterAmount(500, settings.units)} of water`}
+            >
+              <Text
+                size="2xs"
+                bold
+                numberOfLines={1}
+                className="font-mono uppercase leading-none"
+                style={{ color: waterAccent, letterSpacing: 0.04 }}
+              >
+                +{formatWaterAmount(500, settings.units)}
               </Text>
             </Pressable>
           </View>
