@@ -8,14 +8,14 @@ test.describe("food search (offline)", () => {
     await page.getByRole("button", { name: "Search foods" }).click()
     await expect(page.getByPlaceholder("Search foods")).toBeVisible()
     // The unified log-meal screen switches lists via quick tabs, not buttons.
-    await expect(page.getByRole("tab", { name: "Favorites" })).toBeVisible()
+    await expect(page.getByRole("tab", { name: "Saved" })).toBeVisible()
 
     await page.getByPlaceholder("Search foods").click()
     await expect(page.getByPlaceholder("Search foods")).toBeFocused()
     await page.getByPlaceholder("Search foods").fill("oats")
     // No YAZIO in tests → remote fails, offline banner appears, cached list stays usable.
     // The dashboard behind the modal renders the same banner, so match the visible one.
-    await expect(page.getByText(/YAZIO offline/i).filter({ visible: true })).toBeVisible({
+    await expect(page.getByText(/YAZIO unreachable/i).filter({ visible: true })).toBeVisible({
       timeout: 20_000,
     })
   })

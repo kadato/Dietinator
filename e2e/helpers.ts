@@ -88,5 +88,5 @@ export async function loginWithYazio(page: Page): Promise<void> {
   await expect(page.getByRole("button", { name: "Open calendar" })).toBeVisible({
     timeout: 60_000,
   })
-  await expect(page.getByText(/YAZIO offline|Offline - sync later/i)).toBeHidden()
+  await expect(page.getByText(/YAZIO unreachable|Device offline/i)).toBeHidden()
 }
