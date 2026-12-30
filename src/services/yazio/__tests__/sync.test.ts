@@ -1,4 +1,5 @@
 import {
+  clearImportCache,
   importDiaryFromYazio,
   isLocalOnlyEntry,
   subscribeToSyncQueue,
@@ -302,6 +303,7 @@ describe("importDiaryFromYazio water", () => {
 describe("subscribeToSyncQueue", () => {
   beforeEach(() => {
     jest.clearAllMocks()
+    clearImportCache()
     mockSettings.mockResolvedValue({ yazio_sync_enabled: 1 })
     mockFood.mockResolvedValue(food)
     mockEnsure.mockResolvedValue({

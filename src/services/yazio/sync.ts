@@ -22,6 +22,11 @@ export type YazioDailySummary = {
 /** Single-flight per entry: concurrent callers share one push instead of duplicating it. */
 const inFlightSyncs = new Map<string, Promise<boolean>>()
 
+/** Per-entry failure backoff so a poison-pill row cannot stall the oldest-first batch. */
+const MAX_SYNC_FAILURES = 5
+const SYNC_COOLDOWN_MS = 10 * 60_000
+const syncFailures = new Map<string, { count: number; retryAfter: number }>()
+
 type SyncQueueListener = () => void
 
 const syncQueueListeners = new Set<SyncQueueListener>()
@@ -84,6 +89,7 @@ function importCacheKey(date: string, accountId: string | null): string {
 export function clearImportCache(): void {
   importCache.clear()
   inFlightSyncs.clear()
+  syncFailures.clear()
 }
 
 function cacheImportResult(key: string, at: number, result: DiaryImportResult): void {
@@ -142,8 +148,15 @@ async function doSyncEntryToYazio(entry: DiaryEntry): Promise<boolean> {
       }),
     )
     await diaryDb.markDiaryEntrySynced(entry.id, yazioId)
+    syncFailures.delete(entry.id)
     return true
   } catch {
+    const prev = syncFailures.get(entry.id)
+    const count = (prev?.count ?? 0) + 1
+    syncFailures.set(entry.id, {
+      count,
+      retryAfter: Date.now() + Math.min(SYNC_COOLDOWN_MS, 1000 * 2 ** count),
+    })
     // Leave the row retryable instead of stuck as synced with a missing remote.
     try {
       await diaryDb.markDiaryEntryUnsynced(entry.id)
@@ -176,6 +189,10 @@ export async function syncPendingEntries(): Promise<number> {
   try {
     for (const entry of pending) {
       if (Date.now() > deadline) break
+      const failure = syncFailures.get(entry.id)
+      if (failure && (failure.count >= MAX_SYNC_FAILURES || Date.now() < failure.retryAfter)) {
+        continue
+      }
       const ok = await syncEntryToYazio(entry)
       if (ok) {
         synced += 1
