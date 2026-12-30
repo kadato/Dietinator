@@ -98,12 +98,14 @@ export function NumberStepper({
     onBlur?.()
   }, [ghost, onBlur, onChangeText, restoreOnEmpty, value])
 
-  const repeatTimer = useRef<ReturnType<typeof setInterval> | null>(null)
+  const repeatTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const repeatTickRef = useRef(0)
   const stopRepeat = useCallback(() => {
     if (repeatTimer.current) {
-      clearInterval(repeatTimer.current)
+      clearTimeout(repeatTimer.current)
       repeatTimer.current = null
     }
+    repeatTickRef.current = 0
   }, [])
 
   const stepBy = useCallback(
@@ -145,7 +147,13 @@ export function NumberStepper({
     (direction: 1 | -1) => {
       stopRepeat()
       valueRef.current = value
-      repeatTimer.current = setInterval(() => stepBy(direction, true), 90)
+      const tick = () => {
+        repeatTickRef.current += 1
+        stepBy(direction, true)
+        const delay = repeatTickRef.current < 4 ? 180 : repeatTickRef.current < 10 ? 110 : 65
+        repeatTimer.current = setTimeout(tick, delay)
+      }
+      repeatTimer.current = setTimeout(tick, 180)
     },
     [stepBy, stopRepeat, value],
   )
@@ -183,7 +191,17 @@ export function NumberStepper({
   )
 
   return (
-    <View style={[styles.row, sm && styles.rowSm, style]}>
+    <View
+      style={[styles.row, sm && styles.rowSm, style]}
+      accessibilityRole="adjustable"
+      accessibilityLabel={`${accessibilityLabel} stepper`}
+      accessibilityValue={{ text: unit ? `${value || "0"} ${unit}` : value || "0" }}
+      accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
+      onAccessibilityAction={(event) => {
+        if (event.nativeEvent.actionName === "increment") stepBy(1)
+        else if (event.nativeEvent.actionName === "decrement") stepBy(-1)
+      }}
+    >
       <Pressable
         testID="stepper-minus"
         onPress={() => stepBy(-1)}
