@@ -1,11 +1,13 @@
 import {
   filterFoodsByQuery,
   filterRecentUsagesByQuery,
+  foodSourceLabel,
   matchesAllTokens,
   mergeFoodResults,
   normalizeQueryText,
   queryTokens,
   rankFoodResults,
+  suggestFoodQuery,
 } from "../food-search"
 import { parseJson } from "../json"
 import type { SearchFoodResult } from "@/types"
@@ -177,5 +179,42 @@ describe("parseJson", () => {
     expect(parseJson("{broken")).toBeNull()
     expect(parseJson("42")).toBeNull()
     expect(parseJson('"text"')).toBeNull()
+  })
+})
+
+describe("food search recovery", () => {
+  const catalog = [
+    food("1", "Banana"),
+    food("2", "Greek yogurt 0%"),
+    food("3", "Oatmeal"),
+    food("4", "Chicken breast"),
+    food("5", "Peanut butter"),
+    food("6", "Sliced ham"),
+    food("7", "Strawberry jam"),
+    food("8", "Coffee with milk"),
+  ]
+
+  it("matches synonyms like yoghurt -> yogurt and pb -> peanut butter", () => {
+    expect(filterFoodsByQuery(catalog, "yoghurt").map((f) => f.name)).toContain("Greek yogurt 0%")
+    expect(filterFoodsByQuery(catalog, "pb").map((f) => f.name)).toContain("Peanut butter")
+    expect(filterFoodsByQuery(catalog, "cafe").map((f) => f.name)).toContain("Coffee with milk")
+  })
+
+  it("suggests bounded typos only at 5+ chars", () => {
+    const names = catalog.map((f) => f.name)
+    expect(suggestFoodQuery("bananna", names)).toBe("banana")
+    expect(suggestFoodQuery("oatmel", names)).toBe("oatmeal")
+    expect(suggestFoodQuery("chiken brest", names)).toBe("chicken breast")
+  })
+
+  it("never fuzzy-suggests short 3-char words like ham -> jam", () => {
+    const names = ["Strawberry jam"]
+    expect(suggestFoodQuery("ham", names)).toBeNull()
+  })
+
+  it("labels provenance honestly as Custom vs YAZIO", () => {
+    expect(foodSourceLabel({ product_id: "custom_123" })).toBe("Custom")
+    expect(foodSourceLabel({ product_id: "manual_abc" })).toBe("Custom")
+    expect(foodSourceLabel({ product_id: "98765", is_verified: true })).toBe("YAZIO")
   })
 })

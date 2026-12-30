@@ -43,6 +43,7 @@ import {
   matchesAllTokens,
   mergeFoodResults,
   queryTokens,
+  suggestFoodQuery,
 } from "@/utils/food-search"
 import { normalizedSearchAmount, sumNutrients } from "@/utils/nutrients"
 import { MEAL_LABELS, MEAL_ICONS } from "@/utils/meals"
@@ -815,18 +816,66 @@ export default function LogMealScreen() {
 
     // Frequent:
     if (q) {
+      const localNames = [
+        ...favoriteFoods.map((f) => f.name),
+        ...recentUsages.map((u) => u.food.name),
+        ...suggestions.map((f) => f.name),
+      ]
+      const suggestion = suggestFoodQuery(q, localNames)
       return {
         title: `No foods found matching "${q}".`,
         action: (
-          <Pressable
-            style={[styles.emptyActionBtn, { borderColor: accent }]}
-            onPress={() => router.push({ pathname: "/scan", params: { meal: mealType, date } })}
-            accessibilityRole="button"
-            accessibilityLabel="Scan barcode"
-          >
-            <MaterialCommunityIcons name="barcode-scan" size={15} color={accent} />
-            <Text style={[styles.emptyActionText, { color: accent }]}>Scan barcode</Text>
-          </Pressable>
+          <View style={{ gap: 8, width: "100%", alignItems: "center" }}>
+            {suggestion ? (
+              <Pressable
+                style={[styles.emptyActionBtn, { borderColor: colors.primary, minHeight: 44 }]}
+                onPress={() => setQuery(suggestion)}
+                accessibilityRole="button"
+                accessibilityLabel={`Did you mean ${suggestion}?`}
+              >
+                <Feather name="search" size={15} color={colors.primary} />
+                <Text style={[styles.emptyActionText, { color: colors.primary }]}>
+                  Did you mean &ldquo;{suggestion}&rdquo;?
+                </Text>
+              </Pressable>
+            ) : null}
+            <View
+              style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: 8 }}
+            >
+              <Pressable
+                style={[styles.emptyActionBtn, { borderColor: accent, minHeight: 44 }]}
+                onPress={() =>
+                  router.push({
+                    pathname: "/manual-entry",
+                    params: { meal: mealType, date, name: q },
+                  })
+                }
+                accessibilityRole="button"
+                accessibilityLabel={`Add ${q} manually`}
+              >
+                <Feather name="edit-3" size={15} color={accent} />
+                <Text style={[styles.emptyActionText, { color: accent }]}>Add manually</Text>
+              </Pressable>
+              <Pressable
+                style={[styles.emptyActionBtn, { borderColor: accent, minHeight: 44 }]}
+                onPress={() => router.push({ pathname: "/scan", params: { meal: mealType, date } })}
+                accessibilityRole="button"
+                accessibilityLabel="Scan barcode"
+              >
+                <MaterialCommunityIcons name="barcode-scan" size={15} color={accent} />
+                <Text style={[styles.emptyActionText, { color: accent }]}>Scan barcode</Text>
+              </Pressable>
+              <Pressable
+                style={[styles.emptyActionBtn, { borderColor: colors.border, minHeight: 44 }]}
+                onPress={() => setQuery("")}
+                accessibilityRole="button"
+                accessibilityLabel="Clear search"
+              >
+                <Feather name="x" size={15} color={colors.textMuted} />
+                <Text style={[styles.emptyActionText, { color: colors.textMuted }]}>Clear</Text>
+              </Pressable>
+            </View>
+          </View>
         ),
       }
     }
@@ -834,12 +883,19 @@ export default function LogMealScreen() {
   }, [
     accent,
     category,
+    colors.border,
+    colors.primary,
+    colors.textMuted,
     date,
+    favoriteFoods,
     listMode,
     mealType,
+    recentUsages,
     renderSearchAllAction,
     router,
+    setQuery,
     styles,
+    suggestions,
     trimmedQuery,
   ])
 
