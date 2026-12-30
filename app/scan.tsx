@@ -254,11 +254,8 @@ export default function ScanScreen() {
   // the food search does so the barcode field and lookup stay visible.
   const { keyboardHeight } = useKeyboardHeight({ enabled: MANUAL_SCAN_ON_WEB })
 
-  useEffect(() => {
-    if (!MANUAL_SCAN_ON_WEB && !permission?.granted && permission?.canAskAgain !== false) {
-      requestPermission()
-    }
-  }, [permission, requestPermission])
+  // Do not auto-prompt for camera permission on mount: show the priming screen
+  // first so Android users do not burn one of their two OS prompts unexpectedly.
 
   const scanningRef = useRef(false)
   const lookupTokenRef = useRef(0)
