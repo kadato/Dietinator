@@ -2,7 +2,12 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 import { getDatabase } from "@/db/database"
 import { DEFAULT_SETTINGS, getSettings, updateSettings } from "@/db/settings"
 import type { AppSettings } from "@/types"
-import { getActiveAccountId, getCredentials, isLoggedIn } from "@/services/yazio/auth-storage"
+import {
+  getActiveAccountId,
+  getCredentials,
+  isLocalMode,
+  isLoggedIn,
+} from "@/services/yazio/auth-storage"
 import { initYazioClient as setupClient, warmYazioProfile } from "@/services/yazio/client"
 import { backfillFoodSearchText } from "@/db/food-cache"
 import { healLeakedDemoDataIfNeeded, initializeActiveAccountFromAuth } from "@/services/account"
@@ -39,16 +44,18 @@ async function resolveAuthState(): Promise<{
   isDemo: boolean
   activeAccountId: string | null
 }> {
-  const [loggedIn, activeAccountId] = await Promise.all([
+  const [loggedIn, activeAccountId, localOnly] = await Promise.all([
     isLoggedIn(),
     getActiveAccountId().catch(() => null),
+    isLocalMode().catch(() => false),
   ])
   const demo = loggedIn && activeAccountId === "demo"
-  if (loggedIn) {
+  const localMode = localOnly || activeAccountId === "local"
+  if (loggedIn && !localMode) {
     await setupClient()
     warmYazioProfile()
   }
-  return { authenticated: loggedIn, isDemo: demo, activeAccountId }
+  return { authenticated: loggedIn || localMode, isDemo: demo, activeAccountId }
 }
 
 export function AppProvider({ children }: { children: React.ReactNode }) {

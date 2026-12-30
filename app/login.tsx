@@ -15,6 +15,7 @@ import {
   clearRememberedLogin,
   getRememberedLogin,
   saveRememberedLogin,
+  setLocalMode,
 } from "@/services/yazio/auth-storage"
 import { isDemoQuery, seedDemoSession } from "@/services/demo"
 import { useApp } from "@/context/AppContext"
@@ -45,11 +46,13 @@ export default function LoginScreen() {
   const insets = useSafeAreaInsets()
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
-  const [rememberMe, setRememberMe] = useState(true)
+  // Default Remember me off on web (localStorage is weaker than native keystore).
+  const [rememberMe, setRememberMe] = useState(Platform.OS !== "web")
   const [passwordVisible, setPasswordVisible] = useState(false)
   const [googleHelpExpanded, setGoogleHelpExpanded] = useState(false)
   const [loading, setLoading] = useState(false)
   const [demoLoading, setDemoLoading] = useState(false)
+  const [localLoading, setLocalLoading] = useState(false)
   const [demoBoot, setDemoBoot] = useState(() => isDemoQuery())
   const [formError, setFormError] = useState<string | null>(null)
   const togglePress = usePressedState()
@@ -466,7 +469,7 @@ export default function LoginScreen() {
                     className="px-2 text-center font-mono"
                     style={{ color: colors.textMuted, fontFamily: fonts.mono }}
                   >
-                    Explore sample meals, weight, and water. No login needed. The demo resets daily.
+                    Use locally on device with no login. Uninstalling removes unbacked local data.
                   </Text>
                 </Box>
 
@@ -475,13 +478,58 @@ export default function LoginScreen() {
                   plated
                   variant="outline"
                   action="secondary"
-                  isDisabled={loading || demoLoading}
+                  isDisabled={loading || demoLoading || localLoading}
+                  className="rounded-none border"
+                  style={{
+                    borderWidth: borders.width,
+                    borderColor: colors.primary,
+                    borderRadius: radii.none,
+                    backgroundColor: colors.surface,
+                    minHeight: 44,
+                  }}
+                  onPress={async () => {
+                    setLocalLoading(true)
+                    try {
+                      await setLocalMode()
+                      await refreshSettings()
+                      await refreshAuth()
+                      router.replace("/(tabs)")
+                    } catch (error) {
+                      showError(error, "Could not start local mode.")
+                    } finally {
+                      setLocalLoading(false)
+                    }
+                  }}
+                >
+                  {localLoading ? (
+                    <ButtonSpinner color={colors.primary} />
+                  ) : (
+                    <ButtonText
+                      style={{
+                        fontFamily: fonts.mono,
+                        textTransform: "uppercase",
+                        letterSpacing: 0.06,
+                        color: colors.primaryStrong,
+                      }}
+                    >
+                      Use without YAZIO
+                    </ButtonText>
+                  )}
+                </Button>
+
+                <Button
+                  size="lg"
+                  plated
+                  variant="outline"
+                  action="secondary"
+                  isDisabled={loading || demoLoading || localLoading}
                   className="rounded-none border"
                   style={{
                     borderWidth: borders.width,
                     borderColor: colors.border,
                     borderRadius: radii.none,
                     backgroundColor: colors.surface,
+                    minHeight: 44,
                   }}
                   onPress={async () => {
                     setDemoLoading(true)

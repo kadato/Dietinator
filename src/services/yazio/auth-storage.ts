@@ -6,6 +6,7 @@ const LOGGED_IN_KEY = "yazio_logged_in"
 const REMEMBER_LOGIN_KEY = "yazio_remember_login"
 const REMEMBERED_EMAIL_KEY = "yazio_remembered_email"
 const REMEMBERED_PASSWORD_KEY = "yazio_remembered_password"
+const LOCAL_MODE_KEY = "dietinator_local_mode"
 
 export type StoredToken = {
   token_type: string
@@ -21,6 +22,7 @@ export type StoredCredentials = {
 }
 
 export async function saveToken(token: StoredToken): Promise<void> {
+  await deleteSecureItem(LOCAL_MODE_KEY)
   await setSecureItem(TOKEN_KEY, JSON.stringify(token))
   await setSecureItem(LOGGED_IN_KEY, "1")
 }
@@ -82,14 +84,28 @@ export async function clearAuth(): Promise<void> {
   await deleteSecureItem(TOKEN_KEY)
   await deleteSecureItem(CREDENTIALS_KEY)
   await deleteSecureItem(LOGGED_IN_KEY)
+  await deleteSecureItem(LOCAL_MODE_KEY)
   await deleteSecureItem(REMEMBER_LOGIN_KEY)
   await deleteSecureItem(REMEMBERED_EMAIL_KEY)
   await deleteSecureItem(REMEMBERED_PASSWORD_KEY)
   await deleteSecureItem(ACTIVE_ACCOUNT_KEY)
 }
 
+/** Local-only mode: use SQLite diary without a YAZIO account. */
+export async function setLocalMode(): Promise<void> {
+  await setSecureItem(LOCAL_MODE_KEY, "1")
+  await setSecureItem(LOGGED_IN_KEY, "1")
+  await setSecureItem(ACTIVE_ACCOUNT_KEY, "local")
+}
+
+export async function isLocalMode(): Promise<boolean> {
+  const flag = await getSecureItem(LOCAL_MODE_KEY)
+  return flag === "1"
+}
+
 /** Demo mode: mark the session signed in without real YAZIO credentials. */
 export async function setDemoLoggedIn(): Promise<void> {
+  await deleteSecureItem(LOCAL_MODE_KEY)
   await setSecureItem(LOGGED_IN_KEY, "1")
 }
 

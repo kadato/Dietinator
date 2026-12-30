@@ -11,20 +11,28 @@ import { StatusBarGuard } from "@/components/StatusBarGuard"
 
 const SECTIONS: { heading: string; body: string }[] = [
   {
-    heading: "What stays on this device",
-    body: "Diary entries, goals and saved foods stay on this device. Exports to JSON or CSV happen only when you tap export.",
+    heading: "Local-first storage (on device)",
+    body: "Diary entries, goals, weight, water, saved meals, and cached foods live in SQLite on this device. There are no analytics SDKs, trackers, or ads.",
   },
   {
-    heading: "YAZIO login",
-    body: "If you sign in, the app stores your YAZIO email and tokens. It also stores your password when you choose remember me. On your phone, secrets stay in the system keychain. In a browser, they stay in browser storage, which protects them less. Tokens go only to YAZIO.",
+    heading: "No account required",
+    body: 'Choose "Use without YAZIO" on the login screen to keep everything strictly local. Note that uninstalling the app or clearing browser storage deletes unbacked local data.',
   },
   {
-    heading: "Retention and deletion",
-    body: "Data stays on this device. Sign out clears your sign-in tokens.",
+    heading: "Optional YAZIO sync",
+    body: "If you sign in with YAZIO, your tokens (and password if you enable Remember me) are stored in the OS keychain on mobile or localStorage on web (weaker than native keystore). Remember me defaults off on web. Credentials are sent only to YAZIO.",
   },
   {
-    heading: "Your rights",
-    body: "This tracker is for you only. To see your data, open Settings and export it. To delete data, delete entries or reinstall the app.",
+    heading: "Optional AI assistant & API key",
+    body: "When enabled, your API key stays on device and requests go only to the OpenAI-compatible endpoint you configure (for example OpenAI, OpenRouter, or a local Ollama server). Chat messages stay local in SQLite.",
+  },
+  {
+    heading: "Local MCP bridge",
+    body: "If you run the optional local MCP server on your computer, diary snapshots stay on loopback/local storage. YAZIO credentials are never exposed over MCP.",
+  },
+  {
+    heading: "Exports, backups & deletion",
+    body: "JSON backups and CSV exports are strictly user-initiated. CSV fields are sanitized against spreadsheet formula injection. Sign out clears YAZIO tokens; delete entries or clear app data to remove records.",
   },
 ]
 
@@ -41,7 +49,7 @@ export default function PrivacyScreen() {
             icon="shield"
             accent={colors.primary}
             title="Privacy"
-            subtitle="Last updated 2026-09-25."
+            subtitle="Data-flow ledger · Updated 2026-12-29."
           />
           {SECTIONS.map((section) => (
             <Plate key={section.heading} style={{ marginTop: 12 }}>
