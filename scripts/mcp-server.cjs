@@ -34,6 +34,7 @@ const SERVER_VERSION = "1.0.0"
 const SUPPORTED_PROTOCOL_VERSIONS = new Set(["2025-06-18", "2025-03-26", "2024-11-05"])
 const DEFAULT_PROTOCOL_VERSION = "2025-06-18"
 const MAX_CHANGES = 500
+const MAX_IDEMPOTENCY_KEYS = 500
 const RATE_LIMIT_WINDOW_MS = 60_000
 const RATE_LIMIT_MAX_REQUESTS = 120
 const MEAL_TYPES = new Set(["breakfast", "lunch", "dinner", "snack"])
@@ -52,6 +53,7 @@ function createSnapshotStore() {
     snapshot: null, // { settings, diary: [], water: [], weight: [], meals: [], favorites: [], updated_at, revision }
     changes: [], // { seq, op, payload, at }
     nextSeq: 1,
+    idempotencyCache: new Map(), // `${tool}:${key}` -> { hash, response }
   }
 }
 
@@ -1136,6 +1138,18 @@ function handleJsonRpc(store, message) {
   }
 }
 
+function canonicalArgsHash(toolName, args) {
+  const normalized = {}
+  for (const key of Object.keys(args).sort()) {
+    if (key === "idempotency_key") continue
+    normalized[key] = args[key]
+  }
+  return crypto
+    .createHash("sha256")
+    .update(`${toolName}:${JSON.stringify(normalized)}`)
+    .digest("hex")
+}
+
 function callTool(store, params) {
   const name = params?.name
   const tool = TOOLS.find((t) => t.name === name)
@@ -1146,14 +1160,55 @@ function callTool(store, params) {
     params?.arguments && typeof params.arguments === "object" && !Array.isArray(params.arguments)
       ? params.arguments
       : {}
+  const idempotencyKey =
+    typeof args.idempotency_key === "string" && args.idempotency_key.trim()
+      ? args.idempotency_key.trim()
+      : null
+  const isMutating = tool.annotations?.readOnlyHint !== true
+  const cache = store.idempotencyCache
+  const cacheKey = idempotencyKey ? `${name}:${idempotencyKey}` : null
+  const argsHash = cacheKey && isMutating ? canonicalArgsHash(name, args) : null
+
+  if (cache && cacheKey && argsHash && cache.has(cacheKey)) {
+    const cached = cache.get(cacheKey)
+    if (cached.hash !== argsHash) {
+      return {
+        content: [
+          {
+            type: "text",
+            text: `Idempotency key '${idempotencyKey}' was already used with different arguments for '${name}'.`,
+          },
+        ],
+        isError: true,
+      }
+    }
+    return cached.response
+  }
+
   try {
     const result = tool.execute(store, args)
     const text = JSON.stringify(result)
-    if (result && result.success === false) {
-      const message = typeof result.error === "string" ? result.error : `Tool '${name}' failed.`
-      return { content: [{ type: "text", text: message }], isError: true }
+    const response =
+      result && result.success === false
+        ? {
+            content: [
+              {
+                type: "text",
+                text: typeof result.error === "string" ? result.error : `Tool '${name}' failed.`,
+              },
+            ],
+            isError: true,
+          }
+        : { content: [{ type: "text", text }], structuredContent: result ?? null }
+
+    if (cache && cacheKey && argsHash) {
+      cache.set(cacheKey, { hash: argsHash, response })
+      if (cache.size > MAX_IDEMPOTENCY_KEYS) {
+        const oldest = cache.keys().next().value
+        if (oldest !== undefined) cache.delete(oldest)
+      }
     }
-    return { content: [{ type: "text", text }], structuredContent: result ?? null }
+    return response
   } catch (error) {
     return {
       content: [
