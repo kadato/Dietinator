@@ -66,6 +66,7 @@ import {
 } from "@/utils/food-database-country"
 import { useTheme } from "@/hooks/useTheme"
 import { confirmAction } from "@/utils/confirm"
+import { evaluateGoal } from "@/utils/goal-guardrails"
 import { formatNumber } from "@/utils/format"
 import {
   heightFromCm,
@@ -389,7 +390,7 @@ function GoalsSettings({
   onDirtyChange?: (dirty: boolean) => void
 }) {
   const { updateSettings } = useApp()
-  const { showError, showSuccess } = useToast()
+  const { showError, showSuccess, showWarning } = useToast()
   const { colors } = useTheme()
   const units = settings.units
   const imperial = isImperial(units)
@@ -428,10 +429,17 @@ function GoalsSettings({
       target_weight_kg: Math.round(weightToKg(Number(targetWeight), units) * 10) / 10,
     }
     const nextErrors: Record<string, string> = {}
-    if (!values.calorie_goal || values.calorie_goal <= 0) {
+    const evaluation = evaluateGoal(values.calorie_goal, {
+      heightCm: values.height_cm,
+      targetWeightKg: values.target_weight_kg,
+    })
+    // Goals are never blocked: surface advisory warnings only.
+    const advisory = evaluation.messages.find((m) => m.severity === "warn")
+    if (advisory) {
+      showWarning(advisory.body, advisory.title)
+    }
+    if (!Number.isFinite(values.calorie_goal) || values.calorie_goal <= 0) {
       nextErrors.calories = "Enter a positive number."
-    } else if (values.calorie_goal < 500) {
-      nextErrors.calories = "Enter at least 500 kcal."
     }
     if (!values.protein_goal || values.protein_goal <= 0) {
       nextErrors.protein = "Enter a positive number."
@@ -483,6 +491,7 @@ function GoalsSettings({
     fatGoal,
     heightCm,
     proteinGoal,
+    showWarning,
     saving,
     showError,
     showSuccess,
