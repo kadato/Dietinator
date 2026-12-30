@@ -24,6 +24,7 @@ import { Fab } from "@/components/Fab"
 import { FabCluster } from "@/components/FabCluster"
 import { useApp } from "@/context/AppContext"
 import { toDateKey } from "@/utils/date"
+import { normalizeBarcode } from "@/utils/barcode"
 import { routeParam } from "@/utils/route"
 import { useTheme } from "@/hooks/useTheme"
 import { useThemedStyles } from "@/hooks/useThemedStyles"
@@ -330,7 +331,7 @@ export default function ScanScreen() {
   }
 
   const handleManualLookup = () => {
-    const barcode = manualBarcode.replace(/\D/g, "")
+    const barcode = normalizeBarcode(manualBarcode)
     if (!barcode) return
     lookupBarcode(barcode)
   }
@@ -699,7 +700,7 @@ export default function ScanScreen() {
           autofocus="off"
           enableTorch={torchOn}
           barcodeScannerSettings={{
-            barcodeTypes: ["ean13", "ean8", "upc_a", "upc_e", "code128"],
+            barcodeTypes: ["ean13", "ean8", "upc_a", "upc_e", "code128", "qr", "datamatrix"],
           }}
           onMountError={() => {
             setMountError(true)
@@ -711,9 +712,11 @@ export default function ScanScreen() {
               ? undefined
               : ({ data }) => {
                   if (scanningRef.current) return
+                  const normalized = normalizeBarcode(data)
+                  if (!normalized) return
                   scanningRef.current = true
                   setScanned(true)
-                  void lookupBarcode(data)
+                  void lookupBarcode(normalized)
                 }
           }
         />
