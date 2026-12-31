@@ -26,7 +26,16 @@ import { useReduceMotion } from "@/hooks/useReduceMotion"
 import { useKeyboardInset } from "@/hooks/useKeyboardVisible"
 import { getErrorMessage } from "@/utils/error-message"
 import { mixColors } from "@/utils/color"
-import { spacing, fonts, type ColorPalette, borders, radii, plateShadow, chipTint } from "@/theme"
+import {
+  spacing,
+  fonts,
+  layout,
+  type ColorPalette,
+  borders,
+  radii,
+  plateShadow,
+  chipTint,
+} from "@/theme"
 
 export type ToastType = "success" | "error" | "info" | "warning"
 
@@ -67,7 +76,7 @@ const NATIVE_DRIVER = Platform.OS !== "web"
 
 function ToastHost({ toast, onDismiss }: { toast: ToastState | null; onDismiss: () => void }) {
   const insets = useSafeAreaInsets()
-  const { inset: keyboardInset } = useKeyboardInset()
+  const { inset: keyboardInset, isKeyboardVisible } = useKeyboardInset()
   const { colors } = useTheme()
   const reduceMotion = useReduceMotion()
   const styles = useMemo(() => createToastStyles(colors), [colors])
@@ -177,16 +186,19 @@ function ToastHost({ toast, onDismiss }: { toast: ToastState | null; onDismiss: 
   const palette = toastPalette(type, colors)
   const icon = toastIcon(type)
   const bottomOffset = Math.max(insets.bottom, keyboardInset)
+  // Clear the bottom tab bar (56dp + 12dp dock padding + 4dp top) or floating
+  // LogDock when the keyboard is hidden on Android so toasts never cover navigation.
+  const androidChromeOffset = isKeyboardVisible ? spacing.md : layout.tabBarHeight + spacing.lg + 8
 
   return (
     <View
+      pointerEvents="box-none"
       style={[
         styles.host,
         Platform.OS === "android"
-          ? { bottom: 0, paddingBottom: bottomOffset + spacing.md }
+          ? { bottom: 0, paddingBottom: bottomOffset + androidChromeOffset }
           : { paddingTop: Platform.OS !== "web" ? insets.top + spacing.md : spacing.md },
         { paddingLeft: insets.left + spacing.md, paddingRight: insets.right + spacing.md },
-        { pointerEvents: "box-none" as const },
       ]}
     >
       <Animated.View
@@ -232,9 +244,17 @@ function ToastHost({ toast, onDismiss }: { toast: ToastState | null; onDismiss: 
   )
 }
 
-function UndoFab({ undo, onDismiss }: { undo: UndoState; onDismiss: () => void }) {
+function UndoFab({
+  undo,
+  hasToast,
+  onDismiss,
+}: {
+  undo: UndoState
+  hasToast: boolean
+  onDismiss: () => void
+}) {
   const insets = useSafeAreaInsets()
-  const { inset: keyboardInset } = useKeyboardInset()
+  const { inset: keyboardInset, isKeyboardVisible } = useKeyboardInset()
   const reduceMotion = useReduceMotion()
   const [opacity] = useState(() => new Animated.Value(0))
   const [translateY] = useState(() => new Animated.Value(12))
@@ -281,14 +301,15 @@ function UndoFab({ undo, onDismiss }: { undo: UndoState; onDismiss: () => void }
   }
 
   const bottomOffset = Math.max(insets.bottom, keyboardInset)
+  // Track the resting tab bar / LogDock height rather than a magic constant,
+  // and lift above the Android bottom toast banner when both show together.
+  const restingChrome = isKeyboardVisible ? 16 : layout.tabBarHeight + spacing.xl
+  const toastClearance = Platform.OS === "android" && hasToast ? 84 : 0
 
   return (
     <View
-      style={[
-        undoStyles.layer,
-        { bottom: bottomOffset + 88 },
-        { pointerEvents: "box-none" as const },
-      ]}
+      pointerEvents="box-none"
+      style={[undoStyles.layer, { bottom: bottomOffset + restingChrome + toastClearance }]}
     >
       <Animated.View style={{ opacity, transform: [{ translateY }] }}>
         {/* Recovery is constructive: ink fill with a labeled action, never
@@ -370,7 +391,9 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     <ToastContext.Provider value={value}>
       {children}
       <ToastHost toast={toast} onDismiss={dismissToast} />
-      {undo ? <UndoFab key={undo.id} undo={undo} onDismiss={dismissUndo} /> : null}
+      {undo ? (
+        <UndoFab key={undo.id} undo={undo} hasToast={toast !== null} onDismiss={dismissUndo} />
+      ) : null}
     </ToastContext.Provider>
   )
 }
@@ -417,7 +440,6 @@ const undoStyles = StyleSheet.create({
     left: 20,
     alignItems: "flex-start",
     zIndex: 9999,
-    pointerEvents: "box-none",
   },
 })
 
@@ -429,7 +451,6 @@ const createToastStyles = (colors: ColorPalette) =>
       right: 0,
       zIndex: 9999,
       alignItems: "center",
-      pointerEvents: "box-none",
     },
     toast: {
       width: "100%",

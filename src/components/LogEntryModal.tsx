@@ -18,7 +18,7 @@ import { FabCluster } from "@/components/FabCluster"
 import { createModalShellStyles, MODAL_FAB_SPACE } from "@/components/modal-shell"
 import { useTheme } from "@/hooks/useTheme"
 import { useLayout } from "@/hooks/useLayout"
-import { useKeyboardHeight } from "@/hooks/useKeyboardVisible"
+import { useKeyboardInset } from "@/hooks/useKeyboardVisible"
 import { usePressedState } from "@/hooks/usePressedState"
 import { useThemedStyles } from "@/hooks/useThemedStyles"
 import { formatDisplayDate, toDateKey } from "@/utils/date"
@@ -120,19 +120,20 @@ export function LogEntryModal({
   const shell = createModalShellStyles(colors)
   const { isMedium } = useLayout()
   const insets = useSafeAreaInsets()
-  const { keyboardHeight } = useKeyboardHeight()
+  const { inset: keyboardInset, isKeyboardVisible, onRootLayout } = useKeyboardInset()
   const datePress = usePressedState()
   const [pickerOpen, setPickerOpen] = useState(false)
 
   if (!visible && pickerOpen) setPickerOpen(false)
 
-  // Keep the dialog and actions above the software keyboard. The native path
-  // uses KeyboardAvoidingView with behavior "height"; web has no native
-  // keyboard events, so the visualViewport height drives the same padding.
+  // Keep the dialog and actions above the software keyboard using the shared
+  // edge-to-edge inset hook (handles Android 15 full-height windows, older
+  // adjustResize windows, iOS keyboard height, and web visualViewport).
   const safeBottom = insets.bottom
-  const webKeyboardLift = Platform.OS === "web" && keyboardHeight > 0 ? keyboardHeight : 0
-  const bottomSpace = safeBottom + (isMedium ? spacing.xl : MODAL_FAB_SPACE) + webKeyboardLift
-  const fabBottom = safeBottom + 16 + webKeyboardLift
+  const keyboardLift = isKeyboardVisible ? keyboardInset : 0
+  const bottomSpace =
+    (isKeyboardVisible ? keyboardLift : safeBottom) + (isMedium ? spacing.xl : MODAL_FAB_SPACE)
+  const fabBottom = (isKeyboardVisible ? keyboardLift : safeBottom) + 16
 
   return (
     <Modal
@@ -144,7 +145,7 @@ export function LogEntryModal({
         ? { statusBarTranslucent: true, hardwareAccelerated: true }
         : {})}
     >
-      <View style={shell.backdrop}>
+      <View style={shell.backdrop} onLayout={onRootLayout}>
         <Pressable
           style={StyleSheet.absoluteFill}
           onPress={onClose}
@@ -161,7 +162,7 @@ export function LogEntryModal({
               paddingBottom: bottomSpace,
             },
           ]}
-          behavior={Platform.OS === "web" ? undefined : "height"}
+          behavior={Platform.OS === "ios" ? "padding" : undefined}
           keyboardVerticalOffset={0}
         >
           <View testID={testID} style={[shell.dialogBox, styles.dialog]}>

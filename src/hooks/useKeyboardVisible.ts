@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react"
 import { Keyboard, LayoutAnimation, Platform } from "react-native"
 import type { LayoutChangeEvent } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
+import { useReduceMotion } from "@/hooks/useReduceMotion"
 
 export interface KeyboardState {
   keyboardHeight: number
@@ -14,6 +15,7 @@ export interface KeyboardState {
  */
 export function useKeyboardHeight(options?: { enabled?: boolean }): KeyboardState {
   const enabled = options?.enabled ?? true
+  const reduceMotion = useReduceMotion()
   const [keyboardHeight, setKeyboardHeight] = useState(0)
 
   useEffect(() => {
@@ -22,13 +24,13 @@ export function useKeyboardHeight(options?: { enabled?: boolean }): KeyboardStat
     const hideEvent = Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide"
 
     const onShow = (e: { endCoordinates?: { height?: number } }) => {
-      if (Platform.OS === "ios") {
+      if (Platform.OS === "ios" && !reduceMotion) {
         LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut)
       }
       setKeyboardHeight(e.endCoordinates?.height ?? 0)
     }
     const onHide = () => {
-      if (Platform.OS === "ios") {
+      if (Platform.OS === "ios" && !reduceMotion) {
         LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut)
       }
       setKeyboardHeight(0)
@@ -41,7 +43,7 @@ export function useKeyboardHeight(options?: { enabled?: boolean }): KeyboardStat
       showSub.remove()
       hideSub.remove()
     }
-  }, [enabled])
+  }, [enabled, reduceMotion])
 
   useEffect(() => {
     if (
