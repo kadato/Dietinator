@@ -315,13 +315,11 @@ export function ChatMessageList({
         maxToRenderPerBatch={8}
         windowSize={7}
         updateCellsBatchingPeriod={80}
-        maintainVisibleContentPosition={
-          Platform.OS === "ios" ? { minIndexForVisible: 0 } : undefined
-        }
+        maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
         contentContainerClassName="px-4 pb-20 pt-3"
         keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
-        scrollEventThrottle={16}
+        scrollEventThrottle={32}
         onScroll={handleScroll}
       />
       {showJump ? (

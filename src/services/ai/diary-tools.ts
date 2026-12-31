@@ -1,4 +1,5 @@
 import * as diaryDb from "@/db/diary"
+import { MIN_CALORIE_GOAL, MIN_HEALTHY_BMI } from "@/utils/goal-guardrails"
 import { getSettings, updateSettings } from "@/db/settings"
 import * as waterDb from "@/db/water"
 import * as weightDb from "@/db/weight"
@@ -574,6 +575,22 @@ async function setGoalsTool(args: Record<string, unknown>): Promise<unknown> {
   if (Object.keys(next).length === 0) {
     return { success: false, error: "Provide at least one goal to update." }
   }
+  if (next.calorie_goal !== undefined && next.calorie_goal < MIN_CALORIE_GOAL) {
+    return {
+      success: false,
+      error: `For safety, the assistant cannot set a calorie goal below ${MIN_CALORIE_GOAL} kcal. You can review or adjust goals directly in Settings.`,
+    }
+  }
+  const effectiveHeight = current.height_cm || 0
+  if (next.target_weight_kg !== undefined && effectiveHeight > 0) {
+    const bmi = computeBmi(next.target_weight_kg, effectiveHeight)
+    if (bmi !== null && bmi < MIN_HEALTHY_BMI) {
+      return {
+        success: false,
+        error: `For safety, the assistant cannot set a target weight below BMI ${MIN_HEALTHY_BMI} (${next.target_weight_kg} kg at ${Math.round(effectiveHeight)} cm is BMI ${bmi}). You can review this directly in Settings.`,
+      }
+    }
+  }
   await updateSettings(next as Parameters<typeof updateSettings>[0])
   const settings = await getSettings()
   return {
@@ -622,7 +639,20 @@ async function setProfileTool(args: Record<string, unknown>): Promise<unknown> {
     args.target_weight_kg !== null &&
     args.target_weight_kg !== ""
   ) {
-    update.target_weight_kg = toPositiveNumber(args.target_weight_kg, 0)
+    const targetKg = toPositiveNumber(args.target_weight_kg, 0)
+    const current = await getSettings()
+    const heightCm =
+      typeof update.height_cm === "number" ? update.height_cm : current.height_cm || 0
+    if (targetKg > 0 && heightCm > 0) {
+      const bmi = computeBmi(targetKg, heightCm)
+      if (bmi !== null && bmi < MIN_HEALTHY_BMI) {
+        return {
+          success: false,
+          error: `For safety, the assistant cannot set a target weight below BMI ${MIN_HEALTHY_BMI} (${targetKg} kg at ${Math.round(heightCm)} cm is BMI ${bmi}). You can review this directly in Settings.`,
+        }
+      }
+    }
+    update.target_weight_kg = targetKg
   }
   if (
     args.water_goal_ml !== undefined &&

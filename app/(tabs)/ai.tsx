@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState, type ReactElement } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from "react"
 import {
   KeyboardAvoidingView,
   Platform,
@@ -16,7 +16,11 @@ import { useTheme } from "@/hooks/useTheme"
 import { useLayout } from "@/hooks/useLayout"
 import { usePressedState } from "@/hooks/usePressedState"
 import { ChatComposer, ChatMessageList } from "@/components/ai-chat"
-import { summarizePendingConfirmations } from "@/components/ai-summary"
+import {
+  classifyPendingRisk,
+  summarizePendingConfirmations,
+  summarizePendingFromDb,
+} from "@/components/ai-summary"
 import { withAlpha } from "@/utils/color"
 import { confirmAction } from "@/utils/confirm"
 import { AI_PRESETS, presetPrompt, type AiPreset } from "@/services/ai/presets"
@@ -270,6 +274,28 @@ export default function AiScreen() {
     </Box>
   )
 
+  const [resolvedPending, setResolvedPending] = useState<{
+    key: typeof pending
+    text: string
+  } | null>(null)
+  useEffect(() => {
+    if (pending.length === 0) return
+    let cancelled = false
+    void summarizePendingFromDb(pending).then((text) => {
+      if (!cancelled) setResolvedPending({ key: pending, text })
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [pending])
+  const pendingSummary =
+    resolvedPending && resolvedPending.key === pending
+      ? resolvedPending.text
+      : summarizePendingConfirmations(pending)
+
+  const pendingRisk = classifyPendingRisk(pending)
+  const isDestructivePending = pendingRisk === "destructive"
+
   const confirmationCard =
     pending.length > 0 ? (
       <Box
@@ -277,20 +303,24 @@ export default function AiScreen() {
         style={{
           ...plateShadow(colors),
           borderWidth: borders.width,
-          borderColor: colors.border,
+          borderColor: isDestructivePending ? colors.warning : colors.border,
           borderRadius: radii.none,
           backgroundColor: colors.surface,
         }}
       >
         <Box className="flex-row items-center gap-2">
-          <Feather name="alert-circle" size={18} color={colors.warning} />
+          <Feather
+            name={isDestructivePending ? "trash-2" : "alert-circle"}
+            size={18}
+            color={colors.warning}
+          />
           <Text
             size="sm"
             bold
             className="flex-1 uppercase"
             style={{ fontFamily: fonts.mono, letterSpacing: 0.04, color: colors.text }}
           >
-            Approve changes?
+            {isDestructivePending ? "Confirm deletion?" : "Approve changes?"}
           </Text>
         </Box>
         <Text
@@ -298,54 +328,65 @@ export default function AiScreen() {
           className="mt-2 leading-5"
           style={{ fontFamily: fonts.mono, color: colors.text }}
         >
-          {summarizePendingConfirmations(pending)}
+          {pendingSummary}
         </Text>
         <Box className="mt-3 flex-row gap-2">
-          <Pressable
-            onPress={() => void confirm(true)}
-            accessibilityRole="button"
-            accessibilityLabel="Approve assistant changes"
-            className="flex-1 items-center py-2.5"
-            style={{
-              ...plateShadow(colors),
-              borderWidth: borders.width,
-              borderColor: colors.primary,
-              borderRadius: radii.none,
-              backgroundColor: colors.primary,
-            }}
-          >
-            <Text
-              size="sm"
-              className="uppercase"
-              style={{
-                color: colors.onPrimary,
-                fontFamily: fonts.mono,
-                fontWeight: "700",
-                letterSpacing: 0.06,
-              }}
-            >
-              Approve
-            </Text>
-          </Pressable>
           <Pressable
             onPress={() => void confirm(false)}
             accessibilityRole="button"
             accessibilityLabel="Decline assistant changes"
-            className="flex-1 items-center py-2.5"
+            className="flex-1 items-center justify-center py-2.5"
             style={{
+              ...(isDestructivePending ? plateShadow(colors) : {}),
+              minHeight: 44,
               borderWidth: borders.width,
-              borderColor: colors.border,
+              borderColor: isDestructivePending ? colors.primary : colors.border,
               borderRadius: radii.none,
-              backgroundColor: colors.surface,
+              backgroundColor: isDestructivePending ? colors.primary : colors.surface,
             }}
           >
             <Text
               size="sm"
               bold
               className="uppercase"
-              style={{ fontFamily: fonts.mono, letterSpacing: 0.06, color: colors.text }}
+              style={{
+                fontFamily: fonts.mono,
+                letterSpacing: 0.06,
+                color: isDestructivePending ? colors.onPrimary : colors.text,
+              }}
             >
               Decline
+            </Text>
+          </Pressable>
+          <Pressable
+            onPress={() => void confirm(true)}
+            accessibilityRole="button"
+            accessibilityLabel={
+              isDestructivePending
+                ? "Confirm delete assistant changes"
+                : "Approve assistant changes"
+            }
+            className="flex-1 items-center justify-center py-2.5"
+            style={{
+              ...(!isDestructivePending ? plateShadow(colors) : {}),
+              minHeight: 44,
+              borderWidth: borders.width,
+              borderColor: isDestructivePending ? colors.warning : colors.primary,
+              borderRadius: radii.none,
+              backgroundColor: isDestructivePending ? colors.surface : colors.primary,
+            }}
+          >
+            <Text
+              size="sm"
+              className="uppercase"
+              style={{
+                color: isDestructivePending ? colors.warning : colors.onPrimary,
+                fontFamily: fonts.mono,
+                fontWeight: "700",
+                letterSpacing: 0.06,
+              }}
+            >
+              {isDestructivePending ? "Delete" : "Approve"}
             </Text>
           </Pressable>
         </Box>
