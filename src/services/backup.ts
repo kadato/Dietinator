@@ -108,47 +108,81 @@ export function isValidBackup(payload: unknown): payload is BackupPayload {
   return true
 }
 
+export type BackupSummary = {
+  exportedAt: string
+  hasSettings: boolean
+  diaryEntries: number
+  foodCache: number
+  deletedYazioItems: number
+  meals: number
+  mealItems: number
+  waterLogs: number
+  weightEntries: number
+  chatMessages: number
+}
+
+export function summarizeBackupPayload(payload: unknown): BackupSummary | null {
+  if (!isValidBackup(payload)) return null
+  return {
+    exportedAt: payload.exported_at,
+    hasSettings: payload.settings !== null,
+    diaryEntries: payload.diary_entries.length,
+    foodCache: payload.food_cache.length,
+    deletedYazioItems: payload.deleted_yazio_items.length,
+    meals: payload.meals.length,
+    mealItems: payload.meal_items.length,
+    waterLogs: payload.water_log?.length ?? 0,
+    weightEntries: payload.weight_entries?.length ?? 0,
+    chatMessages: payload.ai_chat_messages?.length ?? 0,
+  }
+}
+
 export async function createBackup(): Promise<BackupPayload> {
   const db = await getDatabase()
-  const [
-    settings,
-    diaryEntries,
-    foodCache,
-    deletedItems,
-    meals,
-    mealItems,
-    waterLogs,
-    weightEntries,
-    chatMessages,
-  ] = await Promise.all([
-    db.getFirstAsync<Record<string, unknown>>("SELECT * FROM settings WHERE id = 1"),
-    db.getAllAsync<Record<string, unknown>>(
+  let payload: BackupPayload | null = null
+  // Read all tables inside a single transaction for a consistent snapshot.
+  await db.withTransactionAsync(async () => {
+    const settings = await db.getFirstAsync<Record<string, unknown>>(
+      "SELECT * FROM settings WHERE id = 1",
+    )
+    const diaryEntries = await db.getAllAsync<Record<string, unknown>>(
       "SELECT * FROM diary_entries ORDER BY date, created_at",
-    ),
-    db.getAllAsync<Record<string, unknown>>("SELECT * FROM food_cache ORDER BY yazio_product_id"),
-    db.getAllAsync<Record<string, unknown>>(
+    )
+    const foodCache = await db.getAllAsync<Record<string, unknown>>(
+      "SELECT * FROM food_cache ORDER BY yazio_product_id",
+    )
+    const deletedItems = await db.getAllAsync<Record<string, unknown>>(
       "SELECT * FROM deleted_yazio_items ORDER BY deleted_at",
-    ),
-    db.getAllAsync<Record<string, unknown>>("SELECT * FROM meals ORDER BY name"),
-    db.getAllAsync<Record<string, unknown>>("SELECT * FROM meal_items ORDER BY meal_id, position"),
-    db.getAllAsync<Record<string, unknown>>("SELECT * FROM water_log ORDER BY date, created_at"),
-    db.getAllAsync<Record<string, unknown>>("SELECT * FROM weight_entries ORDER BY date"),
-    db.getAllAsync<Record<string, unknown>>("SELECT * FROM ai_chat_messages ORDER BY id"),
-  ])
-  return {
-    app: "dietinator",
-    version: 1,
-    exported_at: new Date().toISOString(),
-    settings: settings ?? null,
-    diary_entries: diaryEntries,
-    food_cache: foodCache,
-    deleted_yazio_items: deletedItems,
-    meals,
-    meal_items: mealItems,
-    water_log: waterLogs,
-    weight_entries: weightEntries,
-    ai_chat_messages: chatMessages,
-  }
+    )
+    const meals = await db.getAllAsync<Record<string, unknown>>("SELECT * FROM meals ORDER BY name")
+    const mealItems = await db.getAllAsync<Record<string, unknown>>(
+      "SELECT * FROM meal_items ORDER BY meal_id, position",
+    )
+    const waterLogs = await db.getAllAsync<Record<string, unknown>>(
+      "SELECT * FROM water_log ORDER BY date, created_at",
+    )
+    const weightEntries = await db.getAllAsync<Record<string, unknown>>(
+      "SELECT * FROM weight_entries ORDER BY date",
+    )
+    const chatMessages = await db.getAllAsync<Record<string, unknown>>(
+      "SELECT * FROM ai_chat_messages ORDER BY id",
+    )
+    payload = {
+      app: "dietinator",
+      version: 1,
+      exported_at: new Date().toISOString(),
+      settings: settings ?? null,
+      diary_entries: diaryEntries,
+      food_cache: foodCache,
+      deleted_yazio_items: deletedItems,
+      meals,
+      meal_items: mealItems,
+      water_log: waterLogs,
+      weight_entries: weightEntries,
+      ai_chat_messages: chatMessages,
+    }
+  })
+  return payload!
 }
 
 export type RestoreResult = {
