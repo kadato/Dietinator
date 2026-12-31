@@ -1165,6 +1165,17 @@ function callTool(store, params) {
       ? args.idempotency_key.trim()
       : null
   const isMutating = tool.annotations?.readOnlyHint !== true
+  if (isMutating && (process.env.MCP_READ_ONLY === "1" || store.readOnly === true)) {
+    return {
+      content: [
+        {
+          type: "text",
+          text: `Tool '${name}' is blocked because the MCP server is running in read-only mode.`,
+        },
+      ],
+      isError: true,
+    }
+  }
   const cache = store.idempotencyCache
   const cacheKey = idempotencyKey ? `${name}:${idempotencyKey}` : null
   const argsHash = cacheKey && isMutating ? canonicalArgsHash(name, args) : null
@@ -1207,6 +1218,15 @@ function callTool(store, params) {
         const oldest = cache.keys().next().value
         if (oldest !== undefined) cache.delete(oldest)
       }
+    }
+    if (isMutating && !response.isError) {
+      if (!Array.isArray(store.auditLog)) store.auditLog = []
+      store.auditLog.push({
+        at: new Date().toISOString(),
+        tool: name,
+        idempotencyKey: idempotencyKey ?? null,
+      })
+      if (store.auditLog.length > 200) store.auditLog.shift()
     }
     return response
   } catch (error) {
