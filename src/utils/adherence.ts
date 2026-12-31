@@ -53,3 +53,50 @@ export function computeLogStreakFromDates(
   }
   return streak
 }
+
+/**
+ * Longest consecutive logging run across all recorded dates (up to today).
+ * Used to give broken streaks a soft landing with a personal-best anchor.
+ */
+export function computePersonalBestStreak(
+  loggedDates: Iterable<string>,
+  todayKey: string = toDateKey(),
+): number {
+  const sorted = Array.from(new Set(loggedDates))
+    .filter((d) => d <= todayKey)
+    .sort()
+  if (sorted.length === 0) return 0
+  let best = 1
+  let run = 1
+  for (let i = 1; i < sorted.length; i++) {
+    if (shiftDateKey(sorted[i - 1], 1) === sorted[i]) {
+      run += 1
+      if (run > best) best = run
+    } else {
+      run = 1
+    }
+  }
+  return best
+}
+
+/**
+ * Returns recent dates (excluding today) inside the past `lookbackDays` that
+ * have no logged entry and are not marked skipped.
+ */
+export function getMissingRecentDays(
+  loggedDates: Iterable<string>,
+  skippedDates: Iterable<string> = [],
+  todayKey: string = toDateKey(),
+  lookbackDays = 3,
+): string[] {
+  const logged = new Set(loggedDates)
+  const skipped = new Set(skippedDates)
+  const missing: string[] = []
+  for (let offset = 1; offset <= lookbackDays; offset++) {
+    const key = shiftDateKey(todayKey, -offset)
+    if (!logged.has(key) && !skipped.has(key)) {
+      missing.push(key)
+    }
+  }
+  return missing
+}
