@@ -403,12 +403,15 @@ export default function TodayScreen() {
           // when a newer load (date change, refocus) replaced this one.
           const delay = IMPORT_RETRY_DELAYS_MS[attempt]
           if (delay !== undefined) {
+            // Equal jitter within [delay/2, delay] so reconnect retries never
+            // synchronize across tabs/sessions.
+            const jitteredDelay = Math.round(delay * (0.5 + Math.random() * 0.5))
             importRetryTimerRef.current = setTimeout(() => {
               importRetryTimerRef.current = null
               if (loadTokenRef.current === token && focusedRef.current) {
                 void loadRef.current?.({ quiet: true, force: true, attempt: attempt + 1 })
               }
-            }, delay)
+            }, jitteredDelay)
           }
         }
         if (result.error && !options?.quiet) {
@@ -1147,7 +1150,7 @@ export default function TodayScreen() {
             size="sm"
             bold
             className="font-tabular min-w-0 flex-1 text-right"
-            maxFontSizeMultiplier={1.8}
+            maxFontSizeMultiplier={2}
             numberOfLines={1}
             adjustsFontSizeToFit
             minimumFontScale={0.7}

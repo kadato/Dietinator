@@ -13,7 +13,9 @@ export function NetworkProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const unsubscribe = NetInfo.addEventListener((state) => {
-      setIsOnline(state.isConnected !== false)
+      // Treat captive portals or dead tunnels (isInternetReachable === false)
+      // as offline so the UI surfaces offline state immediately instead of stalling.
+      setIsOnline(state.isConnected !== false && state.isInternetReachable !== false)
     })
     return unsubscribe
   }, [])
