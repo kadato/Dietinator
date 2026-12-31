@@ -57,11 +57,21 @@ function MicroSection({
   styles: ReturnType<typeof createStyles>
   colors: ColorPalette
 }) {
+  const reportedCount = micros.filter(
+    (item) => typeof item.value === "number" && Number.isFinite(item.value),
+  ).length
+
   return (
     <View style={sectionStyle}>
-      <Pressable style={styles.expandToggle} onPress={onToggle} accessibilityRole="button">
+      <Pressable
+        style={[styles.expandToggle, { minHeight: 44 }]}
+        onPress={onToggle}
+        accessibilityRole="button"
+      >
         <Text style={styles.expandToggleText}>
-          {expanded ? "Hide Micronutrients" : `Micronutrients per ${unitLabel} (${micros.length})`}
+          {expanded
+            ? "Hide Micronutrients"
+            : `Micronutrients per ${unitLabel} (${reportedCount}/${micros.length} reported)`}
         </Text>
         <Feather
           name={expanded ? "chevron-up" : "chevron-down"}
@@ -73,9 +83,24 @@ function MicroSection({
 
       {expanded ? (
         <View style={styles.microGrid}>
+          <Text style={[styles.microBasis, { marginBottom: 4 }]}>
+            % DV based on a 2,000 kcal reference (≤5% low, ≥20% high).
+          </Text>
           {micros.map((item) => {
-            const valPer100 = (item.value ?? 0) * per100Scale
+            const hasValue = typeof item.value === "number" && Number.isFinite(item.value)
+            if (!hasValue) {
+              return (
+                <View key={item.label} style={styles.microRow}>
+                  <Text style={styles.microLabel}>{item.label}</Text>
+                  <View style={styles.microValWrap}>
+                    <Text style={styles.microBasis}>Not reported</Text>
+                  </View>
+                </View>
+              )
+            }
+            const valPer100 = (item.value as number) * per100Scale
             const rdiPct = Math.round((valPer100 / item.rdi) * 100)
+            const dvTag = rdiPct >= 20 ? " · High" : rdiPct <= 5 ? " · Low" : ""
             return (
               <View key={item.label} style={styles.microRow}>
                 <Text style={styles.microLabel}>{item.label}</Text>
@@ -84,7 +109,9 @@ function MicroSection({
                     {formatMacro(valPer100)} {item.unit}
                     <Text style={styles.microBasis}> / {unitLabel}</Text>
                   </Text>
-                  <Text style={styles.microRdi}>{rdiPct}% RDI</Text>
+                  <Text style={styles.microRdi}>
+                    {rdiPct}% DV{dvTag}
+                  </Text>
                 </View>
               </View>
             )
