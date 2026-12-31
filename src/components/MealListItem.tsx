@@ -113,8 +113,7 @@ export const MealListItem = memo(function MealListItem({
             <Pressable
               onPress={onLog}
               disabled={logging}
-              hitSlop={8}
-              className="h-9 w-9 items-center justify-center rounded-none"
+              className="h-11 w-11 items-center justify-center rounded-none"
               style={{
                 backgroundColor: accent,
                 borderWidth: borders.width,
@@ -135,8 +134,7 @@ export const MealListItem = memo(function MealListItem({
           {onEdit ? (
             <Pressable
               onPress={onEdit}
-              hitSlop={8}
-              className="h-9 w-9 items-center justify-center rounded-none active:bg-background-200"
+              className="h-11 w-11 items-center justify-center rounded-none active:bg-background-200"
               accessibilityRole="button"
               accessibilityLabel={`Edit ${meal.name}`}
               style={{ backgroundColor: colors.surfaceAlt }}
@@ -148,8 +146,7 @@ export const MealListItem = memo(function MealListItem({
           {onDuplicate ? (
             <Pressable
               onPress={onDuplicate}
-              hitSlop={8}
-              className="h-9 w-9 items-center justify-center rounded-none active:bg-background-200"
+              className="h-11 w-11 items-center justify-center rounded-none active:bg-background-200"
               accessibilityRole="button"
               accessibilityLabel={`Duplicate ${meal.name}`}
               style={{ backgroundColor: colors.surfaceAlt }}

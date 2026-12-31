@@ -3,6 +3,7 @@ import { ActivityIndicator, Pressable, View } from "react-native"
 import { Feather } from "@expo/vector-icons"
 import type { SearchFoodResult } from "@/types"
 import { formatNumber } from "@/utils/format"
+import { foodSourceLabel } from "@/utils/food-search"
 import { useTheme } from "@/hooks/useTheme"
 import { useLayout } from "@/hooks/useLayout"
 import { MacroPills } from "@/components/MacroPills"
@@ -166,6 +167,19 @@ export const FoodListItem = memo(function FoodListItem({
                   fat={nutrients.fat}
                   size="xs"
                 />
+                <Text
+                  size="xs"
+                  numberOfLines={1}
+                  className="text-[11px] leading-4"
+                  style={{
+                    color: colors.textMuted,
+                    fontFamily: fonts.mono,
+                    textTransform: "uppercase",
+                    letterSpacing: 0.4,
+                  }}
+                >
+                  · {foodSourceLabel(food)}
+                </Text>
               </View>
             )}
           </Box>
@@ -177,14 +191,14 @@ export const FoodListItem = memo(function FoodListItem({
               direction="up"
               disabled={!canMoveUp}
               onPress={onMoveUp}
-              size={36}
+              size={44}
             />
             <FoodMoveButton
               name={food.name}
               direction="down"
               disabled={!canMoveDown}
               onPress={onMoveDown}
-              size={36}
+              size={44}
             />
           </Box>
         ) : onQuickAdd ? (
@@ -242,9 +256,10 @@ export const FoodListItem = memo(function FoodListItem({
             <Pressable
               onPress={() => onQuickAdd(food, amount)}
               disabled={quickAdding}
-              hitSlop={12}
-              className="p-1 pl-2"
+              className="items-center justify-center"
               style={{
+                minWidth: 44,
+                minHeight: 44,
                 borderWidth: borders.width,
                 borderColor: "transparent",
                 borderRadius: radii.none,

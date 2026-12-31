@@ -30,9 +30,10 @@ export function SyncQueueBanner({ pendingCount, syncing = false, onSync }: Props
       <Pressable
         onPress={onSync}
         disabled={syncing}
-        hitSlop={8}
-        className="flex-row items-center gap-1.5 px-2.5 py-1"
+        className="flex-row items-center justify-center gap-1.5 px-3"
         style={{
+          minHeight: 44,
+          minWidth: 44,
           borderWidth: borders.width,
           borderColor: colors.primary,
           borderRadius: radii.none,

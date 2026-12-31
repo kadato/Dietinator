@@ -212,7 +212,6 @@ export function NumberStepper({
           stopRepeat()
         }}
         disabled={minusDisabled}
-        hitSlop={sm ? 8 : 4}
         style={[
           styles.btn,
           minusDisabled && styles.btnDisabled,
@@ -250,7 +249,6 @@ export function NumberStepper({
           plusPress.onPressOut()
           stopRepeat()
         }}
-        hitSlop={sm ? 8 : 4}
         style={[styles.btn, plusPress.pressed && styles.btnPressed]}
         accessibilityRole="button"
         accessibilityLabel={`Increase ${accessibilityLabel}`}

@@ -55,26 +55,28 @@ export function LogDock({
   const pressIn = (key: DockKey) => () => onPressedDockChange?.(key)
   const pressOut = () => onPressedDockChange?.(null)
 
+  const showSideKeys = !(searchOpen && compact)
+
   return (
     <View style={[styles.bottomCluster, { bottom: bottomOffset }]} pointerEvents="box-none">
-      <Plate style={{ flexShrink: 0 }}>
-        <Pressable
-          onPress={onBack}
-          onPressIn={pressIn("back")}
-          onPressOut={pressOut}
-          hitSlop={12}
-          style={[styles.dockIconBtn, pressedDock === "back" && pressedTransform]}
-          accessibilityRole="button"
-          accessibilityLabel="Go back"
-        >
-          <Feather name="arrow-left" size={22} color={colors.text} />
-        </Pressable>
-      </Plate>
+      {showSideKeys ? (
+        <Plate style={{ flexShrink: 0 }}>
+          <Pressable
+            onPress={onBack}
+            onPressIn={pressIn("back")}
+            onPressOut={pressOut}
+            style={[styles.dockIconBtn, pressedDock === "back" && pressedTransform]}
+            accessibilityRole="button"
+            accessibilityLabel="Go back"
+          >
+            <Feather name="arrow-left" size={22} color={colors.text} />
+          </Pressable>
+        </Plate>
+      ) : null}
       {searchOpen ? (
         <View style={[styles.searchExpanded, { borderColor: accent }, plateShadow(colors)]}>
           <Pressable
             onPress={onCloseSearch}
-            hitSlop={8}
             style={styles.searchCollapse}
             accessibilityRole="button"
             accessibilityLabel="Close search"
@@ -105,7 +107,6 @@ export function LogDock({
                 onQueryChange("")
                 searchInputRef.current?.focus()
               }}
-              hitSlop={10}
               accessibilityRole="button"
               accessibilityLabel="Clear search"
             >
@@ -119,7 +120,6 @@ export function LogDock({
             onPress={onOpenSearch}
             onPressIn={pressIn("search")}
             onPressOut={pressOut}
-            hitSlop={12}
             style={[styles.searchFab, pressedDock === "search" && pressedTransform]}
             accessibilityRole="button"
             accessibilityLabel={searchFabLabel}
@@ -131,29 +131,29 @@ export function LogDock({
           </Pressable>
         </Plate>
       )}
-      <Plate style={{ flexShrink: 0 }}>
-        <Pressable
-          onPress={onScan}
-          onPressIn={pressIn("scan")}
-          onPressOut={pressOut}
-          hitSlop={12}
-          style={[
-            styles.dockIconBtn,
-            styles.dockScanBtn,
-            pressedDock === "scan" && pressedTransform,
-          ]}
-          accessibilityRole="button"
-          accessibilityLabel="Scan barcode"
-        >
-          <MaterialCommunityIcons name="barcode-scan" size={24} color={scanIconColor} />
-        </Pressable>
-      </Plate>
+      {showSideKeys ? (
+        <Plate style={{ flexShrink: 0 }}>
+          <Pressable
+            onPress={onScan}
+            onPressIn={pressIn("scan")}
+            onPressOut={pressOut}
+            style={[
+              styles.dockIconBtn,
+              styles.dockScanBtn,
+              pressedDock === "scan" && pressedTransform,
+            ]}
+            accessibilityRole="button"
+            accessibilityLabel="Scan barcode"
+          >
+            <MaterialCommunityIcons name="barcode-scan" size={24} color={scanIconColor} />
+          </Pressable>
+        </Plate>
+      ) : null}
       {onSave ? (
         <Plate style={{ flexShrink: 0 }} offset={saving ? 0 : 3}>
           <Pressable
             onPress={onSave}
             disabled={saving}
-            hitSlop={12}
             style={[styles.dockIconBtn, styles.dockSaveBtn, saving && styles.dockSaveBtnDisabled]}
             accessibilityRole="button"
             accessibilityLabel={saving ? "Saving meal" : "Save meal"}

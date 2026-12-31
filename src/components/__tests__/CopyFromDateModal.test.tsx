@@ -57,10 +57,12 @@ describe("CopyFromDateModal", () => {
 
     mockUseLayout.mockReturnValue({
       width: 360,
+      height: 800,
       isMedium: false,
       isWide: false,
       isLarge: false,
       isXl: false,
+      isShort: false,
       contentMaxWidth: 360,
     })
 

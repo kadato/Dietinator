@@ -1288,7 +1288,6 @@ export default function LogMealScreen() {
                   onPress={() => handleTabPress(tab.id)}
                   onPressIn={() => setPressedTab(tab.id)}
                   onPressOut={() => setPressedTab(null)}
-                  hitSlop={12}
                   style={[
                     styles.tabItem,
                     width < 640 && { flexDirection: "column", gap: 2, paddingVertical: 6 },
@@ -1474,6 +1473,7 @@ export default function LogMealScreen() {
           colors={colors}
           bottomOffset={bottomOffset}
           accent={accent}
+          compact={narrow}
           searchOpen={searchOpen}
           query={query}
           onQueryChange={setQuery}

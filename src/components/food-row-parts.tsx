@@ -90,7 +90,6 @@ export function FoodMoveButton({
     <Pressable
       onPress={onPress}
       disabled={disabled}
-      hitSlop={6}
       className={`items-center justify-center rounded-none ${activeClassName}`}
       style={{
         width: size,

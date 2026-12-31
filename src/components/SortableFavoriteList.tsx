@@ -12,6 +12,7 @@ import { Gesture, GestureDetector } from "react-native-gesture-handler"
 import { Feather } from "@expo/vector-icons"
 import type { SearchFoodResult } from "@/types"
 import { useTheme } from "@/hooks/useTheme"
+import { useReduceMotion } from "@/hooks/useReduceMotion"
 import { MacroPills } from "@/components/MacroPills"
 import { FoodIconBox, FoodMoveButton, foodRowModel } from "@/components/food-row-parts"
 import { spacing, fonts, borders, radii } from "@/theme"
@@ -47,6 +48,7 @@ const SortableItem = memo(function SortableItem({
   activeIndex,
   dragY,
   hoverIndex,
+  itemHeight,
   onOpenFood,
   onMoveOne,
   onDragEnd,
@@ -59,12 +61,14 @@ const SortableItem = memo(function SortableItem({
   activeIndex: SharedValue<number>
   dragY: SharedValue<number>
   hoverIndex: SharedValue<number>
+  itemHeight: SharedValue<number>
   onOpenFood: (food: SearchFoodResult) => void
   onMoveOne: (fromIndex: number, direction: -1 | 1) => void
   onDragEnd: (from: number, to: number) => void
   accentColor: string
 }) {
   const { colors } = useTheme()
+  const reduceMotion = useReduceMotion()
   const { nutrients, portion, prefix } = foodRowModel(item)
 
   const panGesture = useMemo(
@@ -79,11 +83,8 @@ const SortableItem = memo(function SortableItem({
         })
         .onUpdate((event) => {
           dragY.value = event.translationY
-          const newHover = clamp(
-            index + Math.round(event.translationY / ITEM_HEIGHT),
-            0,
-            totalItems - 1,
-          )
+          const step = itemHeight.value > 0 ? itemHeight.value : ITEM_HEIGHT
+          const newHover = clamp(index + Math.round(event.translationY / step), 0, totalItems - 1)
           hoverIndex.value = newHover
         })
         .onEnd(() => {
@@ -100,7 +101,17 @@ const SortableItem = memo(function SortableItem({
           activeIndex.value = -1
           dragY.value = 0
         }),
-    [activeId, activeIndex, dragY, hoverIndex, index, item.product_id, onDragEnd, totalItems],
+    [
+      activeId,
+      activeIndex,
+      dragY,
+      hoverIndex,
+      index,
+      item.product_id,
+      itemHeight,
+      onDragEnd,
+      totalItems,
+    ],
   )
 
   const animatedStyle = useAnimatedStyle(() => {
@@ -108,7 +119,10 @@ const SortableItem = memo(function SortableItem({
 
     if (isActive) {
       return {
-        transform: [{ translateY: dragY.value }, { scale: withSpring(1.02, SPRING_CONFIG) }],
+        transform: [
+          { translateY: dragY.value },
+          { scale: reduceMotion ? 1.02 : withSpring(1.02, SPRING_CONFIG) },
+        ],
         zIndex: 999,
         opacity: 0.98,
       }
@@ -117,18 +131,19 @@ const SortableItem = memo(function SortableItem({
     let displacement = 0
     const from = activeIndex.value
     const to = hoverIndex.value
+    const step = itemHeight.value > 0 ? itemHeight.value : ITEM_HEIGHT
     if (from >= 0) {
       if (from < to && index > from && index <= to) {
-        displacement = -ITEM_HEIGHT
+        displacement = -step
       } else if (from > to && index >= to && index < from) {
-        displacement = ITEM_HEIGHT
+        displacement = step
       }
     }
 
     return {
       transform: [
-        { translateY: withSpring(displacement, SPRING_CONFIG) },
-        { scale: withSpring(1, SPRING_CONFIG) },
+        { translateY: reduceMotion ? displacement : withSpring(displacement, SPRING_CONFIG) },
+        { scale: reduceMotion ? 1 : withSpring(1, SPRING_CONFIG) },
       ],
       zIndex: 1,
       opacity: 1,
@@ -136,7 +151,15 @@ const SortableItem = memo(function SortableItem({
   })
 
   return (
-    <Animated.View style={[styles.itemContainer, animatedStyle]}>
+    <Animated.View
+      style={[styles.itemContainer, animatedStyle]}
+      onLayout={(event) => {
+        const measured = event.nativeEvent.layout.height + spacing.sm
+        if (measured > 0 && Math.abs(measured - itemHeight.value) > 2) {
+          itemHeight.value = Math.max(itemHeight.value, measured)
+        }
+      }}
+    >
       <Plate>
         <Box
           className="flex-row items-center px-3 py-3"
@@ -243,6 +266,7 @@ export function SortableFavoriteList({
   const activeIndex = useSharedValue<number>(-1)
   const dragY = useSharedValue<number>(0)
   const hoverIndex = useSharedValue<number>(0)
+  const itemHeight = useSharedValue<number>(ITEM_HEIGHT)
 
   const handleDragEnd = useCallback(
     (from: number, to: number) => {
@@ -267,6 +291,7 @@ export function SortableFavoriteList({
           activeIndex={activeIndex}
           dragY={dragY}
           hoverIndex={hoverIndex}
+          itemHeight={itemHeight}
           onOpenFood={onOpenFood}
           onMoveOne={onMoveOne}
           onDragEnd={handleDragEnd}
