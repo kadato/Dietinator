@@ -10,8 +10,10 @@ import {
 import { useApp } from "@/context/AppContext"
 import { useThemedStyles } from "@/hooks/useThemedStyles"
 import { useTheme } from "@/hooks/useTheme"
-import { getWeightEntryForDate, saveWeightEntry } from "@/db/weight"
+import { getWeightEntries, getWeightEntryForDate, saveWeightEntry } from "@/db/weight"
 import { getErrorMessage } from "@/utils/error-message"
+import { shiftDateKey } from "@/utils/date"
+import { classifyDailyFluctuation, computeEwmaWeightTrend } from "@/utils/weight-goal"
 import { isImperial, parseWeightInput, weightFromKg } from "@/utils/units"
 import { roundTenth } from "@/utils/format"
 import { withAlpha } from "@/utils/color"
@@ -42,6 +44,7 @@ export function LogWeightModal({ visible, initialDateKey, onClose, onSaved }: Pr
   const [note, setNote] = useState("")
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [latestTrendKg, setLatestTrendKg] = useState<number | null>(null)
   // The stored weight loads asynchronously. Once the user types, that late
   // result must not overwrite the first digit they entered.
   const weightTouched = useRef(false)
@@ -65,7 +68,11 @@ export function LogWeightModal({ visible, initialDateKey, onClose, onSaved }: Pr
     let cancelled = false
     void (async () => {
       try {
-        const existing = await getWeightEntryForDate(dateKey)
+        const fromDate = shiftDateKey(dateKey, -60)
+        const [existing, recentEntries] = await Promise.all([
+          getWeightEntryForDate(dateKey),
+          getWeightEntries(fromDate),
+        ])
         if (cancelled) return
         if (!weightTouched.current) {
           setWeightText(existing ? weightToDisplay(existing.weight_kg, settings.units) : "")
@@ -73,9 +80,15 @@ export function LogWeightModal({ visible, initialDateKey, onClose, onSaved }: Pr
         if (!noteTouched.current) {
           setNote(existing?.note ?? "")
         }
+        const series = computeEwmaWeightTrend(
+          recentEntries.filter((e) => e.date <= dateKey),
+          0.1,
+        )
+        setLatestTrendKg(series.length > 0 ? series[series.length - 1].trend_kg : null)
       } catch {
         if (!cancelled && !weightTouched.current) setWeightText("")
         if (!cancelled && !noteTouched.current) setNote("")
+        if (!cancelled) setLatestTrendKg(null)
       }
     })()
     return () => {
@@ -106,6 +119,10 @@ export function LogWeightModal({ visible, initialDateKey, onClose, onSaved }: Pr
   const currentWeightKg = parseWeightInput(weightText, settings.units)
   const accent = colors.weight ?? colors.primary
   const bmi = currentWeightKg !== null ? computeBmi(currentWeightKg, settings.height_cm) : null
+  const fluctuation =
+    currentWeightKg !== null && latestTrendKg !== null
+      ? classifyDailyFluctuation(currentWeightKg, latestTrendKg)
+      : null
 
   return (
     <LogEntryModal
@@ -224,10 +241,15 @@ export function LogWeightModal({ visible, initialDateKey, onClose, onSaved }: Pr
       <Text
         size="xs"
         className="mt-3 font-mono"
-        style={{ color: colors.textMuted, fontFamily: fonts.mono, lineHeight: 17 }}
+        style={{
+          color: fluctuation && !fluctuation.withinNormal ? colors.warning : colors.textMuted,
+          fontFamily: fonts.mono,
+          lineHeight: 17,
+        }}
       >
-        Daily readings fluctuate around ±0.75% from water, sodium, glycogen, and food weight. Use
-        your multi-week trend in Stats to track real change.
+        {fluctuation
+          ? `${fluctuation.deltaKg >= 0 ? "+" : ""}${roundTenth(weightFromKg(fluctuation.deltaKg, settings.units))} ${isImperial(settings.units) ? "lb" : "kg"} vs trend. ${fluctuation.message}`
+          : "Daily readings fluctuate around ±0.75% from water, sodium, glycogen, and food weight. Use your multi-week trend in Stats to track real change."}
       </Text>
     </LogEntryModal>
   )
